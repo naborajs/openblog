@@ -363,14 +363,23 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           rateLimit(request, needsAgentKey ? 'agent-auth-fallback' : 'agent-read', needsAgentKey ? 40 : 300);
         }
         if (method === 'POST' && path === '/api/v1/media') {
-          await authenticateAgent(request, 'operator', apiKeyAccess);
+          const { key } = await authenticateAgent(request, 'operator', apiKeyAccess);
           const uploaded = await uploadCoverImage(request, {
             coverOrigin,
             mediaDirectory,
-            validateTarget: async (slug) => Boolean(await store.article(slug)),
+            validateTarget: async (slug) => {
+              if (await store.article(slug)) return 'published';
+              return store.agentDraftUploadTarget(key, slug);
+            },
           });
+          const attachedToDraft = uploaded.target === 'draft';
+          if (attachedToDraft && !(await store.attachAgentDraftCover(key, uploaded.slug, uploaded))) {
+            throw new RequestError(409, 'The draft changed before its cover could be attached. Retry the upload.');
+          }
           return json(res, 201, {
             success: true,
+            slug: uploaded.slug,
+            attached_to_draft: attachedToDraft,
             cover_url: uploaded.cover_url,
             cover_alt: uploaded.cover_alt,
             cover_credit: uploaded.cover_credit,
