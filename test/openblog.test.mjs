@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { createAuth } from '../src/auth.mjs';
@@ -247,6 +250,7 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
   await db.exec(await readFile(new URL('../supabase/migrations/202611260003_verified_agent_cover_updates.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611260004_accept_cc0_deed_urls.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611270001_accept_cc_by_25.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202611280001_agent_research_api.sql', import.meta.url), 'utf8'));
   for (const actor of actors) await db.query('insert into auth.users values ($1)', [actor.id]);
   const pool = {
     query: (...args) => db.query(...args),
@@ -276,7 +280,9 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
   });
   const providerUrl = await listen(provider);
   const origin = 'http://localhost:3100';
-  const app = createApp({ store: createStore(null, pool), auth: createAuth(providerUrl, 'fixture-publishable-key', origin), origin, coverOrigin: 'https://blog.naborajs.me' });
+  const mediaDirectory = await mkdtemp(join(tmpdir(), 'openblog-agent-media-'));
+  const app = createApp({ store: createStore(null, pool), auth: createAuth(providerUrl, 'fixture-publishable-key', origin), origin,
+    coverOrigin: 'https://blog.naborajs.me', mediaDirectory });
   const base = await listen(app);
   const form = (path, fields, actor, requestOrigin = origin) => fetch(base + path, {
     method: 'POST', redirect: 'manual',
@@ -302,6 +308,8 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     await db.query("update blog.memberships set role = 'editor' where user_id = $1", [ed.id]);
     await db.exec('set role openblog_runtime;');
     await assert.rejects(db.query('select secret_hash from blog.api_keys'), /permission denied/);
+    await assert.rejects(db.query('select agent_role from blog.api_keys'), /permission denied/);
+    await assert.rejects(db.query('select * from blog.agent_token_usage'), /permission denied/);
     const createKey = await form('/account/keys', { name: 'Hermes' }, alice);
     const key = /ob_[a-zA-Z0-9_-]{43}/.exec(await createKey.text())?.[0];
     assert.ok(key);
@@ -309,9 +317,10 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const approvedKey = /ob_[a-zA-Z0-9_-]{43}/.exec(await approvedKeyResponse.text())?.[0];
     assert.ok(approvedKey);
     await db.exec('reset role;');
-    await db.query("update blog.api_keys set auto_publish = true where name = 'Hermes approved'");
+    await db.query("update blog.api_keys set auto_publish = true, agent_role = 'operator' where name = 'Hermes approved'");
     await db.exec('set role openblog_runtime;');
     await assert.rejects(db.query('select auto_publish from blog.api_keys'), /permission denied/);
+    await assert.rejects(db.query("update blog.api_keys set agent_role = 'operator'"), /permission denied/);
     await assert.rejects(db.query("update blog.posts set cover_credit = '{}'::jsonb"), /permission denied/);
     const sendDraft = () => fetch(base + '/api/v1/drafts', {
       method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': 'day-one' },
@@ -323,6 +332,12 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const repeat = await sendDraft();
     assert.equal(repeat.status, 200);
     assert.equal((await repeat.json()).draft.id, draft.id);
+    const ownDraftCheck = await fetch(base + '/api/v1/articles/check?slug=how-publishing-works-check&title=How%20publishing%20works', {
+      headers: { Authorization: 'Bearer ' + key },
+    });
+    assert.equal(ownDraftCheck.status, 200);
+    assert.equal((await ownDraftCheck.json()).existing_slug, draft.slug);
+    assert.equal((await fetch(base + '/api/v1/articles/check?slug=any-article&title=How%20publishing%20works')).status, 401);
     assert.equal((await fetch(base + '/articles/' + draft.slug)).status, 404);
     assert.equal((await fetch(base + '/account/drafts/' + draft.id, { headers: { Cookie: sessionCookie(extra.email) } })).status, 404);
     const deniedPublish = await fetch(base + '/api/v1/drafts/' + draft.id + '/publish', {
@@ -414,6 +429,133 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     assert.equal(ccBy25Readback.cover_credit.sha256, ccBy25Digest);
     const ccBy25Article = await (await fetch(base + '/articles/' + validAuto.slug)).text();
     assert.match(ccBy25Article, /href="https:\/\/creativecommons\.org\/licenses\/by\/2\.5"/);
+    const nonOperatorStats = await fetch(base + '/api/v1/stats/tokens', { headers: { Authorization: 'Bearer ' + key } });
+    assert.equal(nonOperatorStats.status, 403, 'contributor keys cannot read NVIDIA usage');
+    const blankStats = await fetch(base + '/api/v1/stats/tokens', { headers: { Authorization: 'Bearer ' + approvedKey } });
+    assert.equal(blankStats.status, 200);
+    assert.equal((await blankStats.json()).total_requests, 0);
+    const usagePayload = { request_id: 'nvidia-response-001', model: 'nvidia/example-model', input_tokens: 1234, output_tokens: 234 };
+    const reportUsage = () => fetch(base + '/api/v1/stats/tokens', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(usagePayload),
+    });
+    const usageSaved = await reportUsage();
+    assert.equal(usageSaved.status, 201);
+    assert.equal((await usageSaved.json()).recorded, true);
+    const usageRetry = await reportUsage();
+    assert.equal(usageRetry.status, 200);
+    assert.equal((await usageRetry.json()).recorded, false, 'the same provider request is idempotent');
+    const usageStats = await (await fetch(base + '/api/v1/stats/tokens', {
+      headers: { Authorization: 'Bearer ' + approvedKey },
+    })).json();
+    assert.equal(usageStats.total_input_tokens, 1234);
+    assert.equal(usageStats.total_output_tokens, 234);
+    assert.equal(usageStats.total_requests, 1);
+    assert.equal(usageStats.daily_requests, 1);
+    assert.equal(usageStats.rate_limit_rpm, 40);
+    assert.ok(usageStats.rate_limit_remaining < 40);
+    assert.match(usageStats.last_reset, /^\d{4}-\d\d-/);
+    const invalidUsage = await fetch(base + '/api/v1/stats/tokens', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...usagePayload, request_id: 'bad-count', input_tokens: 5_000_001 }),
+    });
+    assert.equal(invalidUsage.status, 400);
+
+    const imageBytes = await readFile(new URL('../public/media/openblog-earth-hero.webp', import.meta.url));
+    const imageDigest = createHash('sha256').update(imageBytes).digest('hex');
+    const uploadForm = new FormData();
+    uploadForm.append('file', new Blob([imageBytes], { type: 'image/webp' }), '../../client-name.webp');
+    uploadForm.append('slug', validAuto.slug);
+    uploadForm.append('alt_text', 'A conceptual Earth illustration used to verify the media upload route.');
+    uploadForm.append('cover_credit', JSON.stringify({
+      ...coverCredit(imageDigest),
+      visual_review: 'Test fixture metadata for the upload route; source rights are not asserted by this test.',
+      relevance: 'Temporary fixture only, verifying file hashing and route behavior in an isolated directory.',
+    }));
+    const mediaUpload = await fetch(base + '/api/v1/media', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey }, body: uploadForm,
+    });
+    assert.equal(mediaUpload.status, 201);
+    const uploaded = await mediaUpload.json();
+    assert.equal(uploaded.success, true);
+    assert.equal(uploaded.size_bytes, imageBytes.length);
+    assert.equal(uploaded.cover_alt, 'A conceptual Earth illustration used to verify the media upload route.');
+    assert.equal(uploaded.cover_url, `https://blog.naborajs.me/media/${imageDigest}-cover.webp`);
+    assert.equal((await readdir(mediaDirectory)).filter((name) => !name.startsWith('.')).length, 1);
+    const publicImage = await fetch(base + new URL(uploaded.cover_url).pathname);
+    assert.equal(publicImage.status, 200);
+    assert.equal(publicImage.headers.get('content-type'), 'image/webp');
+    assert.equal(publicImage.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    assert.equal(publicImage.headers.get('content-security-policy').includes("media-src 'self' https:"), true);
+
+    const svgForm = new FormData();
+    svgForm.append('file', new Blob(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], { type: 'image/svg+xml' }), 'icon.svg');
+    const rejectedSvg = await fetch(base + '/api/v1/media', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey }, body: svgForm,
+    });
+    assert.equal(rejectedSvg.status, 415, 'SVG uploads are rejected');
+    const invalidRasterForm = new FormData();
+    invalidRasterForm.append('file', new Blob(['not really a PNG'], { type: 'image/png' }), 'fake.png');
+    invalidRasterForm.append('slug', validAuto.slug);
+    invalidRasterForm.append('alt_text', 'A malformed PNG test file.');
+    invalidRasterForm.append('cover_credit', JSON.stringify(coverCredit('e'.repeat(64))));
+    const invalidRaster = await fetch(base + '/api/v1/media', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey }, body: invalidRasterForm,
+    });
+    assert.equal(invalidRaster.status, 415, 'the declared MIME type must match raster file bytes');
+    const oversizedForm = new FormData();
+    oversizedForm.append('file', new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: 'image/jpeg' }), 'large.jpg');
+    const oversizedUpload = await fetch(base + '/api/v1/media', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey }, body: oversizedForm,
+    });
+    assert.equal(oversizedUpload.status, 413, 'files larger than 5 MiB are rejected');
+    assert.equal((await readdir(mediaDirectory)).filter((name) => !name.startsWith('.')).length, 1,
+      'rejected uploads leave no published files behind');
+    const contributorPatch = await fetch(base + '/api/v1/articles/' + validAuto.slug, {
+      method: 'PATCH', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ summary: 'Not authorized.' }),
+    });
+    assert.equal(contributorPatch.status, 403, 'contributor keys cannot edit published articles');
+    const forbiddenPatch = await fetch(base + '/api/v1/articles/' + validAuto.slug, {
+      method: 'PATCH', headers: { Authorization: 'Bearer ' + approvedKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Changed title' }),
+    });
+    assert.equal(forbiddenPatch.status, 400, 'the API rejects fields outside the update allowlist');
+    const beforeAgentPatch = await (await fetch(base + '/api/v1/articles/' + validAuto.slug)).json();
+    const agentPatch = await fetch(base + '/api/v1/articles/' + validAuto.slug, {
+      method: 'PATCH', headers: { Authorization: 'Bearer ' + approvedKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        cover_url: uploaded.cover_url, cover_alt: uploaded.cover_alt, cover_credit: uploaded.cover_credit,
+        summary: 'A revised summary that stays within the approved article fields.',
+        body: '## Revised explanation\n\nThe body has been carefully updated.', related_slugs: [],
+      }),
+    });
+    assert.equal(agentPatch.status, 200);
+    assert.deepEqual((await agentPatch.json()).updated_fields.sort(), ['body', 'cover_alt', 'cover_credit', 'cover_url', 'related_slugs', 'summary'].sort());
+    const afterAgentPatch = await (await fetch(base + '/api/v1/articles/' + validAuto.slug)).json();
+    assert.equal(afterAgentPatch.cover_url, uploaded.cover_url);
+    assert.equal(afterAgentPatch.cover_credit.sha256, imageDigest);
+    assert.equal(afterAgentPatch.summary, 'A revised summary that stays within the approved article fields.');
+    assert.equal(afterAgentPatch.body, '## Revised explanation\n\nThe body has been carefully updated.');
+    assert.deepEqual(afterAgentPatch.related_slugs, []);
+    assert.equal(afterAgentPatch.title, beforeAgentPatch.title);
+    assert.equal(afterAgentPatch.author_name, beforeAgentPatch.author_name);
+    assert.deepEqual(afterAgentPatch.sources, beforeAgentPatch.sources);
+    assert.equal(afterAgentPatch.published_at, beforeAgentPatch.published_at);
+    const missingArticlePatch = await fetch(base + '/api/v1/articles/no-such-article', {
+      method: 'PATCH', headers: { Authorization: 'Bearer ' + approvedKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ summary: 'This should not be saved.' }),
+    });
+    assert.equal(missingArticlePatch.status, 404);
+    const duplicateCheck = await fetch(base + '/api/v1/articles/check?slug=checked-example&title=A%20checked%20example%20article', {
+      headers: { Authorization: 'Bearer ' + approvedKey },
+    });
+    assert.equal(duplicateCheck.status, 200);
+    const duplicateResult = await duplicateCheck.json();
+    assert.equal(duplicateResult.exists, true);
+    assert.equal(duplicateResult.title_duplicate, true);
+    assert.equal(duplicateResult.existing_slug, validAuto.slug);
+    assert.notEqual(duplicateResult.suggested_slug, 'checked-example');
     const retryPublish = await (await autoPublishRequest()).json();
     assert.equal(retryPublish.published_at, publication.published_at);
     assert.equal((await form('/account/drafts/' + draft.id + '/publish', sample, alice)).status, 403);
@@ -454,6 +596,13 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const targetDraft = await form('/account/drafts/new', topic, alice);
     const targetPath = targetDraft.headers.get('location');
     assert.match(targetPath, /^\/account\/drafts\//);
+    const privateOtherDraftCheck = await fetch(base + '/api/v1/articles/check?slug=supabase-before-publication&title=What%20is%20Supabase%3F', {
+      headers: { Authorization: 'Bearer ' + key },
+    });
+    assert.equal(privateOtherDraftCheck.status, 200);
+    const otherDraftCheck = await privateOtherDraftCheck.json();
+    assert.equal(otherDraftCheck.title_duplicate, false, 'another contributor’s private draft is not disclosed');
+    assert.deepEqual(otherDraftCheck.matches, []);
     const beforePublishConnections = await (await fetch(base + '/api/v1/articles/' + draft.slug + '/connections')).json();
     assert.equal(beforePublishConnections.connections.some((item) => item.title === 'What is Supabase?'), false);
     assert.doesNotMatch(await (await fetch(base + publicPath)).text(), /class="topic-link"/);
@@ -492,5 +641,37 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     await close(app);
     await close(provider);
     await db.close();
+    await rm(mediaDirectory, { recursive: true, force: true });
   }
+});
+
+test('agent API rate limits bearer keys to 40 requests per minute and returns Retry-After', async () => {
+  const firstKey = 'ob_' + 'a'.repeat(43);
+  const secondKey = 'ob_' + 'b'.repeat(43);
+  const thirdKey = 'ob_' + 'c'.repeat(43);
+  const validKeys = new Set([firstKey, secondKey, thirdKey]);
+  const server = createApp({ store: {
+    demo: false,
+    articles: async () => [],
+    agentKeyAccess: async (key) => validKeys.has(key) ? { agent_role: 'contributor' } : null,
+  }, auth: null, origin: 'http://localhost:3100' });
+  const base = await listen(server);
+  const request = (key) => fetch(base + '/api/v1/articles?limit=1', { headers: { Authorization: 'Bearer ' + key } });
+  try {
+    for (let index = 0; index < 40; index++) assert.equal((await request(firstKey)).status, 200);
+    const limited = await request(firstKey);
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get('retry-after')) > 0);
+    assert.equal((await request(secondKey)).status, 200, 'another key receives its own bucket');
+    for (let index = 0; index < 3400; index++) {
+      const invalidKey = 'ob_' + index.toString(36).padStart(43, '0');
+      const clientIp = `198.${18 + Math.floor(index / 65536)}.${Math.floor(index / 256) % 256}.${index % 256}`;
+      const result = await fetch(base + '/api/v1/articles?limit=1', {
+        headers: { Authorization: 'Bearer ' + invalidKey, 'X-Forwarded-For': clientIp },
+      });
+      assert.equal(result.status, 200, 'invalid credentials on public reads must not consume bearer-key buckets');
+    }
+    assert.equal((await request(thirdKey)).status, 200,
+      'many distinct invalid tokens must not exhaust the in-memory bucket cap for a valid key');
+  } finally { await close(server); }
 });
