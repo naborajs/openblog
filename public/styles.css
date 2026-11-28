@@ -314,9 +314,13 @@ button { cursor: pointer; }
 .prose th, .prose td { padding: .4rem .55rem; border: 1px solid var(--line); }
 .reading-section { min-width: 0; }
 .reading-section > :is(h2, h3, h4, h5, h6) { line-height: 1.25; }
-.prose > .reading-section > h2 { border-top: 1px solid var(--line); margin-top: 1.7rem; padding-top: .8rem; }
+.prose > .reading-section > h2 { margin-top: 2rem; padding-top: 0; }
 .reading-section .reading-section { margin-inline-start: clamp(0rem, .8vw, .4rem); }
 .topic-link { text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.source-citation { color: var(--accent); font-size: .82em; font-weight: 700; text-decoration-thickness: .08em; text-underline-offset: .16em; }
+.sources li { scroll-margin-top: calc(var(--header-height) + 1rem); }
+.sources li + li { margin-top: .5rem; }
+.sources ol { padding-left: 1.6rem; }
 .reading-preview { position: fixed; z-index: 9; width: min(19rem, calc(100vw - 24px)); max-height: min(14rem, calc(100dvh - 24px)); overflow: auto; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--surface); color: var(--ink); box-shadow: 0 12px 30px #0004; overflow-wrap: anywhere; }
 .reading-preview p { color: var(--muted); margin-top: .35rem; font-size: .9rem; }
 .information { max-width: 45rem; }
