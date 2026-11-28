@@ -1,12 +1,14 @@
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { isIP } from 'node:net';
-import { extname } from 'node:path';
+import { extname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createAuth } from './auth.mjs';
-import { agentCoverInput, articleInput, isId, isSlug, RequestError, text } from './content.mjs';
+import { agentArticlePatchInput, agentCoverInput, articleInput, isId, isSlug, RequestError, text } from './content.mjs';
 import { sections } from './demo.mjs';
+import { uploadCoverImage } from './media.mjs';
 import { createStore } from './store.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, plainPage, registerPage } from './views.mjs';
 
@@ -15,7 +17,8 @@ const description = 'Follow current news, explore practical blogs, and learn thr
 const basePages = ['', 'blogs', ...Object.keys(sections), 'about', 'policy', 'privacy', 'disclaimer', 'contact', 'api'];
 const staticTypes = {
   '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.vtt': 'text/vtt; charset=utf-8', '.mp4': 'video/mp4',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.vtt': 'text/vtt; charset=utf-8', '.mp4': 'video/mp4',
 };
 const rangePattern = /^bytes=(\d*)-(\d*)$/;
 const postRoute = /^\/articles\/([^/]+)(\/markdown)?$/;
@@ -58,15 +61,19 @@ async function readBody(request, expected) {
   return Object.fromEntries(new URLSearchParams(data));
 }
 
-async function serveAsset(request, response, path) {
-  if (!/^\/(?:(?:media\/)?[a-z0-9][a-z0-9_.-]*)$/i.test(path) || path.includes('..')) return false;
+async function serveAsset(request, response, path, mediaDirectory) {
+  if (!/^\/(?:(?:media\/)?[a-z0-9][a-z0-9_.-]*|media\/covers\/[a-z0-9][a-z0-9_.-]*)$/i.test(path) || path.includes('..')) return false;
   const type = staticTypes[extname(path)];
   if (!type) return false;
-  const file = new URL('../public' + path, import.meta.url);
+  const file = mediaDirectory && path.startsWith('/media/')
+    ? resolve(mediaDirectory, path.slice('/media/'.length))
+    : new URL('../public' + path, import.meta.url);
   const info = await stat(file).catch(() => null);
   if (!info?.isFile()) return false;
 
-  const headers = { 'Content-Type': type, 'Content-Length': info.size, 'Cache-Control': 'public, max-age=3600' };
+  const contentAddressed = /\/(?:[a-f0-9]{64}-cover|commons-[a-f0-9]{64}-cover)\.(?:jpe?g|png|webp)$/i.test(path);
+  const headers = { 'Content-Type': type, 'Content-Length': info.size,
+    'Cache-Control': contentAddressed ? 'public, max-age=31536000, immutable' : 'public, max-age=3600' };
   let options;
   if (path.endsWith('.mp4')) {
     headers['Accept-Ranges'] = 'bytes';
@@ -151,15 +158,38 @@ function information(path, contactEmail, feedbackSubmitted = false, feedbackEnab
   return data ? { title: data[0], description: data[1], content: plainPage(...data) } : null;
 }
 
-export function createApp({ store, auth, origin, coverOrigin = origin, contactEmail = '' }) {
+export function createApp({ store, auth, origin, coverOrigin = origin, contactEmail = '', mediaDirectory }) {
   const limits = new Map();
-  function rateLimit(req, group, limit) {
+  const maximumRateLimitBuckets = 10_000;
+  function rateLimit(req, group, limit, identity = clientAddress(req)) {
     const now = Date.now();
     if (limits.size > 1000) for (const [key, value] of limits) if (value.until < now) limits.delete(key);
-    const id = group + ':' + clientAddress(req);
+    const id = group + ':' + identity;
     let bucket = limits.get(id);
+    if (!bucket && limits.size >= maximumRateLimitBuckets) {
+      const nextExpiry = Math.min(...[...limits.values()].map((value) => value.until));
+      const error = new RequestError(429, 'Too many API clients are active. Try again shortly.');
+      error.retryAfter = Math.max(1, Math.ceil((nextExpiry - now) / 1000));
+      throw error;
+    }
     if (!bucket || bucket.until < now) { bucket = { count: 0, until: now + 60000 }; limits.set(id, bucket); }
-    if (++bucket.count > limit) throw new RequestError(429, 'Too many requests. Try again in a minute.');
+    if (++bucket.count > limit) {
+      const error = new RequestError(429, 'Too many requests. Try again in a minute.');
+      error.retryAfter = Math.max(1, Math.ceil((bucket.until - now) / 1000));
+      throw error;
+    }
+    return Math.max(0, limit - bucket.count);
+  }
+
+  async function authenticateAgent(request, requiredRole = null, access = null) {
+    if (store.demo) throw new RequestError(503, 'This API route requires a Supabase connection.');
+    const key = agentKey.exec(request.headers.authorization || '')?.[1];
+    if (!key) throw new RequestError(401, 'Provide an active agent key.');
+    if (!access) throw new RequestError(401, 'Provide an active agent key.');
+    if (requiredRole && access.agent_role !== requiredRole) {
+      throw new RequestError(403, 'This API key does not have operator permission.');
+    }
+    return { key };
   }
 
   async function showAccount(request, res, ctx, { message, key } = {}) {
@@ -301,16 +331,143 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       url = new URL(request.url, origin);
       const path = url.pathname;
       const method = request.method;
-      if (!['GET', 'POST', 'HEAD'].includes(method)) {
+      if (!['GET', 'POST', 'HEAD', 'PATCH'].includes(method)) {
+        res.setHeader('Allow', 'GET, HEAD, POST, PATCH');
+        throw new RequestError(405, 'Method not allowed.');
+      }
+      if (method === 'PATCH' && !path.startsWith('/api/v1/')) {
         res.setHeader('Allow', 'GET, HEAD, POST');
         throw new RequestError(405, 'Method not allowed.');
       }
-      if (method !== 'POST' && await serveAsset(request, res, path)) return;
+      if ((method === 'GET' || method === 'HEAD') && await serveAsset(request, res, path, mediaDirectory)) return;
 
       if (path.startsWith('/api/v1/')) {
         res.setHeader('Cache-Control', 'private, no-store');
-        rateLimit(request, method === 'POST' ? 'agent-write' : 'agent-read', method === 'POST' ? 40 : 300);
+        const requestedKey = agentKey.exec(request.headers.authorization || '')?.[1];
+        const needsAgentKey = method === 'POST' || method === 'PATCH'
+          || (method === 'GET' && (path === '/api/v1/stats/tokens' || path === '/api/v1/articles/check'));
         const readMethod = method === 'GET' || method === 'HEAD';
+        let apiRateLimitRemaining = null;
+        let apiKeyAccess = null;
+        if (requestedKey) {
+          rateLimit(request, 'agent-key-ip', 120);
+          if (readMethod) rateLimit(request, 'agent-read', 300);
+          if (!store.demo) apiKeyAccess = await store.agentKeyAccess(requestedKey);
+          if (apiKeyAccess) {
+            apiRateLimitRemaining = rateLimit(request, 'agent-key', 40,
+              createHash('sha256').update(requestedKey).digest('hex'));
+          } else if (needsAgentKey) {
+            rateLimit(request, 'agent-auth-fallback', 40);
+          }
+        } else {
+          rateLimit(request, needsAgentKey ? 'agent-auth-fallback' : 'agent-read', needsAgentKey ? 40 : 300);
+        }
+        if (method === 'POST' && path === '/api/v1/media') {
+          await authenticateAgent(request, 'operator', apiKeyAccess);
+          const uploaded = await uploadCoverImage(request, {
+            coverOrigin,
+            mediaDirectory,
+            validateTarget: async (slug) => Boolean(await store.article(slug)),
+          });
+          return json(res, 201, {
+            success: true,
+            cover_url: uploaded.cover_url,
+            cover_alt: uploaded.cover_alt,
+            cover_credit: uploaded.cover_credit,
+            size_bytes: uploaded.size_bytes,
+            uploaded_at: uploaded.uploaded_at,
+          });
+        }
+        if (path === '/api/v1/stats/tokens') {
+          if (method === 'GET') {
+            const { key } = await authenticateAgent(request, 'operator', apiKeyAccess);
+            const stats = await store.agentTokenStats(key);
+            if (!stats) throw new RequestError(403, 'Token usage is available to operator keys only.');
+            const count = (value) => Number(value ?? 0);
+            return json(res, 200, {
+              provider: 'NVIDIA',
+              total_input_tokens: count(stats.total_input_tokens),
+              total_output_tokens: count(stats.total_output_tokens),
+              total_requests: count(stats.total_requests),
+              daily_input_tokens: count(stats.daily_input_tokens),
+              daily_output_tokens: count(stats.daily_output_tokens),
+              daily_requests: count(stats.daily_requests),
+              daily: stats.daily,
+              rate_limit_rpm: 40,
+              rate_limit_remaining: apiRateLimitRemaining,
+              last_reset: stats.last_reset,
+            });
+          }
+          if (method === 'POST') {
+            const { key } = await authenticateAgent(request, 'operator', apiKeyAccess);
+            const payload = await readBody(request, 'application/json');
+            if (!payload || typeof payload !== 'object' || Array.isArray(payload)
+                || Object.keys(payload).sort().join(',') !== 'input_tokens,model,output_tokens,request_id') {
+              throw new RequestError(400, 'Provide request_id, model, input_tokens, and output_tokens.');
+            }
+            const usage = {
+              request_id: text(payload.request_id, 160, 'an NVIDIA request ID', true),
+              model: text(payload.model, 120, 'an NVIDIA model name', true),
+              input_tokens: payload.input_tokens,
+              output_tokens: payload.output_tokens,
+            };
+            for (const field of ['input_tokens', 'output_tokens']) {
+              if (!Number.isSafeInteger(usage[field]) || usage[field] < 0 || usage[field] > 5_000_000) {
+                throw new RequestError(400, `${field} must be an integer from 0 to 5,000,000.`);
+              }
+            }
+            const recorded = await store.recordAgentTokenUsage(key, usage);
+            if (!recorded && (await store.agentKeyAccess(key))?.agent_role !== 'operator') {
+              throw new RequestError(403, 'Token usage could not be recorded for this API key.');
+            }
+            return json(res, recorded ? 201 : 200, {
+              success: true, recorded, provider: 'NVIDIA', request_id: usage.request_id,
+            });
+          }
+          res.setHeader('Allow', 'GET, POST');
+          throw new RequestError(405, 'Use GET to read usage or POST to report an NVIDIA response.');
+        }
+        if (method === 'GET' && path === '/api/v1/articles/check') {
+          const { key } = await authenticateAgent(request, null, apiKeyAccess);
+          const slug = text(url.searchParams.get('slug'), 120, 'a slug', true);
+          const title = text(url.searchParams.get('title'), 150, 'a title', true);
+          if (!isSlug(slug)) throw new RequestError(400, 'Provide a valid article slug.');
+          const result = await store.checkAgentArticle(key, slug, title);
+          if (!result) throw new RequestError(401, 'Provide an active agent key.');
+          const matches = Array.isArray(result.matches) ? result.matches : [];
+          const firstMatch = matches[0] ?? null;
+          return json(res, 200, {
+            exists: !result.slug_available || result.title_duplicate,
+            slug_available: result.slug_available,
+            title_duplicate: result.title_duplicate,
+            existing_slug: firstMatch?.slug ?? (result.slug_available ? null : slug),
+            existing_title: firstMatch?.title ?? null,
+            existing_published_at: firstMatch?.published_at ?? null,
+            suggested_slug: result.suggested_slug,
+            matches,
+          });
+        }
+        const articlePatchMatch = /^\/api\/v1\/articles\/([^/]+)$/.exec(path);
+        if (method === 'PATCH' && articlePatchMatch) {
+          const { key } = await authenticateAgent(request, 'operator', apiKeyAccess);
+          const slug = text(articlePatchMatch[1], 120, 'an article slug', true);
+          if (!isSlug(slug)) throw new RequestError(400, 'Provide a valid published article slug.');
+          const existing = await store.article(slug);
+          if (!existing) throw new RequestError(404, 'Published article not found.');
+          const patch = agentArticlePatchInput(await readBody(request, 'application/json'), coverOrigin);
+          if (patch.related_slugs) {
+            const targets = await Promise.all(patch.related_slugs.map((relatedSlug) => store.article(relatedSlug)));
+            if (targets.some((article) => !article)) throw new RequestError(400, 'Every related slug must identify a published article.');
+          }
+          const result = await store.updateAgentArticle(key, slug, patch);
+          if (!result) throw new RequestError(400, 'The article update failed its database validation.');
+          return json(res, 200, {
+            success: true,
+            slug: result.updated_slug,
+            updated_fields: Object.keys(patch),
+            updated_at: result.updated_at,
+          });
+        }
         const coverMatch = /^\/api\/v1\/articles\/([a-z0-9-]+)\/cover$/.exec(path);
         if (coverMatch) {
           if (method !== 'POST') {
@@ -319,8 +476,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           }
           if (store.demo) throw new RequestError(503, 'Cover updates require a Supabase connection.');
           rateLimit(request, 'agent-cover-write', 8);
-          const key = agentKey.exec(request.headers.authorization || '')?.[1];
-          if (!key) throw new RequestError(401, 'Provide an active agent key.');
+          const { key } = await authenticateAgent(request, null, apiKeyAccess);
           if (!isSlug(coverMatch[1])) throw new RequestError(400, 'Provide a valid published article slug.');
           const update = agentCoverInput(await readBody(request, 'application/json'), coverOrigin);
           const result = await store.updateAgentCover(key, coverMatch[1], update);
@@ -360,8 +516,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         }
         if (method === 'POST' && path === '/api/v1/drafts') {
           if (store.demo) throw new RequestError(503, 'Draft submission requires a Supabase connection.');
-          const key = agentKey.exec(request.headers.authorization || '')?.[1];
-          if (!key) throw new RequestError(401, 'Provide an active agent key.');
+          const { key } = await authenticateAgent(request, null, apiKeyAccess);
           const idempotency = text(request.headers['idempotency-key'], 120, 'an idempotency key') || null;
           const article = articleInput(await readBody(request, 'application/json'));
           const result = await store.submitFromAgent(key, article, idempotency);
@@ -372,8 +527,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const publishMatch = /^\/api\/v1\/drafts\/([0-9a-f-]{36})\/publish$/i.exec(path);
         if (method === 'POST' && publishMatch) {
           if (store.demo) throw new RequestError(503, 'Publishing requires a Supabase connection.');
-          const key = agentKey.exec(request.headers.authorization || '')?.[1];
-          if (!key) throw new RequestError(401, 'Provide an active agent key.');
+          const { key } = await authenticateAgent(request, null, apiKeyAccess);
           if (!isId(publishMatch[1])) throw new RequestError(400, 'Provide a valid draft ID.');
           const payload = await readBody(request, 'application/json');
           if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Object.keys(payload).length) {
@@ -388,8 +542,8 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
             published_at: result.published_at,
           });
         }
-        if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') {
-          res.setHeader('Allow', 'GET, HEAD, POST');
+        if (method !== 'GET' && method !== 'HEAD' && method !== 'POST' && method !== 'PATCH') {
+          res.setHeader('Allow', 'GET, HEAD, POST, PATCH');
           throw new RequestError(405, 'Use a supported API method.');
         }
         throw new RequestError(404, 'API route not found.');
@@ -533,6 +687,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       if (res.headersSent) { res.destroy(); return; }
       const status = error instanceof RequestError ? error.status : 500;
       if (status === 500) console.error('Request failed:', error.code ?? error.name);
+      if (status === 429) res.setHeader('Retry-After', String(error.retryAfter ?? 60));
       const message = status === 500 ? 'OpenBlog could not load this page. Try again shortly.' : error.message;
       if (url?.pathname?.startsWith('/api/v1/')) return json(res, status, { error: message });
       return send(res, status, 'text/html; charset=utf-8', layout(ctx, {
