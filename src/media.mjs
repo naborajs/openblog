@@ -202,7 +202,8 @@ export async function uploadCoverImage(request, { coverOrigin, mediaDirectory = 
     const finalPath = join(mediaDirectory, filename);
     const publicUrl = new URL('/media/' + filename, coverOrigin).href;
     const metadata = agentUploadedCoverInput(fields, publicUrl, coverOrigin, digest);
-    if (validateTarget && !(await validateTarget(metadata.slug))) throw new RequestError(404, 'Published article not found.');
+    const target = validateTarget ? await validateTarget(metadata.slug) : 'published';
+    if (target !== 'published' && target !== 'draft') throw new RequestError(404, 'Published article or your own draft was not found.');
 
     await chmod(temporaryPath, 0o644);
     try {
@@ -219,6 +220,7 @@ export async function uploadCoverImage(request, { coverOrigin, mediaDirectory = 
     uploadedPath = finalPath;
     return {
       slug: metadata.slug,
+      target,
       cover_url: metadata.cover_url,
       cover_alt: metadata.cover_alt,
       cover_credit: metadata.cover_credit,
