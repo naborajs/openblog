@@ -12,7 +12,7 @@ import { definitionTopic, topicMatches } from '../src/connections.mjs';
 import { agentCoverInput, articleInput } from '../src/content.mjs';
 import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
-import { markdown, newsIndex } from '../src/views.mjs';
+import { articleView, markdown, newsIndex } from '../src/views.mjs';
 
 const alice = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', email: 'alice@example.test' };
 const ed = { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email: 'editor@example.test' };
@@ -126,6 +126,23 @@ test('article validation and HTML rendering reject unsafe input', () => {
   assert.equal(definitionTopic("Why I Don't Use WordPress for My Personal Site"), 'WordPress');
   assert.equal(topicMatches('C++ helps here, but C+++ is a different token.', 'C++'), true);
   assert.equal(topicMatches('SupabaseX is not the same token.', 'Supabase'), false);
+
+  const cited = markdown('## Evidence\n\nConfirmed [1][2], with an invalid [9]. Keep `[1]` in code.', [], 'cited', [
+    { title: 'First source', url: 'https://one.example/' },
+    { title: 'Second source', url: 'https://two.example/' },
+  ]);
+  assert.match(cited.bodyHtml, /href="#source-1" class="source-citation" aria-label="Source 1">\[1\]<\/a>/);
+  assert.match(cited.bodyHtml, /href="#source-2" class="source-citation" aria-label="Source 2">\[2\]<\/a>/);
+  assert.doesNotMatch(cited.bodyHtml, /href="#source-9"/);
+  assert.match(cited.bodyHtml, /<code>\[1\]<\/code>/);
+
+  const view = articleView({
+    slug: 'cited', section: 'teaching', topic: 'Research', title: 'A cited article', summary: 'A short summary.',
+    body: '## Evidence\n\nThis is supported [1].', published_at: '2026-11-28T00:00:00.000Z',
+    sources: [{ title: 'First source', url: 'https://one.example/' }],
+  }, [{ slug: 'connected-idea', title: 'A connected idea', connection_reason: 'Shared topic', topic: 'Research' }]);
+  assert.match(view, /<li id="source-1"><a href="https:\/\/one\.example\/"/);
+  assert.ok(view.indexOf('class="knowledge-map"') < view.indexOf('class="sources"'));
 });
 
 test('news front page groups topical stories, credits photos, and suppresses exact duplicates', () => {
