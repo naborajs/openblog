@@ -1,4 +1,5 @@
 import { marked } from 'marked';
+import { defaultTreeAdapter as tree, parseFragment, serialize } from 'parse5';
 import sanitizeHtml from 'sanitize-html';
 import { sections } from './demo.mjs';
 import { structureArticle } from './connections.mjs';
@@ -43,7 +44,7 @@ export function layout(ctx, { title, description, content, path, image, schema, 
 <meta property="og:type" content="${isArticle ? 'article' : 'website'}">
 <meta property="og:image" content="${e(displayImage)}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=homepage-earth-20261128"><script defer src="/interactions.js?v=cover-credits-20261126"></script>
+<link rel="stylesheet" href="/styles.css?v=article-citations-20261128"><script defer src="/interactions.js?v=cover-credits-20261126"></script>
 ${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -265,7 +266,45 @@ export function listing(title, subtitle, articles, { search, topic, pagination, 
   ${pager(path, { ...(search ? { q: search } : {}), ...(topic ? { topic } : {}) }, pagination)}`;
 }
 
-export function markdown(body, candidates = [], slug) {
+function linkSourceCitations(html, sourceCount) {
+  if (!sourceCount) return html;
+  const document = parseFragment(html);
+  const citation = /\[(\d{1,2})\]/g;
+  const visit = (node) => {
+    if (['a', 'code', 'pre'].includes(node.tagName)) return;
+    for (const child of [...(node.childNodes ?? [])]) {
+      if (child.nodeName !== '#text') {
+        visit(child);
+        continue;
+      }
+      const value = child.value;
+      let offset = 0;
+      let linked = false;
+      for (const match of value.matchAll(citation)) {
+        const number = Number(match[1]);
+        if (number < 1 || number > sourceCount) continue;
+        tree.insertTextBefore(node, value.slice(offset, match.index), child);
+        const link = tree.createElement('a', 'http://www.w3.org/1999/xhtml', [
+          { name: 'href', value: `#source-${number}` },
+          { name: 'class', value: 'source-citation' },
+          { name: 'aria-label', value: `Source ${number}` },
+        ]);
+        tree.insertText(link, match[0]);
+        tree.insertBefore(node, link, child);
+        offset = match.index + match[0].length;
+        linked = true;
+      }
+      if (linked) {
+        tree.insertTextBefore(node, value.slice(offset), child);
+        tree.detachNode(child);
+      }
+    }
+  };
+  visit(document);
+  return serialize(document);
+}
+
+export function markdown(body, candidates = [], slug, sources = []) {
   const html = sanitizeHtml(marked.parse(body, { async: false }), {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'figure', 'figcaption'],
     allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title', 'loading'], code: ['class'] },
@@ -273,7 +312,7 @@ export function markdown(body, candidates = [], slug) {
     allowProtocolRelative: false,
     transformTags: { img: (name, attribs) => ({ tagName: name, attribs: { ...attribs, loading: 'lazy' } }) },
   });
-  return structureArticle(html, candidates, slug);
+  return structureArticle(linkSourceCitations(html, sources.length), candidates, slug);
 }
 
 function outlineList(headings) {
@@ -315,7 +354,7 @@ export function feedbackForm(articleSlug = '', submitted = false, enabled = true
 }
 
 export function articleView(article, related, canEdit = false, candidates = [], { feedbackSubmitted = false, feedbackEnabled = true } = {}) {
-  const { bodyHtml, headings } = markdown(article.body, candidates, article.slug);
+  const { bodyHtml, headings } = markdown(article.body, candidates, article.slug, article.sources ?? []);
   const toc = headings.length ? `<nav class="article-nav" data-reading-outline aria-label="Article outline"><h2>On this page</h2>
     ${outlineList(headings)}</nav>` : '';
 
@@ -333,10 +372,11 @@ export function articleView(article, related, canEdit = false, candidates = [], 
       <video controls playsinline preload="metadata" src="${e(article.video_url)}" ${article.video_captions?.startsWith('https://') ? 'crossorigin="anonymous"' : ''} ${article.cover_url ? `poster="${e(article.cover_url)}"` : ''}>
       ${article.video_captions ? `<track kind="captions" label="English" srclang="en" src="${e(article.video_captions)}" default>` : ''}
       </video>${article.transcript ? `<details><summary>Read the transcript</summary><p>${e(article.transcript)}</p></details>` : ''}</section>` : ''}
-    ${article.sources?.length ? `<section class="sources"><h2>Sources</h2><ul>${article.sources.map((source) =>
-      `<li><a href="${e(source.url)}" rel="noopener noreferrer">${e(source.title)}</a></li>`).join('')}</ul></section>` : ''}
+    ${knowledgeMap(article, related)}
+    ${article.sources?.length ? `<section class="sources" aria-labelledby="article-sources-title"><h2 id="article-sources-title">Sources</h2><ol>${article.sources.map((source, index) =>
+      `<li id="source-${index + 1}"><a href="${e(source.url)}" rel="noopener noreferrer">${e(source.title)}</a></li>`).join('')}</ol></section>` : ''}
     <div class="article-tools"><a href="${href(article.slug)}/markdown">Markdown version</a> <button type="button" class="button" data-copy-link>${icon('link')} Copy link</button>${canEdit ? ` <a class="button" href="/account${href(article.slug)}">Edit article</a>` : ''}</div>
-    ${knowledgeMap(article, related)}${feedbackForm(article.slug, feedbackSubmitted, feedbackEnabled)}
+    ${feedbackForm(article.slug, feedbackSubmitted, feedbackEnabled)}
   </article><aside class="article-aside">${toc}</aside>
   <div id="reading-preview" class="reading-preview" role="tooltip" hidden><strong></strong><p></p></div>
   </div>`;
