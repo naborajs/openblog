@@ -214,6 +214,23 @@ export function createStore(databaseUrl, existingPool) {
         'select * from blog.update_agent_cover($1, $2, $3, $4, $5::jsonb)',
         [hashKey(secret), slug, cover.cover_url, cover.cover_alt, JSON.stringify(cover.cover_credit)])).rows[0] ?? null);
     },
+    async agentDraftUploadTarget(secret, slug) {
+      if (!pool) return null;
+      return withIdentity(null, async (client) => {
+        const identity = (await client.query('select * from blog.owner_for_agent_key($1)', [hashKey(secret)])).rows[0];
+        if (!identity) return null;
+        await client.query("select set_config('openblog.user_id', $1, true)", [identity.user_id]);
+        const target = await client.query(
+          "select 1 from blog.posts where slug = $1 and status = 'draft' and agent_key_id = $2",
+          [slug, identity.key_id]);
+        return target.rowCount ? 'draft' : null;
+      });
+    },
+    async attachAgentDraftCover(secret, slug, cover) {
+      if (!pool) return null;
+      return (await pool.query('select * from blog.attach_agent_draft_cover($1::text, $2::text, $3::text, $4::text, $5::jsonb)',
+        [hashKey(secret), slug, cover.cover_url, cover.cover_alt, JSON.stringify(cover.cover_credit)])).rows[0] ?? null;
+    },
     async agentKeyAccess(secret) {
       if (!pool) return null;
       return (await pool.query('select * from blog.agent_key_access($1)', [hashKey(secret)])).rows[0] ?? null;
