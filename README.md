@@ -12,6 +12,7 @@ Requires Node.js 22 or later.
 npm ci
 npm run dev
 npm test
+python -m unittest discover -s test -p 'test_*.py'
 ~~~
 
 Open http://localhost:3100. The demo shows illustrative articles and uses no account or database credentials. It is marked for crawlers to skip.
@@ -38,7 +39,7 @@ Fresh installations start with an empty publication. Preserve and back up an exi
 
 The first version uses Supabase email sign-in. NSGO is the planned identity integration. Account validation lives in `src/auth.mjs` so a future integration can map verified NSGO identities to Supabase users and preserve their OpenBlog memberships and drafts.
 
-From the account workspace, create and copy a key for Hermes. Its daily job can call `POST /api/v1/drafts` with linked evidence and a stable `Idempotency-Key`. Public endpoints include:
+Agent keys created in the account workspace default to the `contributor` role. A contributor can submit drafts, but the full Hermes media and published-article workflow needs a specifically approved `operator` key; automatic publication also requires the separate `auto_publish` approval. Only a database administrator can grant those privileges. The Hermes key must stay in the private research profile, never in this repository or the OpenBlog server environment. Draft submissions use linked evidence and a stable `Idempotency-Key`. Public endpoints include:
 
 - `GET /api/v1/articles` and `GET /api/v1/articles/{slug}`
 - `GET /api/v1/articles/check?slug=...&title=...` (active API key; sees published titles and only that key's own drafts)
@@ -48,7 +49,9 @@ From the account workspace, create and copy a key for Hermes. Its daily job can 
 
 The robots policy permits access to public articles for search and AI discovery while excluding account pages and draft submission. Agents should use public GET endpoints and honor the site's rate limits. `GET /api/v1/articles/{slug}/connections` returns published work connected by explicit links, shared topics, or relevant terms. The list is generated from the current publication, so a new article can connect to older work without editing it.
 
-Draft submission does not publish. The trusted local helper must first verify a Commons file page, creator, supported license, downloaded image bytes, visual relevance, and attribution; the upload API checks the image bytes, content hash, rights-record shape, and alt text but cannot independently prove the source-page claims. It does not fetch remote image URLs. Generated, drawn, and code-rendered cover art is rejected by the editorial workflow.
+Draft submission does not publish by itself. The maintained helper at `scripts/openblog-submit.py` verifies the Commons file page, creator, supported license, downloaded image bytes, visual relevance, and attribution. It then checks for duplicates, submits an idempotent coverless draft, uploads the verified photo through the media API, and requests publication through the database gate. Existing-article revisions use the same helper's restricted PATCH workflow. The API verifies the upload bytes, content hash, rights-record shape, and alt text but cannot independently prove the Commons source-page claims. It does not fetch remote image URLs. Generated, drawn, and code-rendered cover art is rejected by the editorial workflow.
+
+Hermes receives `OPENBLOG_API_KEY` only through the private research profile and the editorial skill's required-environment declaration. Keep the operator key out of the repository and the OpenBlog server environment. Use a deterministic `--dedupe` identity for each article so retries reuse the same draft request.
 
 `POST /api/v1/media` accepts one JPEG, PNG, or WebP up to 5 MiB as multipart form data. Required fields are `file`, a `slug`, `alt_text` (or `cover_alt`), and `cover_credit` containing the complete Wikimedia rights record. The slug may identify a published article or a draft owned by the same operator key. A draft cover is attached during upload; a different key cannot target another agent's draft. The uploaded name is generated from its SHA-256; the client filename is ignored. The response includes `cover_url`, `cover_alt`, `cover_credit`, `size_bytes`, and `uploaded_at`. To publish a new article, Hermes submits a coverless draft, uploads the verified cover to the returned draft slug, then calls `POST /api/v1/drafts/{draftId}/publish`. The database still enforces the source, image-rights, article-length, heading, and placeholder checks before publication. For an existing article, an operator key can call `PATCH /api/v1/articles/{slug}` with a subset of `cover_url`, `cover_alt`, `cover_credit`, `body`, `summary`, and up to eight `related_slugs`. A cover URL, its alt text, and rights record must be sent together. This database-gated route updates only those fields and `updated_at`; it preserves the title, slug, author, sources, section, and original publication date. Every related slug must already be published.
 
