@@ -1,0 +1,144 @@
+import hashlib
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import importlib.util
+import json
+import os
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from urllib.error import HTTPError
+from unittest.mock import patch
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "openblog-submit.py"
+SPEC = importlib.util.spec_from_file_location("openblog_submit", SCRIPT)
+submit = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(submit)
+
+
+class CaptureHandler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length)
+        self.server.requests.append((self.command, self.path, self.headers, body))
+        credit = self.server.expected_credit
+        response = {
+            "success": True,
+            "slug": self.server.expected_slug,
+            "attached_to_draft": True,
+            "cover_url": "https://blog.naborajs.me/media/" + self.server.expected_digest + "-cover.jpg",
+            "cover_alt": self.server.expected_alt,
+            "cover_credit": credit,
+        }
+        encoded = json.dumps(response).encode()
+        self.send_response(201)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        self.wfile.write(encoded)
+
+    def do_GET(self):
+        self.server.requests.append((self.command, self.path, self.headers, b""))
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/followed")
+            self.end_headers()
+            return
+        encoded = b"{}"
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        self.wfile.write(encoded)
+
+    def log_message(self, *_args):
+        pass
+
+
+class OpenBlogSubmitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = HTTPServer(("127.0.0.1", 0), CaptureHandler)
+        cls.server.requests = []
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.original_local_api = submit.LOCAL_API
+        submit.LOCAL_API = f"http://127.0.0.1:{cls.server.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        submit.LOCAL_API = cls.original_local_api
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=2)
+
+    def setUp(self):
+        self.server.requests.clear()
+
+    def test_media_upload_uses_expected_multipart_fields_and_auth(self):
+        data = b"verified JPEG test bytes"
+        digest = hashlib.sha256(data).hexdigest()
+        credit = {
+            "provider": "Wikimedia Commons", "creator": "Test Photographer", "license": "CC BY 4.0",
+            "source_url": "https://commons.wikimedia.org/wiki/File:Example.jpg",
+            "license_url": "https://creativecommons.org/licenses/by/4.0/", "sha256": digest,
+            "media_type": "photograph", "visual_review": "A test fixture for the request builder only.",
+            "relevance": "This fixture checks multipart transport without uploading a real image.",
+        }
+        self.server.expected_credit = credit
+        self.server.expected_slug = "verified-article-slug"
+        self.server.expected_alt = "A test photo used only to verify multipart fields."
+        self.server.expected_digest = digest
+
+        response = submit.upload_media(
+            "ob_" + "x" * 43, self.server.expected_slug, data, self.server.expected_alt, credit,
+        )
+
+        self.assertTrue(response["attached_to_draft"])
+        self.assertEqual(response["cover_credit"]["sha256"], digest)
+        command, path, headers, body = self.server.requests[0]
+        self.assertEqual((command, path), ("POST", "/api/v1/media"))
+        self.assertEqual(headers.get("Authorization"), "Bearer ob_" + "x" * 43)
+        self.assertIn("multipart/form-data; boundary=", headers.get("Content-Type", ""))
+        self.assertIn(b'name="slug"\r\n\r\nverified-article-slug', body)
+        self.assertIn(b'name="alt_text"', body)
+        self.assertIn(b'name="cover_credit"', body)
+        self.assertIn(b'name="file"; filename="cover.jpg"', body)
+        self.assertIn(data, body)
+
+    def test_api_client_does_not_follow_redirects(self):
+        with self.assertRaises(HTTPError) as raised:
+            submit.get_api("/redirect", "ob_" + "x" * 43)
+        self.assertEqual(raised.exception.code, 302)
+        raised.exception.close()
+        self.assertEqual([request[1] for request in self.server.requests], ["/redirect"])
+
+    def test_operator_key_is_read_only_from_environment(self):
+        expected = "ob_" + "y" * 43
+        with patch.dict("os.environ", {"OPENBLOG_API_KEY": expected}):
+            self.assertEqual(submit.load_editorial_key(), expected)
+        with patch.dict("os.environ", {"OPENBLOG_API_KEY": ""}):
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                submit.load_editorial_key()
+
+    def test_submission_ledger_is_atomic_private_and_reusable(self):
+        original_profile = submit.PROFILE
+        with tempfile.TemporaryDirectory() as temporary:
+            submit.PROFILE = Path(temporary) / "research"
+            submit.PROFILE.mkdir()
+            entry = {"state": "draft_created", "title": "A test title", "draft_id": "draft-id"}
+            submit.save_submission_entry("fingerprint", entry)
+            restored = submit.get_submission_entry("fingerprint")
+            self.assertEqual(restored["state"], "draft_created")
+            self.assertEqual(restored["draft_id"], "draft-id")
+            self.assertTrue(restored["updated_at"])
+            state_file = submit.PROFILE / "state" / "openblog-submissions.json"
+            self.assertTrue(state_file.is_file())
+            if os.name == "posix":
+                self.assertEqual(state_file.stat().st_mode & 0o777, 0o600)
+        submit.PROFILE = original_profile
+
+
+if __name__ == "__main__":
+    unittest.main()
