@@ -79,24 +79,7 @@ const coverCreditFields = [
   'media_type', 'visual_review', 'relevance',
 ];
 
-export function agentCoverInput(input, coverOrigin) {
-  if (!input || typeof input !== 'object' || Array.isArray(input) ||
-      Object.keys(input).sort().join(',') !== 'cover_alt,cover_credit,cover_url') {
-    throw new RequestError(400, 'Send only the verified cover URL, alt text, and image-rights record.');
-  }
-
-  const expectedOrigin = new URL(coverOrigin);
-  if (expectedOrigin.protocol !== 'https:') throw new RequestError(503, 'Cover updates require the public HTTPS site.');
-  const image = text(input.cover_url, 180, 'a first-party cover URL', true);
-  let imageUrl;
-  try { imageUrl = new URL(image); } catch { throw new RequestError(400, 'Use the verified first-party cover path.'); }
-  const coverMatch = /^\/media\/covers\/commons-([0-9a-f]{64})-cover\.jpg$/.exec(imageUrl.pathname);
-  if (!coverMatch || imageUrl.origin !== expectedOrigin.origin || imageUrl.search || imageUrl.hash || imageUrl.username || imageUrl.password) {
-    throw new RequestError(400, 'Use the verified first-party cover path.');
-  }
-
-  const alt = text(input.cover_alt, 180, 'an image description', true);
-  const source = input.cover_credit;
+function coverCreditInput(source, digest) {
   if (!source || typeof source !== 'object' || Array.isArray(source) ||
       Object.keys(source).sort().join(',') !== [...coverCreditFields].sort().join(',')) {
     throw new RequestError(400, 'Provide the complete Wikimedia photo-rights record.');
@@ -112,7 +95,7 @@ export function agentCoverInput(input, coverOrigin) {
     visual_review: text(source.visual_review, 500, 'the visual review', true),
     relevance: text(source.relevance, 500, 'the image relevance note', true),
   };
-  if (clean.provider !== 'Wikimedia Commons' || clean.media_type !== 'photograph' || clean.sha256 !== coverMatch[1] ||
+  if (clean.provider !== 'Wikimedia Commons' || clean.media_type !== 'photograph' || clean.sha256 !== digest ||
       !/^[a-f0-9]{64}$/.test(clean.sha256) || /[<>]/.test(clean.creator + clean.license + clean.visual_review + clean.relevance)) {
     throw new RequestError(400, 'The photo-rights record does not match the Commons photograph.');
   }
@@ -137,5 +120,84 @@ export function agentCoverInput(input, coverOrigin) {
       licenseUrl.search || licenseUrl.hash || !allowedLicensePath) {
     throw new RequestError(400, 'Use a matching Wikimedia Commons file page and supported license link.');
   }
-  return { cover_url: imageUrl.href, cover_alt: alt, cover_credit: clean };
+  return clean;
+}
+
+function firstPartyCoverUrl(value, coverOrigin, allowUploaded) {
+  const expectedOrigin = new URL(coverOrigin);
+  if (expectedOrigin.protocol !== 'https:') throw new RequestError(503, 'Cover updates require the public HTTPS site.');
+  const image = text(value, 220, 'a first-party cover URL', true);
+  let imageUrl;
+  try { imageUrl = new URL(image); } catch { throw new RequestError(400, 'Use the verified first-party cover path.'); }
+  const digest = /^\/media\/covers\/commons-([0-9a-f]{64})-cover\.jpg$/.exec(imageUrl.pathname)?.[1]
+    ?? (allowUploaded ? /^\/media\/([0-9a-f]{64})-cover\.(?:jpe?g|png|webp)$/.exec(imageUrl.pathname)?.[1] : null);
+  if (!digest || imageUrl.origin !== expectedOrigin.origin || imageUrl.search || imageUrl.hash || imageUrl.username || imageUrl.password) {
+    throw new RequestError(400, 'Use the verified first-party cover path.');
+  }
+  return { href: imageUrl.href, digest };
+}
+
+export function agentCoverInput(input, coverOrigin) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) ||
+      Object.keys(input).sort().join(',') !== 'cover_alt,cover_credit,cover_url') {
+    throw new RequestError(400, 'Send only the verified cover URL, alt text, and image-rights record.');
+  }
+  const image = firstPartyCoverUrl(input.cover_url, coverOrigin, false);
+  return {
+    cover_url: image.href,
+    cover_alt: text(input.cover_alt, 180, 'an image description', true),
+    cover_credit: coverCreditInput(input.cover_credit, image.digest),
+  };
+}
+
+export function agentUploadedCoverInput(fields, coverUrl, coverOrigin, digest) {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
+    throw new RequestError(400, 'Provide the target article slug, alt text, and image-rights record.');
+  }
+  const names = Object.keys(fields).sort().join(',');
+  if (!['alt_text,cover_credit,slug', 'cover_alt,cover_credit,slug'].includes(names)) {
+    throw new RequestError(400, 'Send slug, alt_text, and the complete image-rights record.');
+  }
+  const slug = text(fields.slug, 120, 'an article slug', true);
+  if (!isSlug(slug)) throw new RequestError(400, 'Provide a valid article slug.');
+  const alt = text(fields.alt_text ?? fields.cover_alt, 180, 'an image description', true);
+  const image = firstPartyCoverUrl(coverUrl, coverOrigin, true);
+  if (image.digest !== digest) throw new RequestError(400, 'The uploaded image checksum does not match its URL.');
+  let rights = fields.cover_credit;
+  if (typeof rights === 'string') {
+    try { rights = JSON.parse(rights); } catch { throw new RequestError(400, 'The image-rights record must be valid JSON.'); }
+  }
+  return { slug, cover_url: image.href, cover_alt: alt, cover_credit: coverCreditInput(rights, digest) };
+}
+
+export function agentArticlePatchInput(input, coverOrigin) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new RequestError(400, 'Provide an article update object.');
+  }
+  const allowed = new Set(['body', 'summary', 'related_slugs', 'cover_url', 'cover_alt', 'cover_credit']);
+  if (Object.keys(input).some((key) => !allowed.has(key)) || Object.keys(input).length === 0) {
+    throw new RequestError(400, 'Update only cover, body, summary, or related article links.');
+  }
+  const patch = {};
+  if (Object.hasOwn(input, 'body')) patch.body = text(input.body, 50000, 'the Markdown article', true);
+  if (Object.hasOwn(input, 'summary')) patch.summary = text(input.summary, 320, 'a short summary', true);
+  if (Object.hasOwn(input, 'related_slugs')) {
+    if (!Array.isArray(input.related_slugs) || input.related_slugs.length > 8 ||
+        input.related_slugs.some((slug) => !isSlug(slug)) || new Set(input.related_slugs).size !== input.related_slugs.length) {
+      throw new RequestError(400, 'Provide up to eight unique, valid related article slugs.');
+    }
+    patch.related_slugs = input.related_slugs;
+  }
+  const coverFields = ['cover_url', 'cover_alt', 'cover_credit'];
+  const hasCover = coverFields.some((key) => Object.hasOwn(input, key));
+  if (hasCover) {
+    if (!coverFields.every((key) => Object.hasOwn(input, key))) {
+      throw new RequestError(400, 'A cover update needs its URL, alt text, and image-rights record together.');
+    }
+    const image = firstPartyCoverUrl(input.cover_url, coverOrigin, true);
+    patch.cover_url = image.href;
+    patch.cover_alt = text(input.cover_alt, 180, 'an image description', true);
+    patch.cover_credit = coverCreditInput(input.cover_credit, image.digest);
+  }
+  return patch;
 }
