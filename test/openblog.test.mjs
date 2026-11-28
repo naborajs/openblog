@@ -251,12 +251,13 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
   await db.exec(await readFile(new URL('../supabase/migrations/202611260004_accept_cc0_deed_urls.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611270001_accept_cc_by_25.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611280001_agent_research_api.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202611280002_agent_draft_cover_upload.sql', import.meta.url), 'utf8'));
   for (const actor of actors) await db.query('insert into auth.users values ($1)', [actor.id]);
   const pool = {
     query: (...args) => db.query(...args),
     connect: async () => ({ query: async (...args) => {
       const result = await db.query(...args);
-      return { ...result, rowCount: result.affectedRows ?? result.rows.length };
+      return { ...result, rowCount: result.command === 'SELECT' ? result.rows.length : result.affectedRows ?? result.rows.length };
     }, release() {} }),
   };
   const provider = createServer(async (req, res) => {
@@ -281,7 +282,8 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
   const providerUrl = await listen(provider);
   const origin = 'http://localhost:3100';
   const mediaDirectory = await mkdtemp(join(tmpdir(), 'openblog-agent-media-'));
-  const app = createApp({ store: createStore(null, pool), auth: createAuth(providerUrl, 'fixture-publishable-key', origin), origin,
+  const store = createStore(null, pool);
+  const app = createApp({ store, auth: createAuth(providerUrl, 'fixture-publishable-key', origin), origin,
     coverOrigin: 'https://blog.naborajs.me', mediaDirectory });
   const base = await listen(app);
   const form = (path, fields, actor, requestOrigin = origin) => fetch(base + path, {
@@ -356,10 +358,46 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     assert.equal(rejectedContent.status, 403);
     const validAutoDraft = await fetch(base + '/api/v1/drafts', {
       method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey, 'Content-Type': 'application/json', 'Idempotency-Key': 'valid-article' },
-      body: JSON.stringify(strictSample),
+      body: JSON.stringify({ ...strictSample, cover_url: null, cover_alt: null }),
     });
     assert.equal(validAutoDraft.status, 201);
     const validAuto = (await validAutoDraft.json()).draft;
+    assert.equal(await store.agentDraftUploadTarget(approvedKey, validAuto.slug), 'draft');
+    const draftImageBytes = await readFile(new URL('../public/media/openblog-earth-hero.webp', import.meta.url));
+    const draftImageDigest = createHash('sha256').update(draftImageBytes).digest('hex');
+    const draftCoverForm = new FormData();
+    draftCoverForm.append('file', new Blob([draftImageBytes], { type: 'image/webp' }), 'untrusted-name.webp');
+    draftCoverForm.append('slug', validAuto.slug);
+    draftCoverForm.append('alt_text', 'A conceptual Earth image used as an isolated cover-upload fixture.');
+    draftCoverForm.append('cover_credit', JSON.stringify({
+      ...coverCredit(draftImageDigest),
+      visual_review: 'Local test fixture metadata; it does not assert production image rights.',
+      relevance: 'An isolated upload fixture used to verify draft attachment and publish gating.',
+    }));
+    const draftCoverResponse = await fetch(base + '/api/v1/media', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey }, body: draftCoverForm,
+    });
+    assert.equal(draftCoverResponse.status, 201, await draftCoverResponse.clone().text());
+    const draftCover = await draftCoverResponse.json();
+    assert.equal(draftCover.attached_to_draft, true);
+    assert.equal(draftCover.slug, validAuto.slug);
+    assert.equal(draftCover.cover_url, `https://blog.naborajs.me/media/${draftImageDigest}-cover.webp`);
+    const otherDraftCoverForm = new FormData();
+    otherDraftCoverForm.append('file', new Blob([draftImageBytes], { type: 'image/webp' }), 'fixture.webp');
+    otherDraftCoverForm.append('slug', draft.slug);
+    otherDraftCoverForm.append('alt_text', 'An image submitted against another API key draft.');
+    otherDraftCoverForm.append('cover_credit', JSON.stringify({ ...coverCredit(draftImageDigest) }));
+    const otherDraftUpload = await fetch(base + '/api/v1/media', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey }, body: otherDraftCoverForm,
+    });
+    assert.equal(otherDraftUpload.status, 404, 'an operator key cannot attach media to another key’s draft');
+    assert.equal((await readdir(mediaDirectory)).filter((name) => !name.startsWith('.')).length, 1,
+      'a rejected cross-key draft upload leaves no additional media file');
+    await db.exec('reset role;');
+    const storedDraftCover = await db.query('select cover_url, cover_alt, cover_credit from blog.posts where slug = $1', [validAuto.slug]);
+    assert.equal(storedDraftCover.rows[0].cover_url, draftCover.cover_url);
+    assert.equal(storedDraftCover.rows[0].cover_credit.sha256, draftImageDigest);
+    await db.exec('set role openblog_runtime;');
     const autoPublishRequest = () => fetch(base + '/api/v1/drafts/' + validAuto.id + '/publish', {
       method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey, 'Content-Type': 'application/json' }, body: '{}',
     });
