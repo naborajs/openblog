@@ -214,5 +214,29 @@ export function createStore(databaseUrl, existingPool) {
         'select * from blog.update_agent_cover($1, $2, $3, $4, $5::jsonb)',
         [hashKey(secret), slug, cover.cover_url, cover.cover_alt, JSON.stringify(cover.cover_credit)])).rows[0] ?? null);
     },
+    async agentKeyAccess(secret) {
+      if (!pool) return null;
+      return (await pool.query('select * from blog.agent_key_access($1)', [hashKey(secret)])).rows[0] ?? null;
+    },
+    async updateAgentArticle(secret, slug, patch) {
+      if (!pool) return null;
+      return (await pool.query('select * from blog.update_agent_article($1, $2, $3::jsonb)',
+        [hashKey(secret), slug, JSON.stringify(patch)])).rows[0] ?? null;
+    },
+    async checkAgentArticle(secret, slug, title) {
+      if (!pool) return null;
+      return (await pool.query('select * from blog.check_agent_article($1, $2, $3)',
+        [hashKey(secret), slug, title])).rows[0] ?? null;
+    },
+    async recordAgentTokenUsage(secret, usage) {
+      if (!pool) return false;
+      const result = await pool.query('select blog.record_agent_token_usage($1, $2, $3, $4, $5) as recorded',
+        [hashKey(secret), usage.request_id, usage.model, usage.input_tokens, usage.output_tokens]);
+      return result.rows[0]?.recorded === true;
+    },
+    async agentTokenStats(secret) {
+      if (!pool) return null;
+      return (await pool.query('select * from blog.agent_token_stats($1)', [hashKey(secret)])).rows[0] ?? null;
+    },
   };
 }
