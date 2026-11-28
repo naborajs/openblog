@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
 """Submit a reviewed OpenBlog draft with a locally staged, rights-checked cover."""
 import argparse
+from contextlib import contextmanager
+from datetime import datetime, timezone
 import hashlib
 from html import unescape
 import json
 import os
 from pathlib import Path
 import re
-import stat
-import tempfile
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+try:
+    import fcntl
+except ImportError:  # Windows test runners do not need cross-process locking.
+    fcntl = None
+
 PROFILE = Path(os.environ.get("OPENBLOG_PROFILE", Path.home() / ".hermes/profiles/research"))
 STAGING = PROFILE / "blog_images/covers"
 CREDITS = PROFILE / "blog_images/credits"
-PUBLIC_MEDIA = Path(os.environ.get("OPENBLOG_PUBLIC_MEDIA", "/srv/openblog/covers"))
 ORIGIN = os.environ.get("OPENBLOG_ORIGIN", "https://blog.naborajs.me").rstrip("/")
 LOCAL_API = os.environ.get("OPENBLOG_LOCAL_API", "http://127.0.0.1:3100").rstrip("/")
 COVER_RE = re.compile(r"^[a-z0-9-]{3,112}-cover[.]jpg$")
@@ -239,65 +243,96 @@ def validate_publication(draft, credit_line):
     if credit_line.casefold() not in body.casefold():
         raise ValueError("the verified cover credit must be visible in the article body")
 
-def post_api(path, key, payload, idempotency=None):
-    headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
+def api_request(method, path, key=None, payload=None, idempotency=None, multipart=None):
+    if not path.startswith("/") or path.startswith("//"):
+        raise ValueError("API path must be a local absolute path")
+    headers = {"Accept": "application/json", "User-Agent": "OpenBlog/1.0 (+https://blog.naborajs.me/policy)"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
     if idempotency:
         headers["Idempotency-Key"] = idempotency
-    request = Request(LOCAL_API + path, json.dumps(payload, ensure_ascii=False).encode(), headers, method="POST")
-    # This credential must never be sent through an ambient HTTP proxy.
-    with build_opener(NoRedirect(), ProxyHandler({})).open(request, timeout=20) as response:
-        return response.status, json.load(response)
+    if multipart is not None:
+        boundary = "----OpenBlog" + os.urandom(18).hex()
+        chunks = []
+        for name, value in multipart["fields"].items():
+            chunks.extend((
+                f"--{boundary}\r\n".encode(),
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode(),
+                str(value).encode("utf-8"), b"\r\n",
+            ))
+        chunks.extend((
+            f"--{boundary}\r\n".encode(),
+            f'Content-Disposition: form-data; name="file"; filename="cover.jpg"\r\n'.encode(),
+            b"Content-Type: image/jpeg\r\n\r\n", multipart["file"], b"\r\n",
+            f"--{boundary}--\r\n".encode(),
+        ))
+        request_data = b"".join(chunks)
+        headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+    elif payload is not None:
+        request_data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    else:
+        request_data = None
+    request = Request(LOCAL_API + path, data=request_data, headers=headers, method=method)
+    # Never forward a bearer credential through an ambient proxy or redirect.
+    opener = build_opener(NoRedirect(), ProxyHandler({}))
+    with opener.open(request, timeout=20) as response:
+        if response.headers.get_content_type() != "application/json":
+            raise ValueError("OpenBlog API returned a non-JSON response")
+        raw = response.read(1_000_001)
+        if len(raw) > 1_000_000:
+            raise ValueError("OpenBlog API response exceeded the size limit")
+        return response.status, json.loads(raw)
+
+
+def get_api(path, key=None):
+    return api_request("GET", path, key=key)
+
+
+def post_api(path, key, payload, idempotency=None):
+    return api_request("POST", path, key=key, payload=payload, idempotency=idempotency)
+
+
+def patch_api(path, key, payload):
+    return api_request("PATCH", path, key=key, payload=payload)
+
+
+def upload_media(key, slug, data, alt, credit):
+    if len(data) > 5_000_000:
+        raise ValueError("verified cover exceeds the API's 5 MB upload limit")
+    status, result = api_request("POST", "/api/v1/media", key=key, multipart={
+        "fields": {
+            "slug": slug,
+            "alt_text": alt.strip(),
+            "cover_credit": json.dumps(credit, ensure_ascii=False, separators=(",", ":")),
+        },
+        "file": data,
+    })
+    digest = hashlib.sha256(data).hexdigest()
+    uploaded_credit = result.get("cover_credit") if isinstance(result, dict) else None
+    if (status != 201 or not isinstance(result, dict) or result.get("success") is not True
+            or result.get("slug") != slug or result.get("cover_alt") != alt.strip()
+            or not isinstance(uploaded_credit, dict) or uploaded_credit.get("sha256") != digest
+            or not isinstance(result.get("cover_url"), str)):
+        raise ValueError("media API did not confirm the verified image and rights metadata")
+    return result
 
 def load_editorial_key():
-    key_path = Path(os.environ.get("OPENBLOG_KEY_FILE", PROFILE / "secrets/openblog_draft_key"))
-    if key_path.is_symlink() or not key_path.is_file() or key_path.stat().st_mode & 0o077:
-        raise ValueError("editorial-key file is missing or has unsafe permissions")
-    key = key_path.read_text(encoding="utf-8").strip()
+    key = os.environ.get("OPENBLOG_API_KEY", "").strip()
     if not KEY_RE.fullmatch(key):
-        raise ValueError("editorial-key file format is invalid")
+        raise ValueError("OPENBLOG_API_KEY is unavailable to this Hermes run")
     return key
 
 def read_public_article(slug):
-    request = Request(LOCAL_API + "/api/v1/articles/" + slug, headers={
-        "User-Agent": "OpenBlog/1.0 (+https://blog.naborajs.me/policy)",
-        "Accept": "application/json",
-    })
-    with build_opener(NoRedirect(), ProxyHandler({})).open(request, timeout=20) as response:
-        if response.status != 200 or response.headers.get_content_type() != "application/json":
-            raise ValueError("published article could not be read from the local API")
-        article = json.load(response)
+    status, article = get_api("/api/v1/articles/" + slug)
+    if status != 200:
+        raise ValueError("published article could not be read from the local API")
     if not isinstance(article, dict) or article.get("slug") != slug or not isinstance(article.get("title"), str):
         raise ValueError("published article API response did not match the requested slug")
     return article
 
-def install_cover(data, digest):
-    filename = "commons-" + digest + "-cover.jpg"
-    target = PUBLIC_MEDIA / filename
-    if PUBLIC_MEDIA.is_symlink() or not PUBLIC_MEDIA.is_dir():
-        raise ValueError("public media directory is unavailable")
-    if target.is_symlink():
-        raise ValueError("hash-named cover path is unexpectedly a symlink")
-    if target.exists():
-        if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
-            raise ValueError("hash-named cover contains different data")
-        return filename
-    fd, temporary = tempfile.mkstemp(prefix=".openblog-", suffix=".tmp", dir=PUBLIC_MEDIA)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(temporary, 0o644)
-        os.replace(temporary, target)
-        os.chmod(target, 0o644)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-    return filename
-
-def verify_public_cover(filename, digest):
-    public_url = ORIGIN + "/media/covers/" + filename
-    data = safe_https_bytes(public_url, "blog.naborajs.me", 5_000_000, ["image/jpeg"])
+def verify_public_cover(cover_url, digest):
+    data = safe_https_bytes(cover_url, "blog.naborajs.me", 5_000_000, ["image/jpeg"])
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("public cover did not return the verified Commons image bytes")
 
@@ -310,27 +345,197 @@ def verify_public_attribution(slug, credit):
             unescape(credit["license"]) not in unescape(html)):
         raise ValueError("public article page did not show the verified photographer and license credit")
 
+
+def verify_published_article(slug, title, digest, credit):
+    article = read_public_article(slug)
+    cover_credit = article.get("cover_credit")
+    if (article.get("title") != title or not isinstance(article.get("cover_url"), str)
+            or not isinstance(cover_credit, dict) or cover_credit.get("sha256") != digest):
+        raise ValueError("public article API does not match the saved publication record")
+    verify_public_cover(article["cover_url"], digest)
+    verify_public_attribution(slug, credit)
+    return article
+
 def replace_cover(secret, slug, filename, alt, article, validated=None):
     data, digest, _credit_line, credit = validated or commons_cover(filename, alt, slug, article["title"])
-    public_filename = "commons-" + digest + "-cover.jpg"
-    install_cover(data, digest)
+    uploaded = upload_media(secret, slug, data, alt, credit)
     payload = {
-        "cover_url": ORIGIN + "/media/covers/" + public_filename,
-        "cover_alt": alt.strip(),
-        "cover_credit": credit,
+        "cover_url": uploaded["cover_url"],
+        "cover_alt": uploaded["cover_alt"],
+        "cover_credit": uploaded["cover_credit"],
     }
-    status, result = post_api("/api/v1/articles/" + slug + "/cover", secret, payload)
-    if (status != 200 or not isinstance(result, dict) or result.get("status") != "updated"
-            or result.get("updated_slug") != slug or result.get("updated_cover_url") != payload["cover_url"]
-            or result.get("updated_cover_credit", {}).get("sha256") != digest):
-        raise ValueError("cover update API response did not confirm the exact image and rights record")
-    verify_public_cover(public_filename, digest)
+    status, result = patch_api("/api/v1/articles/" + slug, secret, payload)
+    if (status != 200 or not isinstance(result, dict) or result.get("success") is not True
+            or result.get("slug") != slug or set(result.get("updated_fields", [])) != set(payload)):
+        raise ValueError("article PATCH did not confirm the exact cover fields")
+    updated = read_public_article(slug)
+    updated_credit = updated.get("cover_credit") if isinstance(updated, dict) else None
+    if (updated.get("cover_url") != payload["cover_url"] or updated.get("cover_alt") != payload["cover_alt"]
+            or not isinstance(updated_credit, dict) or updated_credit.get("sha256") != digest):
+        raise ValueError("public article API did not return the uploaded image and verified rights")
+    verify_public_cover(payload["cover_url"], digest)
     verify_public_attribution(slug, credit)
     return result
+
+
+def slug_candidate(title):
+    value = unescape(str(title or "")).lower()
+    value = re.sub(r"<[^>]*>", " ", value)
+    value = value.encode("ascii", "ignore").decode("ascii")
+    value = re.sub(r"[^a-z0-9]+", "-", value).strip("-")[:100].rstrip("-")
+    return value or "article"
+
+
+def private_json(path, profile, limit=256_000):
+    resolved = path.resolve(strict=True)
+    if not resolved.is_relative_to(profile) or resolved.stat().st_size > limit:
+        raise ValueError("input JSON must be within the private research profile and within the size limit")
+    value = json.loads(resolved.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError("input JSON must contain one object")
+    return value
+
+
+@contextmanager
+def submission_state_lock():
+    directory = PROFILE / "state"
+    if directory.is_symlink():
+        raise ValueError("private submission-state directory must not be a symbolic link")
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix" and directory.stat().st_mode & 0o077:
+        raise ValueError("private submission-state directory must use mode 0700")
+    lock_path = directory / "openblog-submissions.lock"
+    if lock_path.is_symlink():
+        raise ValueError("private submission-state lock must not be a symbolic link")
+    descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        if os.name == "posix" and os.fstat(descriptor).st_mode & 0o077:
+            raise ValueError("private submission-state lock must use mode 0600")
+        if fcntl is not None:
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield directory / "openblog-submissions.json"
+    finally:
+        if fcntl is not None:
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+        os.close(descriptor)
+
+
+def read_submission_state(path):
+    if path.is_symlink():
+        raise ValueError("private submission-state file must not be a symbolic link")
+    if not path.exists():
+        return {}
+    if (not path.is_file() or (os.name == "posix" and path.stat().st_mode & 0o077)
+            or path.stat().st_size > 5_000_000):
+        raise ValueError("private submission-state file is unsafe or too large")
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError("private submission-state file is invalid")
+    return value
+
+
+def get_submission_entry(fingerprint):
+    with submission_state_lock() as path:
+        return read_submission_state(path).get(fingerprint)
+
+
+def save_submission_entry(fingerprint, entry):
+    with submission_state_lock() as path:
+        state = read_submission_state(path)
+        entry["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        state[fingerprint] = entry
+        encoded = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        temporary = path.with_name("." + path.name + "." + os.urandom(12).hex() + ".tmp")
+        descriptor = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        try:
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(encoded)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+            os.chmod(path, 0o600)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+
+
+def update_published(slug, update, key, dry_run=False):
+    if not SLUG_RE.fullmatch(slug) or len(slug) > 120:
+        raise ValueError("update requires a valid published article slug")
+    article = read_public_article(slug)
+    expected_title = update.get("expected_title")
+    if expected_title is not None and (not isinstance(expected_title, str) or expected_title != article["title"]):
+        raise ValueError("published title does not match the revision's expected_title")
+    allowed = {"slug", "expected_title", "body", "summary", "related_slugs", "cover_file", "cover_alt"}
+    unknown = set(update) - allowed
+    if unknown:
+        raise ValueError("unsupported revision fields: " + ", ".join(sorted(unknown)))
+    patch = {}
+    if "body" in update:
+        if not isinstance(update["body"], str) or not update["body"].strip() or len(update["body"]) > 50_000:
+            raise ValueError("revised body must contain 1 to 50,000 characters")
+        patch["body"] = update["body"].strip()
+    if "summary" in update:
+        if not isinstance(update["summary"], str) or not update["summary"].strip() or len(update["summary"].strip()) > 320:
+            raise ValueError("revised summary must contain 1 to 320 characters")
+        patch["summary"] = update["summary"].strip()
+    if "related_slugs" in update:
+        related = update["related_slugs"]
+        if (not isinstance(related, list) or len(related) > 8
+                or any(not isinstance(item, str) or not SLUG_RE.fullmatch(item) for item in related)
+                or len(set(related)) != len(related) or slug in related):
+            raise ValueError("related_slugs must contain up to eight unique published slugs")
+        for related_slug in related:
+            read_public_article(related_slug)
+        patch["related_slugs"] = related
+    cover_file = update.get("cover_file")
+    cover_alt = update.get("cover_alt")
+    if (cover_file is None) != (cover_alt is None):
+        raise ValueError("cover_file and cover_alt must be supplied together")
+    cover_data = None
+    credit = None
+    digest = None
+    if cover_file is not None:
+        if not isinstance(cover_file, str) or not COVER_RE.fullmatch(cover_file):
+            raise ValueError("cover_file must be one verified *-cover.jpg filename")
+        if not isinstance(cover_alt, str) or not cover_alt.strip() or len(cover_alt.strip()) > 180:
+            raise ValueError("cover_alt must contain 1 to 180 characters")
+        cover_data, digest, _credit_line, credit = commons_cover(cover_file, cover_alt, slug, article["title"])
+        if dry_run:
+            patch.update({"cover_file": cover_file, "cover_alt": cover_alt.strip()})
+        else:
+            uploaded = upload_media(key, slug, cover_data, cover_alt, credit)
+            patch.update({
+                "cover_url": uploaded["cover_url"],
+                "cover_alt": uploaded["cover_alt"],
+                "cover_credit": uploaded["cover_credit"],
+            })
+    if not patch:
+        raise ValueError("revision contains no editable fields")
+    if dry_run:
+        print(json.dumps({"status": "validated", "slug": slug, "fields": sorted(patch)}))
+        return
+    status, result = patch_api("/api/v1/articles/" + slug, key, patch)
+    if (status != 200 or not isinstance(result, dict) or result.get("success") is not True
+            or result.get("slug") != slug or set(result.get("updated_fields", [])) != set(patch)):
+        raise ValueError("published article PATCH did not confirm the requested fields")
+    updated = read_public_article(slug)
+    for field in ("body", "summary", "related_slugs"):
+        if field in patch and updated.get(field) != patch[field]:
+            raise ValueError("public article API did not confirm the updated " + field)
+    if digest:
+        updated_credit = updated.get("cover_credit") if isinstance(updated, dict) else None
+        if (not isinstance(updated_credit, dict) or updated_credit.get("sha256") != digest
+                or not isinstance(updated.get("cover_url"), str)):
+            raise ValueError("public article API did not confirm the uploaded cover rights")
+        verify_public_cover(updated["cover_url"], digest)
+        verify_public_attribution(slug, credit)
+    print(json.dumps({"status": "updated", "slug": slug, "fields": sorted(patch)}))
 
 def main():
     cli = argparse.ArgumentParser()
     cli.add_argument("draft", nargs="?", type=Path)
+    cli.add_argument("--update-json", type=Path, help="private JSON revision for PATCHing an existing published article")
     cli.add_argument("--dedupe")
     cli.add_argument("--replace-cover", metavar="SLUG", help="replace only the cover of a published article")
     cli.add_argument("--cover-file", help="private staged *-cover.jpg name for --replace-cover")
@@ -345,6 +550,17 @@ def main():
         if local_api.scheme != "http" or local_api.hostname not in ("127.0.0.1", "localhost", "::1") or local_api.username or local_api.password:
             raise ValueError("OPENBLOG_LOCAL_API must point to the local OpenBlog HTTP listener")
         profile = PROFILE.resolve(strict=True)
+
+        if args.update_json:
+            if args.draft or args.dedupe or args.replace_cover or args.cover_file or args.cover_alt:
+                raise ValueError("--update-json cannot be combined with draft or cover-only arguments")
+            update = private_json(args.update_json, profile)
+            slug = update.get("slug")
+            if not isinstance(slug, str):
+                raise ValueError("revision JSON needs a slug")
+            key = load_editorial_key() if not args.dry_run else ""
+            update_published(slug, update, key, args.dry_run)
+            return
 
         if args.replace_cover:
             slug = args.replace_cover.strip()
@@ -362,7 +578,8 @@ def main():
             key = load_editorial_key()
             result = replace_cover(key, slug, args.cover_file, args.cover_alt, article,
                                    (data, digest, _credit_line, credit))
-            print(json.dumps({"status":"cover_updated","slug":slug,"cover_url":result["updated_cover_url"],"cover_sha256":digest}))
+            updated = read_public_article(slug)
+            print(json.dumps({"status":"cover_updated","slug":slug,"cover_url":updated["cover_url"],"cover_sha256":digest}))
             return
 
         if not args.draft or not args.dedupe or args.cover_file or args.cover_alt:
@@ -391,40 +608,100 @@ def main():
         if credit_line.casefold() not in draft["body"].casefold():
             draft["body"] = draft["body"].rstrip() + "\n\n" + credit_line
         validate_publication(draft, credit_line)
-        filename = "commons-" + digest + "-cover.jpg"
         payload = dict(draft)
         payload.pop("cover_file")
-        payload["cover_alt"] = payload["cover_alt"].strip()
-        payload["cover_url"] = ORIGIN + "/media/covers/" + filename
+        payload.pop("cover_alt", None)
+        payload["cover_alt"] = None
+        payload["cover_url"] = None
         if args.dry_run:
-            print(json.dumps({"status":"validated","cover_file":filename,"cover_url":payload["cover_url"],"section":payload["section"]}))
+            print(json.dumps({"status":"validated","cover_file":cover_name,"section":payload["section"]}))
             return
         key = load_editorial_key()
         fingerprint = hashlib.sha256((payload["section"] + ":" + identity).encode()).hexdigest()
-        install_cover(data, digest)
-        status, response = post_api("/api/v1/drafts", key, payload, "hermes-" + fingerprint)
+        idempotency = "hermes-" + fingerprint
+        payload_digest = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        entry = get_submission_entry(fingerprint)
+        existing_entry = entry is not None
+        if existing_entry:
+            if (not isinstance(entry, dict) or entry.get("payload_sha256") != payload_digest
+                    or entry.get("cover_sha256") != digest or entry.get("title") != payload["title"]):
+                raise ValueError("this dedupe identity is already linked to a different draft or cover")
+            if entry.get("state") == "duplicate_conflict":
+                print(json.dumps({"status":"duplicate_conflict","title":payload["title"],"action":"editorial_review_required"}))
+                return
+            if entry.get("state") == "published":
+                slug = entry.get("slug")
+                if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug):
+                    raise ValueError("private publication ledger has an invalid slug")
+                article = verify_published_article(slug, payload["title"], digest, credit)
+                print(json.dumps({"status":"already_published","slug":slug,"url":ORIGIN + "/articles/" + slug,"cover_url":article["cover_url"]}))
+                return
+            if entry.get("state") not in {"creating", "draft_created", "cover_attached"}:
+                raise ValueError("private publication ledger has an unknown state")
+        else:
+            check_path = "/api/v1/articles/check?" + urlencode({"slug": slug_candidate(payload["title"]), "title": payload["title"]})
+            check_status, duplicate = get_api(check_path, key)
+            if (check_status != 200 or not isinstance(duplicate, dict)
+                    or not isinstance(duplicate.get("exists"), bool)):
+                raise ValueError("duplicate-check API did not return a valid result")
+            if duplicate["exists"]:
+                print(json.dumps({"status":"duplicate_skipped","existing_slug":duplicate.get("existing_slug"),"title_duplicate":duplicate.get("title_duplicate")}))
+                return
+            entry = {
+                "state": "creating", "payload_sha256": payload_digest,
+                "cover_sha256": digest, "title": payload["title"], "section": payload["section"],
+            }
+            save_submission_entry(fingerprint, entry)
+
+        duplicate = None
+        if existing_entry and entry.get("state") == "creating":
+            check_path = "/api/v1/articles/check?" + urlencode({"slug": slug_candidate(payload["title"]), "title": payload["title"]})
+            check_status, duplicate = get_api(check_path, key)
+            if (check_status != 200 or not isinstance(duplicate, dict)
+                    or not isinstance(duplicate.get("exists"), bool)):
+                raise ValueError("duplicate-check API did not return a valid result while resuming")
+
+        status, response = post_api("/api/v1/drafts", key, payload, idempotency)
         result = response.get("draft")
         if status not in (200, 201) or not isinstance(result, dict) or not isinstance(result.get("id"), str) or not DRAFT_ID_RE.fullmatch(result["id"]):
             raise ValueError("draft API response was incomplete")
         if not isinstance(result.get("slug"), str) or not SLUG_RE.fullmatch(result["slug"]):
             raise ValueError("draft API returned an invalid article slug")
+        if entry.get("draft_id") and entry["draft_id"] != result["id"]:
+            raise ValueError("idempotent draft response does not match the private recovery ledger")
+        if entry.get("slug") and entry["slug"] != result["slug"]:
+            raise ValueError("idempotent draft slug does not match the private recovery ledger")
+        if duplicate and duplicate["exists"]:
+            matching_slugs = {match.get("slug") for match in duplicate.get("matches", []) if isinstance(match, dict)}
+            if result["slug"] not in matching_slugs:
+                entry["state"] = "duplicate_conflict"
+                save_submission_entry(fingerprint, entry)
+                print(json.dumps({"status":"duplicate_conflict","existing_slug":duplicate.get("existing_slug"),"created_slug":result["slug"],"action":"no_publish_editorial_review_required"}))
+                return
+        entry.update({"state": "draft_created", "draft_id": result["id"], "slug": result["slug"]})
+        save_submission_entry(fingerprint, entry)
+        if result.get("status") == "published":
+            article = verify_published_article(result["slug"], payload["title"], digest, credit)
+            entry["state"] = "published"
+            save_submission_entry(fingerprint, entry)
+            print(json.dumps({"status":"already_published","slug":result["slug"],"url":ORIGIN + "/articles/" + result["slug"],"cover_url":article["cover_url"]}))
+            return
+        uploaded = upload_media(key, result["slug"], data, draft["cover_alt"], credit)
+        if uploaded.get("attached_to_draft") is not True:
+            raise ValueError("media API did not attach the cover to this key's draft")
+        entry.update({"state": "cover_attached", "cover_url": uploaded["cover_url"]})
+        save_submission_entry(fingerprint, entry)
         published_status, published = post_api("/api/v1/drafts/" + result["id"] + "/publish", key, {})
         if (published_status != 200 or not isinstance(published, dict) or published.get("status") != "published"
                 or published.get("slug") != result["slug"] or not isinstance(published.get("url"), str)
                 or not published["url"].startswith(ORIGIN + "/articles/")):
             raise ValueError("draft was saved but the publication gate did not approve it")
-        credit_status, credit_result = post_api("/api/v1/articles/" + published["slug"] + "/cover", key, {
-            "cover_url": ORIGIN + "/media/covers/" + filename,
-            "cover_alt": payload["cover_alt"],
-            "cover_credit": credit,
-        })
-        if (credit_status != 200 or not isinstance(credit_result, dict) or credit_result.get("status") != "updated"
-                or credit_result.get("updated_slug") != published["slug"]
-                or credit_result.get("updated_cover_credit", {}).get("sha256") != digest):
-            raise ValueError("article published, but the structured image-rights update was rejected; body attribution remains visible")
-        verify_public_cover(filename, digest)
-        verify_public_attribution(published["slug"], credit)
-        print(json.dumps({"status":"published","draft_id":result["id"],"slug":published["slug"],"url":published["url"],"cover_file":filename,"cover_credit_saved":True}))
+        final_article = verify_published_article(published["slug"], payload["title"], digest, credit)
+        if final_article.get("cover_url") != uploaded.get("cover_url"):
+            raise ValueError("published article API did not confirm the uploaded media URL")
+        entry.update({"state": "published", "slug": published["slug"], "cover_url": uploaded["cover_url"]})
+        save_submission_entry(fingerprint, entry)
+        print(json.dumps({"status":"published","draft_id":result["id"],"slug":published["slug"],"url":published["url"],"cover_url":uploaded["cover_url"],"cover_credit_saved":True}))
     except HTTPError as error:
         retry = error.headers.get("Retry-After")
         message = "OpenBlog rejected the draft with HTTP " + str(error.code)
