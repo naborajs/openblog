@@ -75,8 +75,12 @@ try {
     await agent.click();
     await page.waitForURL('**/api');
     assert.equal(await agent.getAttribute('aria-current'), 'page');
-    assert.equal(await page.locator('.agent-guide-section').count(), 4);
+    assert.equal(await page.locator('.agent-guide-section').count(), 5);
     await page.getByRole('heading', { name: 'Discover connected reading' }).waitFor();
+    await page.getByRole('heading', { name: 'Check, illustrate, and improve published work' }).waitFor();
+    assert.equal(await page.locator('.agent-guide-nav a[href="#agent-maintain"]').count(), 1);
+    assert.match(await page.locator('#agent-maintain').innerText(), /POST \/api\/v1\/media/);
+    assert.match(await page.locator('#agent-maintain').innerText(), /GET \/api\/v1\/stats\/tokens/);
     await capture('api', true);
     await header.getByRole('link', { name: 'Blog', exact: true }).click();
     await page.waitForURL('**/blogs');
