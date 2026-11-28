@@ -13,6 +13,7 @@
     "test:browser": "node scripts/verify-browser.mjs"
   },
   "dependencies": {
+    "busboy": "1.6.0",
     "marked": "18.3.0",
     "parse5": "8.1.1",
     "pg": "8.23.1",
