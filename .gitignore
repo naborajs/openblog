@@ -5,6 +5,7 @@ node_modules/
 coverage/
 content/
 work/
+/public/media/
 __pycache__/
 *.py[cod]
 *.log
