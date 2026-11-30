@@ -17,6 +17,19 @@ try {
         hasTouch: name === 'mobile', isMobile: name === 'mobile',
       });
     const page = await context.newPage();
+    await page.addInitScript(() => {
+      class MockSpeechSynthesisUtterance {
+        constructor(text) { this.text = text; }
+      }
+      const synth = {
+        lastUtterance: null,
+        cancelCount: 0,
+        speak(utterance) { this.lastUtterance = utterance; utterance.onstart?.(); },
+        cancel() { this.cancelCount += 1; },
+      };
+      Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: MockSpeechSynthesisUtterance });
+      Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: synth });
+    });
     const navigate = (target) => page.goto(target, { waitUntil: 'domcontentloaded' });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -38,7 +51,7 @@ try {
 
     assert.equal((await navigate(url)).status(), 200);
     await page.locator('h1').waitFor();
-    assert.match(await page.locator('h1').textContent(), /News to follow\. Ideas to understand\./);
+    assert.match(await page.locator('h1').textContent(), /Understand what’s happening\. Follow what connects\./);
     const header = page.getByRole('banner');
     assert.deepEqual(await header.locator('.top-links a').allTextContents(), ['Explore', 'News', 'Blog', 'Connective AI agent']);
     assert.equal(await page.locator('.sidebar, #explore-menu').count(), 0);
@@ -58,11 +71,24 @@ try {
     assert.equal(await earthArt.getAttribute('fetchpriority'), 'high');
     await earthArt.evaluate((img) => img.decode());
     assert(await earthArt.evaluate((img) => img.naturalWidth === 1600));
-    assert.equal(await page.locator('.home-feature-grid > article').count(), 2);
+    assert.equal(await page.locator('.home-news-layout > .home-feature-card').count(), 1);
+    assert.equal(await page.getByRole('group', { name: 'Current local time' }).count(), 1);
+    assert.match(await page.locator('[data-live-clock]').getAttribute('datetime'), /^\d{4}-\d{2}-\d{2}T/);
+    assert.equal(await page.locator('.home-map-pin').count(), 0);
+    assert.equal(await page.locator('.home-map-art').count(), 1);
+    assert.match(await page.locator('.home-map-copy').innerText(), /No verified places in this feed yet/);
+    assert.equal(await page.locator('.home-newsroom').count(), 1);
+    assert.equal(await page.locator('.home-connected').count(), 1);
+    const listenButton = page.getByRole('button', { name: 'Listen to headlines' });
+    assert(await listenButton.isVisible());
+    assert.match(await page.locator('#home-audio-note').textContent(), /device’s speech voice/);
+    const latestNewsSlugs = await page.locator('.home-latest-rail .news-brief-link').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+    const connectedSlugs = await page.locator('.home-connected .connection-card > a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+    assert.equal(connectedSlugs.some((slug) => latestNewsSlugs.includes(slug)), false);
     assert(await page.locator('.home-news-button').getAttribute('href') === '/news');
     assert(await page.locator('.home-blog-button').getAttribute('href') === '/blogs');
     assert(await page.locator('.home-agent-link').getAttribute('href') === '/api');
-    assert.match(await page.locator('.home-freshness').textContent(), /Latest news|latest news will appear/i);
+    assert.match(await page.locator('.home-freshness').textContent(), /Latest story|latest news will appear|latest story will appear/i);
     for (const image of await page.locator('.home-feature-card .cover img').all()) {
       await image.evaluate((element) => element.decode());
       assert(await image.evaluate((element) => element.naturalWidth > 0));
@@ -70,8 +96,24 @@ try {
     }
     assert.match(await page.locator('.home-art-note').innerText(), /not a live satellite image/);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(await listenButton.getAttribute('aria-pressed'), 'false');
     await capture('home', true);
-
+    await listenButton.click();
+    assert.equal(await listenButton.getAttribute('aria-pressed'), 'true');
+    assert.match(await page.locator('[data-audio-status]').textContent(), /Reading headlines/);
+    const spokenHeadlines = await page.evaluate(() => window.speechSynthesis.lastUtterance.text);
+    assert(spokenHeadlines.includes(await page.locator('.home-feature-copy h2').innerText()), 'audio should include the lead headline');
+    await page.getByRole('button', { name: 'Listen to headlines' }).click();
+    assert.equal(await listenButton.getAttribute('aria-pressed'), 'false');
+    assert.equal(await page.locator('[data-audio-status]').textContent(), 'Headline audio stopped.');
+    await page.evaluate(() => {
+      delete window.speechSynthesis;
+      delete window.SpeechSynthesisUtterance;
+    });
+    await listenButton.click();
+    assert.equal(await page.locator('[data-audio-status]').textContent(), 'Headline audio is not available in this browser.');
+    const expectedHeader = name === 'tablet' ? 'rgb(8, 9, 11)' : 'rgb(255, 255, 255)';
+    assert.equal(await page.locator('.topbar').evaluate((element) => getComputedStyle(element).backgroundColor), expectedHeader);
     await agent.click();
     await page.waitForURL('**/api');
     assert.equal(await agent.getAttribute('aria-current'), 'page');
@@ -217,6 +259,8 @@ try {
     const nextTheme = name === 'tablet' ? 'light' : 'dark';
     await page.getByRole('button', { name: 'Switch to ' + nextTheme + ' theme' }).click();
     await page.waitForFunction((value) => document.documentElement.dataset.theme === value, nextTheme);
+    const nextHeaderColor = nextTheme === 'dark' ? 'rgb(8, 9, 11)' : 'rgb(255, 255, 255)';
+    assert.equal(await page.locator('.topbar').evaluate((element) => getComputedStyle(element).backgroundColor), nextHeaderColor);
     await page.reload();
     assert.equal(await page.locator('html').getAttribute('data-theme'), nextTheme);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
