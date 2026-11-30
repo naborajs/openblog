@@ -620,7 +620,11 @@ textarea { resize: vertical; }
 .home-map-plot { position: relative; min-height: 16rem; aspect-ratio: 1.75; background-color: var(--subtle); background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 65%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 65%, transparent) 1px, transparent 1px); background-size: 12.5% 100%, 100% 25%; }
 .home-map-plot::before { position: absolute; z-index: 1; inset: .65rem auto auto .75rem; color: var(--muted-strong); content: 'WORLD MAP'; font-size: .64rem; font-weight: 760; letter-spacing: .16em; }
 .home-map-art { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--muted-strong); }
-.home-map-pin { position: absolute; z-index: 1; width: .72rem; height: .72rem; border: 2px solid var(--surface); border-radius: 50%; background: var(--red); box-shadow: 0 0 0 .35rem color-mix(in srgb, var(--red) 22%, transparent); transform: translate(-50%, -50%); }
+.home-map-pin { position: absolute; z-index: 2; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: transparent; transform: translate(-50%, -50%); }
+.home-map-pin span { width: .72rem; height: .72rem; border: 2px solid var(--surface); border-radius: 50%; background: var(--red); box-shadow: 0 0 0 .35rem color-mix(in srgb, var(--red) 22%, transparent); transition: transform .16s ease, box-shadow .16s ease; }
+.home-map-pin:hover span, .home-map-pin:focus-visible span { transform: scale(1.22); box-shadow: 0 0 0 .48rem color-mix(in srgb, var(--red) 26%, transparent); }
+.home-map-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.home-map-copy .map-source-link { display: inline-block; margin-block-start: .25rem; color: var(--accent); font-size: .78rem; font-weight: 680; }
 .home-map-copy { display: flex; flex-direction: column; justify-content: center; padding: clamp(1.1rem, 2.5vw, 1.8rem); border-inline-start: 1px solid var(--line); }
 .home-map-copy h3 { margin-top: .28rem; font: 700 clamp(1.2rem, 2vw, 1.65rem)/1.15 var(--serif); }
 .home-map-copy > p:last-child { margin-top: .4rem; color: var(--muted); font-size: .9rem; }
@@ -681,6 +685,7 @@ textarea { resize: vertical; }
 }
 @media (prefers-reduced-motion: reduce) {
   .clock-hand { transition: none; }
-  .home-map-pin { box-shadow: none; }
+  .home-map-pin span { box-shadow: none; transition: none; }
+  .home-map-pin:hover span, .home-map-pin:focus-visible span { box-shadow: none; }
   .home-audio-control, .home-audio-stop { transition: none; }
 }
