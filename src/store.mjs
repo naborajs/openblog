@@ -5,8 +5,9 @@ import { definitionTopic, topicMatches } from './connections.mjs';
 
 const articleFields = [
   'section', 'title', 'topic', 'summary', 'body', 'cover_url', 'cover_alt',
-  'video_url', 'video_captions', 'transcript', 'sources', 'related_slugs',
+  'video_url', 'video_captions', 'transcript', 'sources', 'locations', 'related_slugs',
 ];
+const jsonArticleFields = new Set(['sources', 'locations']);
 const hashKey = (key) => createHash('sha256').update(key).digest('hex');
 const connectionStopwords = new Set([
   'about', 'after', 'also', 'and', 'are', 'because', 'been', 'being', 'can', 'does', 'each', 'for',
@@ -42,7 +43,7 @@ export function createStore(databaseUrl, existingPool) {
   }
 
   async function createDraft(client, actor, article, idempotencyKey = null) {
-    const values = articleFields.map((field) => field === 'sources' ? JSON.stringify(article[field]) : article[field]);
+    const values = articleFields.map((field) => jsonArticleFields.has(field) ? JSON.stringify(article[field]) : article[field]);
     const stem = article.title.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 85).replace(/-$/, '') || 'article';
     const slug = stem + '-' + randomBytes(5).toString('hex');
@@ -70,7 +71,7 @@ export function createStore(databaseUrl, existingPool) {
           .slice(offset, offset + limit);
       }
       const result = await pool.query(
-        `select slug, title, summary, section, topic, cover_url, cover_alt, cover_credit, video_url, author_name, published_at, updated_at
+        `select slug, title, summary, section, topic, cover_url, cover_alt, cover_credit, video_url, locations, author_name, published_at, updated_at
          from blog.posts where status = 'published'
            and ($1 = '' or section = $1) and ($2 = '' or topic = $2)
            and ($3 = '' or strpos(lower(concat_ws(' ', title, summary, topic)), lower($3)) > 0)
@@ -82,7 +83,7 @@ export function createStore(databaseUrl, existingPool) {
       if (!pool) return demoArticles.find((article) => article.slug === slug);
       const result = await pool.query(
         `select slug, title, summary, section, topic, body, cover_url, cover_alt, cover_credit, video_url, video_captions,
-          transcript, sources, related_slugs, author_name, published_at, updated_at
+          transcript, sources, locations, related_slugs, author_name, published_at, updated_at
          from blog.posts where status = 'published' and slug = $1`, [slug]);
       return result.rows[0];
     },
@@ -160,7 +161,7 @@ export function createStore(databaseUrl, existingPool) {
     },
     async updatePublished(user, slug, article) {
       const fields = articleFields.map((field, index) => field + ' = $' + (index + 2));
-      const values = articleFields.map((field) => field === 'sources' ? JSON.stringify(article[field]) : article[field]);
+      const values = articleFields.map((field) => jsonArticleFields.has(field) ? JSON.stringify(article[field]) : article[field]);
       return withIdentity(user, async (client) => (await client.query(
         `update blog.posts set ${fields.join(', ')}, updated_at = now()
           where slug = $1 and status = 'published' and blog.is_editor() returning slug`,
@@ -177,7 +178,7 @@ export function createStore(databaseUrl, existingPool) {
       return withIdentity(user, async (client) => {
         if (!id) return createDraft(client, { id: user.id, name: member.name }, article);
         const fields = articleFields.map((field, index) => field + ' = $' + (index + 2));
-        const values = articleFields.map((field) => field === 'sources' ? JSON.stringify(article[field]) : article[field]);
+        const values = articleFields.map((field) => jsonArticleFields.has(field) ? JSON.stringify(article[field]) : article[field]);
         if (publish) fields.push("status = 'published'", 'published_at = now()');
         const result = await client.query(`update blog.posts set ${fields.join(', ')}, updated_at = now()
           where id = $1 and status = 'draft' returning id, slug`, [id, ...values]);
@@ -237,7 +238,7 @@ export function createStore(databaseUrl, existingPool) {
     },
     async updateAgentArticle(secret, slug, patch) {
       if (!pool) return null;
-      return (await pool.query('select * from blog.update_agent_article($1, $2, $3::jsonb)',
+      return (await pool.query('select * from blog.update_agent_article_with_locations($1, $2, $3::jsonb)',
         [hashKey(secret), slug, JSON.stringify(patch)])).rows[0] ?? null;
     },
     async checkAgentArticle(secret, slug, title) {
