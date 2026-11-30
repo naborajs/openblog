@@ -76,6 +76,20 @@ class OpenBlogSubmitTests(unittest.TestCase):
     def setUp(self):
         self.server.requests.clear()
 
+    def test_story_locations_require_bounded_coordinates_and_cited_evidence(self):
+        sources = [{"url": "https://example.org/report", "title": "Report"}]
+        location = {"name": "London", "latitude": 51.5072, "longitude": -0.1276,
+                    "source_url": sources[0]["url"], "verified": True}
+        self.assertEqual(submit.validate_story_locations([location], sources), [location])
+        for invalid in (
+            {**location, "latitude": 91},
+            {**location, "source_url": "https://unrelated.example/report"},
+            {**location, "verified": False},
+            {**location, "latitude": True},
+        ):
+            with self.assertRaises(ValueError):
+                submit.validate_story_locations([invalid], sources)
+
     def test_media_upload_uses_expected_multipart_fields_and_auth(self):
         data = b"verified JPEG test bytes"
         digest = hashlib.sha256(data).hexdigest()
