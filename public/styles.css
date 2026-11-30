@@ -562,9 +562,8 @@ textarea { resize: vertical; }
 .clock-tick-major { stroke: #ffffffd1; stroke-width: 1.8; }
 .clock-numeral { fill: #fff; font: 650 11px Georgia, 'Times New Roman', serif; }
 .clock-glint { fill: none; stroke: #ffffff70; stroke-width: 3; stroke-linecap: round; }
-.clock-hand-shadow { transform: rotate(var(--clock-angle, 0deg)); transform-box: view-box; transform-origin: 100px 100px; }
 .clock-hand-shadow path { fill: none; stroke: #0009; stroke-width: 5; stroke-linecap: round; filter: url(#clock-hand-shadow); }
-.clock-hand-hour, .clock-hand-minute { transform: rotate(var(--clock-angle, 0deg)); transform-box: view-box; transform-origin: 100px 100px; transition: transform .45s var(--spring); }
+.clock-hand-shadow, .clock-hand-hour, .clock-hand-minute { transition: transform .45s var(--spring); }
 .clock-hand-hour path { fill: none; stroke: #fff; stroke-width: 3.7; stroke-linecap: round; }
 .clock-hand-minute path { fill: none; stroke: var(--accent); stroke-width: 2.35; stroke-linecap: round; }
 .clock-pin-outer { fill: #fff; }
