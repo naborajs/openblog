@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import hashlib
 from html import unescape
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -27,7 +28,7 @@ COVER_RE = re.compile(r"^[a-z0-9-]{3,112}-cover[.]jpg$")
 KEY_RE = re.compile(r"ob_[A-Za-z0-9_-]{43}")
 DRAFT_ID_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$", re.I)
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-ALLOWED = {"section","title","topic","summary","body","cover_file","cover_alt","video_url","video_captions","transcript","sources","related_slugs"}
+ALLOWED = {"section","title","topic","summary","body","cover_file","cover_alt","video_url","video_captions","transcript","sources","related_slugs","locations"}
 PLACEHOLDERS = re.compile(r"\b(?:lorem ipsum|todo:|citation needed|insert (?:source|citation|example)|to be added)\b", re.I)
 
 class NoRedirect(HTTPRedirectHandler):
@@ -240,8 +241,40 @@ def validate_publication(draft, credit_line):
             raise ValueError("every source needs a descriptive title")
     if len(hosts) < 2:
         raise ValueError("sources must come from at least two distinct hosts")
+    if "locations" in draft:
+        draft["locations"] = validate_story_locations(draft["locations"], sources)
     if credit_line.casefold() not in body.casefold():
         raise ValueError("the verified cover credit must be visible in the article body")
+
+def validate_story_locations(locations, sources):
+    if not isinstance(locations, list) or len(locations) > 8:
+        raise ValueError("locations must be a list of at most eight verified places")
+    source_urls = {source.get("url") for source in sources if isinstance(source, dict)}
+    cleaned = []
+    seen = set()
+    expected = {"name", "latitude", "longitude", "source_url", "verified"}
+    for location in locations:
+        if not isinstance(location, dict) or set(location) != expected:
+            raise ValueError("each location needs only name, latitude, longitude, source_url, and verified")
+        name = location["name"].strip() if isinstance(location["name"], str) else ""
+        latitude = location["latitude"]
+        longitude = location["longitude"]
+        source_url = location["source_url"]
+        if (not name or len(name) > 120 or type(latitude) not in (int, float) or not math.isfinite(latitude)
+                or not -90 <= latitude <= 90 or type(longitude) not in (int, float) or not math.isfinite(longitude)
+                or not -180 <= longitude <= 180 or location["verified"] is not True
+                or not isinstance(source_url, str) or len(source_url) > 1200):
+            raise ValueError("location coordinates, verification, or name are invalid")
+        parsed = urlsplit(source_url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or source_url not in source_urls:
+            raise ValueError("each location must cite one of the article's HTTPS sources")
+        key = (name.casefold(), latitude, longitude, source_url)
+        if key in seen:
+            raise ValueError("duplicate locations are not allowed")
+        seen.add(key)
+        cleaned.append({"name": name, "latitude": latitude, "longitude": longitude,
+                        "source_url": source_url, "verified": True})
+    return cleaned
 
 def api_request(method, path, key=None, payload=None, idempotency=None, multipart=None):
     if not path.startswith("/") or path.startswith("//"):
@@ -466,7 +499,7 @@ def update_published(slug, update, key, dry_run=False):
     expected_title = update.get("expected_title")
     if expected_title is not None and (not isinstance(expected_title, str) or expected_title != article["title"]):
         raise ValueError("published title does not match the revision's expected_title")
-    allowed = {"slug", "expected_title", "body", "summary", "related_slugs", "cover_file", "cover_alt"}
+    allowed = {"slug", "expected_title", "body", "summary", "related_slugs", "locations", "cover_file", "cover_alt"}
     unknown = set(update) - allowed
     if unknown:
         raise ValueError("unsupported revision fields: " + ", ".join(sorted(unknown)))
@@ -488,6 +521,8 @@ def update_published(slug, update, key, dry_run=False):
         for related_slug in related:
             read_public_article(related_slug)
         patch["related_slugs"] = related
+    if "locations" in update:
+        patch["locations"] = validate_story_locations(update["locations"], article.get("sources", []))
     cover_file = update.get("cover_file")
     cover_alt = update.get("cover_alt")
     if (cover_file is None) != (cover_alt is None):
@@ -520,7 +555,7 @@ def update_published(slug, update, key, dry_run=False):
             or result.get("slug") != slug or set(result.get("updated_fields", [])) != set(patch)):
         raise ValueError("published article PATCH did not confirm the requested fields")
     updated = read_public_article(slug)
-    for field in ("body", "summary", "related_slugs"):
+    for field in ("body", "summary", "related_slugs", "locations"):
         if field in patch and updated.get(field) != patch[field]:
             raise ValueError("public article API did not confirm the updated " + field)
     if digest:
