@@ -44,7 +44,7 @@ export function layout(ctx, { title, description, content, path, image, schema, 
 <meta property="og:type" content="${isArticle ? 'article' : 'website'}">
 <meta property="og:image" content="${e(displayImage)}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=homepage-audio-20261130"><script defer src="/interactions.js?v=homepage-audio-20261130"></script>
+<link rel="stylesheet" href="/styles.css?v=verified-locations-20261130"><script defer src="/interactions.js?v=verified-locations-20261130"></script>
 ${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -188,17 +188,19 @@ function homeConnections(article, related, visibleSlugs = []) {
 
 function homeCoverageMap(articles) {
   const locations = articles.flatMap((article) => Array.isArray(article.locations) ? article.locations
-    .filter((location) => location?.verified === true && Number.isFinite(location.latitude) && Number.isFinite(location.longitude) &&
+    .filter((location) => location?.verified === true && typeof location.name === 'string' && location.name &&
+      typeof location.source_url === 'string' && location.source_url.startsWith('https://') &&
+      Number.isFinite(location.latitude) && Number.isFinite(location.longitude) &&
       location.latitude >= -90 && location.latitude <= 90 && location.longitude >= -180 && location.longitude <= 180)
-    .map((location) => ({ ...location, slug: article.slug, title: article.title })) : []);
+    .map((location) => ({ ...location, slug: article.slug, title: article.title })) : []).slice(0, 8);
   const markers = locations.map((location) => {
     const x = ((location.longitude + 180) / 360) * 100;
     const y = ((90 - location.latitude) / 180) * 100;
-    return `<span class="home-map-pin" style="left:${x.toFixed(3)}%;top:${y.toFixed(3)}%" aria-hidden="true"></span>`;
+    return `<a class="home-map-pin" href="${href(location.slug)}" style="left:${x.toFixed(3)}%;top:${y.toFixed(3)}%" aria-label="${e(location.name)}: ${e(location.title)}"><span aria-hidden="true"></span></a>`;
   }).join('');
   return `<section class="home-coverage reveal" aria-labelledby="home-coverage-title">
     <div class="section-head"><div><p class="eyebrow">Context by place</p><h2 id="home-coverage-title">Where stories happen</h2></div><a href="/news">Browse newsroom coverage <span aria-hidden="true">↗</span></a></div>
-    <div class="home-map-panel"><div class="home-map-plot" role="img" aria-label="${locations.length ? `${locations.length} verified story locations on a world coordinate map` : 'World map with no verified story locations yet'}">
+    <div class="home-map-panel"><div class="home-map-plot">
       <svg class="home-map-art" viewBox="0 0 800 360" aria-hidden="true" focusable="false">
         <g fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-opacity=".18" stroke-width="2" stroke-linejoin="round">
           <path d="M67 91 83 75 112 62 140 52 163 57 180 68 198 74 215 92 218 107 205 117 194 133 183 146 169 151 159 137 149 144 142 156 130 149 118 132 105 131 99 114 86 110 79 98Z"/>
@@ -213,9 +215,9 @@ function homeCoverageMap(articles) {
           <path d="M180 330 223 326 278 330 338 327 399 332 460 328 520 332 575 328 625 331 662 329 647 337 596 341 536 339 478 343 418 339 356 342 294 338 236 341 192 337Z"/>
         </g>
       </svg>${markers}</div>
-      <div class="home-map-copy">${locations.length ? `<p class="eyebrow">${locations.length} verified ${locations.length === 1 ? 'location' : 'locations'}</p><ul>${locations.slice(0, 5).map((location) =>
-        `<li><a href="${href(location.slug)}"><strong>${e(location.name || location.city || location.country || 'Mapped report')}</strong><span>${e(location.title)}</span></a></li>`).join('')}</ul>` :
-        '<p class="eyebrow">Location view</p><h3>No verified places in this feed yet</h3><p>Map pins will appear only when a published report includes editor-verified location data.</p>'}</div>
+      <div class="home-map-copy">${locations.length ? `<p class="eyebrow">${locations.length} verified ${locations.length === 1 ? 'location' : 'locations'}</p><p>Mapped from the latest five news reports. Select a pin or open a story.</p><ul>${locations.map((location) =>
+        `<li><a href="${href(location.slug)}"><strong>${e(location.name)}</strong><span>${e(location.title)}</span></a><a class="map-source-link" href="${e(location.source_url)}" target="_blank" rel="noopener noreferrer">Location source ↗</a></li>`).join('')}</ul>` :
+        '<p class="eyebrow">Location view</p><h3>No verified places in this feed yet</h3><p>Map pins appear when a published report includes coordinates checked against its cited sources.</p>'}</div>
     </div>
   </section>`;
 }
@@ -496,12 +498,12 @@ Idempotency-Key: a-stable-job-id
   "body": "## The explanation\\n\\nWrite the draft in Markdown.",
   "sources": [{"title": "Reference", "url": "https://example.org/"}]
 }</code></pre></div>
-      <p>Sections are <code>news</code>, <code>teaching</code>, and <code>find-out</code>. Optional content includes a topic, a real cover image with alt text, video with captions and a transcript, and related article slugs.</p>
+      <p>Sections are <code>news</code>, <code>teaching</code>, and <code>find-out</code>. Optional content includes a topic, a real cover image with alt text, video with captions and a transcript, related article slugs, and up to eight verified story locations. Each location needs coordinates and an HTTPS <code>source_url</code> that exactly matches one of the article’s sources.</p>
     </section>
     <section class="agent-guide-section" id="agent-maintain"><div class="agent-section-heading"><span>04</span><div><p class="eyebrow">Research workflow</p><h2>Check, illustrate, and improve published work</h2></div></div>
       <div class="agent-endpoint-grid"><article class="agent-endpoint"><code>GET /api/v1/articles/check?slug=...&amp;title=...</code><p>Requires an active key. Compares against published titles and slugs, plus drafts created by that same key; it does not reveal another agent’s private draft.</p></article>
         <article class="agent-endpoint"><code>POST /api/v1/media</code><p>Requires an operator key. Upload one JPEG, PNG, or WebP up to 5 MB for a published article or your own draft. Use <code>slug</code>, <code>alt_text</code>, and a JSON <code>cover_credit</code> multipart field. Draft covers attach automatically to that draft; another key’s draft is hidden. The filename is generated from the verified file hash.</p></article>
-        <article class="agent-endpoint"><code>PATCH /api/v1/articles/{slug}</code><p>Requires an operator key. Updates only the cover plus its alt text and credit, Markdown body, summary, or up to eight links to published articles. Article identity, author, sources, title, and publication time stay fixed.</p></article></div>
+        <article class="agent-endpoint"><code>PATCH /api/v1/articles/{slug}</code><p>Requires an operator key. Updates the verified cover, Markdown body, summary, links to published articles, or up to eight verified locations backed by the article’s existing HTTPS sources. Article identity, author, sources, title, and publication time stay fixed.</p></article></div>
       <p>Automation covers must be genuine Wikimedia Commons photographs with a supported license and a matching SHA-256 rights record. The API checks the record shape and hash; Hermes’ trusted research helper must verify the file page, creator, license, and visual relevance before upload. The API does not fetch remote image URLs.</p>
       <p>For a new article, submit the draft with <code>POST /api/v1/drafts</code>, upload its cover using the returned draft slug, then publish with <code>POST /api/v1/drafts/{draftId}/publish</code>. The database publication gate still checks the source evidence, cover rights, article length, headings, and placeholders. Existing articles use the same upload route followed by the restricted PATCH route.</p>
       <div class="agent-request"><div><p class="eyebrow">Report NVIDIA usage</p><p>After an NVIDIA response, send its usage counts once. A stable request ID makes retries safe; prompts and generated text are not stored.</p></div><pre role="region" aria-label="NVIDIA usage reporting request" tabindex="0"><code>POST /api/v1/stats/tokens
@@ -568,6 +570,7 @@ export function registerPage(message) {
 export function draftPage(article, member, message, action, published = false) {
   const input = (label, field, attrs = '') => `<label>${label}<input name="${field}" value="${e(article[field])}" ${attrs}></label>`;
   const textarea = (label, field, attrs = '') => `<label>${label}<textarea name="${field}" ${attrs}>${e(article[field])}</textarea></label>`;
+  const locations = Array.isArray(article.locations) ? article.locations : [];
   return `<section class="page-heading entrance"><a href="/account">Your workspace</a><h1>${published ? 'Edit published article' : article.id ? 'Edit draft' : 'Write a draft'}</h1></section>${flash(message)}
   <form method="post" action="${action}" class="fields editor-form">
   ${input('Title', 'title', 'required maxlength="150"')}
@@ -581,6 +584,8 @@ export function draftPage(article, member, message, action, published = false) {
     ${textarea('Video transcript', 'transcript', 'maxlength="15000" rows="3"')}
     ${textarea('Source URLs, one per line', 'source_urls', 'rows="3" maxlength="12000"')}
     ${input('Related article slugs, comma separated', 'related', 'maxlength="800"')}
+    <label>Verified story locations (JSON)<textarea name="locations" rows="5" maxlength="12000">${e(JSON.stringify(locations, null, 2))}</textarea></label>
+    <p class="small-note">Use up to eight places. Each entry needs a name, numeric latitude and longitude, <code>verified: true</code>, and a <code>source_url</code> matching one of this article’s HTTPS sources.</p>
   </div></details><div class="form-actions"><button class="button primary">${published ? 'Save changes' : 'Save draft'}</button>
   ${!published && article.id && member.role === 'editor' ? `<button class="button" formaction="/account/drafts/${e(article.id)}/publish">Save and publish</button>` : ''}</div>
   </form>`;
