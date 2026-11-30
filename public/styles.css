@@ -552,18 +552,24 @@ textarea { resize: vertical; }
 .home-hero-copy { width: min(66%, 47rem); }
 .home-hero h1 { max-width: 13ch; }
 .home-hero-tools { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: stretch; gap: .65rem; width: min(100%, 43rem); margin-top: 1.2rem; }
-.home-clock { min-width: 10.6rem; display: flex; align-items: center; gap: .65rem; padding: .52rem .72rem; border: 1px solid #ffffff52; border-radius: .4rem; background: #0a0b0edb; color: #fff; backdrop-filter: blur(10px); }
-.clock-lens { display: grid; flex: none; place-items: center; width: 3.1rem; aspect-ratio: 1; border: 1px solid #ffffff70; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #ffffff32, #8eafff20 40%, #08090b 77%); box-shadow: inset 0 0 0 3px #ffffff0c, 0 0 1.25rem #8eafff18; }
-.clock-face { position: relative; width: 82%; height: 82%; border: 1px solid #ffffff38; border-radius: 50%; }
-.clock-tick { position: absolute; display: block; width: 2px; height: 4px; border-radius: 2px; background: #ffffffb0; }
-.clock-tick-top { top: 2px; left: calc(50% - 1px); }
-.clock-tick-right { top: calc(50% - 2px); right: 2px; transform: rotate(90deg); }
-.clock-tick-bottom { bottom: 2px; left: calc(50% - 1px); }
-.clock-tick-left { top: calc(50% - 2px); left: 2px; transform: rotate(90deg); }
-.clock-hand { position: absolute; bottom: 50%; left: calc(50% - 1px); width: 2px; border-radius: 2px; background: #fff; transform-origin: 50% 100%; transform: rotate(var(--clock-angle, 0deg)); transition: transform .35s var(--spring); }
-.clock-hand-hour { height: 24%; }
-.clock-hand-minute { height: 34%; background: #8eafff; }
-.clock-pin { position: absolute; top: calc(50% - 2px); left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: #fff; }
+.home-clock { min-width: 13rem; display: flex; align-items: center; gap: .7rem; padding: .55rem .75rem; border: 1px solid #ffffff52; border-radius: .4rem; background: #0a0b0edb; color: #fff; backdrop-filter: blur(10px); }
+.clock-lens { display: block; flex: none; width: 6.2rem; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 .3rem 1.1rem #0008, 0 0 1.2rem #8eafff1a; transition: transform .25s var(--spring), box-shadow .25s; }
+.clock-dial { display: block; width: 100%; height: 100%; overflow: visible; }
+.clock-dial-shadow { fill: #000; filter: blur(3px); }
+.clock-dial-face { fill: url(#clock-dial-shade); stroke: #ffffffa8; stroke-width: 1.4; }
+.clock-dial-inner-ring { fill: none; stroke: #ffffff22; stroke-width: .65; }
+.clock-tick { stroke: #ffffff7d; stroke-width: 1.1; stroke-linecap: round; }
+.clock-tick-major { stroke: #ffffffd1; stroke-width: 1.8; }
+.clock-numeral { fill: #fff; font: 650 11px Georgia, 'Times New Roman', serif; }
+.clock-glint { fill: none; stroke: #ffffff70; stroke-width: 3; stroke-linecap: round; }
+.clock-hand-shadow { transform: rotate(var(--clock-angle, 0deg)); transform-box: view-box; transform-origin: 100px 100px; }
+.clock-hand-shadow path { fill: none; stroke: #0009; stroke-width: 5; stroke-linecap: round; filter: url(#clock-hand-shadow); }
+.clock-hand-hour, .clock-hand-minute { transform: rotate(var(--clock-angle, 0deg)); transform-box: view-box; transform-origin: 100px 100px; transition: transform .45s var(--spring); }
+.clock-hand-hour path { fill: none; stroke: #fff; stroke-width: 3.7; stroke-linecap: round; }
+.clock-hand-minute path { fill: none; stroke: var(--accent); stroke-width: 2.35; stroke-linecap: round; }
+.clock-pin-outer { fill: #fff; }
+.clock-pin-inner { fill: var(--red); }
+.clock-glass-ring { pointer-events: none; stroke: #ffffff26; stroke-width: .8; }
 .home-clock-reading { min-width: 0; display: grid; gap: .02rem; }
 .home-clock-reading > span:first-child { color: #c3c7d0; font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .home-clock-reading time { color: #fff; font-size: 1.26rem; font-weight: 750; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -677,6 +683,9 @@ textarea { resize: vertical; }
   .home-media-copy { padding: .85rem; }
   .home-blog-library .story-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .clock-lens:hover { transform: scale(1.035); box-shadow: 0 .45rem 1.4rem #0009, 0 0 1.5rem #8eafff36; }
+}
 @media (max-width: 31rem) {
   .home-feature-cover { aspect-ratio: 4 / 3; }
   .home-blog-library .story-grid { grid-template-columns: 1fr; }
@@ -684,7 +693,7 @@ textarea { resize: vertical; }
   .home-hero-actions .button { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .clock-hand { transition: none; }
+  .clock-lens, .clock-hand-hour, .clock-hand-minute { transition: none; }
   .home-map-pin span { box-shadow: none; transition: none; }
   .home-map-pin:hover span, .home-map-pin:focus-visible span { box-shadow: none; }
   .home-audio-control, .home-audio-stop { transition: none; }
