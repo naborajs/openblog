@@ -156,10 +156,41 @@ function localClock() {
   const now = new Date();
   const clockTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(now);
   const clockDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).format(now);
+  const tickMarks = Array.from({ length: 60 }, (_, minute) => {
+    const angle = minute * 6;
+    const inner = minute % 5 === 0 ? 70 : 75;
+    return `<line class="clock-tick${minute % 5 === 0 ? ' clock-tick-major' : ''}" x1="100" y1="${inner}" x2="100" y2="79" transform="rotate(${angle} 100 100)" />`;
+  }).join('');
+  const numerals = Array.from({ length: 12 }, (_, index) => {
+    const hour = index || 12;
+    const angle = (index * 30 - 90) * Math.PI / 180;
+    const x = (100 + Math.cos(angle) * 57).toFixed(2);
+    const y = (100 + Math.sin(angle) * 57).toFixed(2);
+    return `<text class="clock-numeral" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central">${hour}</text>`;
+  }).join('');
+  const minutes = now.getMinutes();
+  const hours = now.getHours() % 12;
+  const hourAngle = (hours + minutes / 60) * 30;
+  const minuteAngle = minutes * 6;
   return `<div class="home-clock" role="group" aria-label="Current local time">
-    <span class="clock-lens" aria-hidden="true"><span class="clock-face"><span class="clock-tick clock-tick-top"></span><span class="clock-tick clock-tick-right"></span>
-      <span class="clock-tick clock-tick-bottom"></span><span class="clock-tick clock-tick-left"></span>
-      <span class="clock-hand clock-hand-hour" data-clock-hour></span><span class="clock-hand clock-hand-minute" data-clock-minute></span><span class="clock-pin"></span></span></span>
+    <span class="clock-lens" aria-hidden="true"><svg class="clock-dial" viewBox="0 0 200 200" focusable="false">
+      <defs>
+        <radialGradient id="clock-dial-shade" cx="35%" cy="24%" r="78%"><stop offset="0" stop-color="#282a2d"/><stop offset=".68" stop-color="#111214"/><stop offset="1" stop-color="#050506"/></radialGradient>
+        <linearGradient id="clock-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".42" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".08"/></linearGradient>
+        <filter id="clock-hand-shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.8"/></filter>
+      </defs>
+      <circle class="clock-dial-shadow" cx="100" cy="101" r="94" />
+      <circle class="clock-dial-face" cx="100" cy="100" r="92" />
+      <circle class="clock-dial-inner-ring" cx="100" cy="100" r="83" />
+      <g class="clock-marks">${tickMarks}</g>
+      <g class="clock-numerals">${numerals}</g>
+      <path class="clock-glint" d="M31 58A80 80 0 0 1 112 20" />
+      <g class="clock-hand-shadow" data-clock-shadow style="--clock-angle: ${minuteAngle}deg"><path d="M103 104V29" /></g>
+      <g class="clock-hand-hour" data-clock-hour style="--clock-angle: ${hourAngle}deg"><path d="M100 101V48" /></g>
+      <g class="clock-hand-minute" data-clock-minute style="--clock-angle: ${minuteAngle}deg"><path d="M100 103V28" /></g>
+      <circle class="clock-pin-outer" cx="100" cy="100" r="5.4"/><circle class="clock-pin-inner" cx="100" cy="100" r="2.1"/>
+      <circle class="clock-glass-ring" cx="100" cy="100" r="92" fill="url(#clock-glass)" />
+    </svg></span>
     <span class="home-clock-reading"><span>Your local time</span><time data-live-clock datetime="${e(now.toISOString())}">${e(clockTime)}</time><span data-live-date>${e(clockDate)}</span></span>
   </div>`;
 }
