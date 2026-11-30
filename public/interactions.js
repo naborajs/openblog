@@ -36,9 +36,9 @@ if (liveClock) {
     if (liveDate) liveDate.textContent = dateFormat.format(now);
     const minutes = now.getMinutes();
     const hours = now.getHours() % 12;
-    hourHand?.style.setProperty('--clock-angle', `${(hours + minutes / 60) * 30}deg`);
-    minuteHand?.style.setProperty('--clock-angle', `${minutes * 6}deg`);
-    shadowHand?.style.setProperty('--clock-angle', `${minutes * 6}deg`);
+    hourHand?.setAttribute('transform', `rotate(${(hours + minutes / 60) * 30} 100 100)`);
+    minuteHand?.setAttribute('transform', `rotate(${minutes * 6} 100 100)`);
+    shadowHand?.setAttribute('transform', `rotate(${minutes * 6} 100 100)`);
   }
   updateClock();
   let clockTimer;
