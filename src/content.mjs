@@ -14,6 +14,40 @@ export function text(value, max, label, required = false) {
   return result;
 }
 
+export function storyLocationsInput(value, sources = []) {
+  let locations = value;
+  if (typeof locations === 'string') {
+    try { locations = JSON.parse(locations || '[]'); } catch { throw new RequestError(400, 'Story locations must be valid JSON.'); }
+  }
+  if (locations === undefined || locations === null) locations = [];
+  if (!Array.isArray(locations) || locations.length > 8) {
+    throw new RequestError(400, 'Provide up to eight verified story locations.');
+  }
+  const sourceUrls = new Set(sources.map((source) => source.url));
+  const seen = new Set();
+  return locations.map((location) => {
+    const requiredKeys = ['latitude', 'longitude', 'name', 'source_url', 'verified'];
+    if (!location || typeof location !== 'object' || Array.isArray(location) ||
+        Object.keys(location).sort().join(',') !== requiredKeys.join(',')) {
+      throw new RequestError(400, 'Each story location needs only name, latitude, longitude, source_url, and verified.');
+    }
+    const name = text(location.name, 120, 'a location name', true);
+    const latitude = location.latitude;
+    const longitude = location.longitude;
+    if (typeof latitude !== 'number' || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+        typeof longitude !== 'number' || !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+        location.verified !== true) {
+      throw new RequestError(400, 'Story coordinates must be in range and explicitly verified.');
+    }
+    const sourceUrl = validUrl(location.source_url, 'the location evidence source');
+    if (!sourceUrls.has(sourceUrl)) throw new RequestError(400, 'Each location must cite one of this article’s HTTPS sources.');
+    const key = `${name.toLowerCase()}|${latitude}|${longitude}|${sourceUrl}`;
+    if (seen.has(key)) throw new RequestError(400, 'Remove duplicate story locations.');
+    seen.add(key);
+    return { name, latitude, longitude, source_url: sourceUrl, verified: true };
+  });
+}
+
 const code = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const isSlug = (value) => typeof value === 'string' && value.length <= 120 && code.test(value);
 export const isId = (value) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
@@ -45,6 +79,7 @@ export function articleInput(input) {
     if (!url) throw new RequestError(400, 'Each source needs a URL.');
     return { url, title: text(source?.title, 180, 'the source title') || new URL(url).hostname };
   });
+  const locations = storyLocationsInput(input.locations, cleanSources);
 
   const cover = validUrl(input.cover_url, 'the cover image', true);
   const coverAlt = text(input.cover_alt, 180, 'the cover image description', Boolean(cover));
@@ -70,6 +105,7 @@ export function articleInput(input) {
     video_captions: captions,
     transcript: transcript || null,
     sources: cleanSources,
+    locations,
     related_slugs: [...linkedArticles],
   };
 }
@@ -170,17 +206,18 @@ export function agentUploadedCoverInput(fields, coverUrl, coverOrigin, digest) {
   return { slug, cover_url: image.href, cover_alt: alt, cover_credit: coverCreditInput(rights, digest) };
 }
 
-export function agentArticlePatchInput(input, coverOrigin) {
+export function agentArticlePatchInput(input, coverOrigin, existingSources = []) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new RequestError(400, 'Provide an article update object.');
   }
-  const allowed = new Set(['body', 'summary', 'related_slugs', 'cover_url', 'cover_alt', 'cover_credit']);
+  const allowed = new Set(['body', 'summary', 'related_slugs', 'cover_url', 'cover_alt', 'cover_credit', 'locations']);
   if (Object.keys(input).some((key) => !allowed.has(key)) || Object.keys(input).length === 0) {
-    throw new RequestError(400, 'Update only cover, body, summary, or related article links.');
+    throw new RequestError(400, 'Update only the cover, article text, related links, or verified story locations.');
   }
   const patch = {};
   if (Object.hasOwn(input, 'body')) patch.body = text(input.body, 50000, 'the Markdown article', true);
   if (Object.hasOwn(input, 'summary')) patch.summary = text(input.summary, 320, 'a short summary', true);
+  if (Object.hasOwn(input, 'locations')) patch.locations = storyLocationsInput(input.locations, existingSources);
   if (Object.hasOwn(input, 'related_slugs')) {
     if (!Array.isArray(input.related_slugs) || input.related_slugs.length > 8 ||
         input.related_slugs.some((slug) => !isSlug(slug)) || new Set(input.related_slugs).size !== input.related_slugs.length) {
