@@ -632,8 +632,9 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const [blogs, news] = await Promise.all([
           store.articles({ blogOnly: true, limit: 4 }), store.articles({ section: 'news', limit: 5 }),
         ]);
+        const connectedNews = news[0] ? await store.related(news[0]) : [];
         return html({
-          title: publication, description, active: 'home', content: home(blogs, news), image: '/media/openblog-earth-hero.webp',
+          title: publication, description, active: 'home', content: home(blogs, news, connectedNews), image: '/media/openblog-earth-hero.webp',
           schema: { '@context': 'https://schema.org', '@type': 'WebSite', name: publication, url: origin, description },
         });
       }
