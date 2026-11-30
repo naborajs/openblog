@@ -25,6 +25,8 @@ if (liveClock) {
   const liveDate = document.querySelector('[data-live-date]');
   const hourHand = document.querySelector('[data-clock-hour]');
   const minuteHand = document.querySelector('[data-clock-minute]');
+  const shadowHand = document.querySelector('[data-clock-shadow]');
+  const clockRoot = liveClock.closest('.home-clock');
   const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
   const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   function updateClock() {
@@ -36,22 +38,36 @@ if (liveClock) {
     const hours = now.getHours() % 12;
     hourHand?.style.setProperty('--clock-angle', `${(hours + minutes / 60) * 30}deg`);
     minuteHand?.style.setProperty('--clock-angle', `${minutes * 6}deg`);
+    shadowHand?.style.setProperty('--clock-angle', `${minutes * 6}deg`);
   }
   updateClock();
   let clockTimer;
+  let clockInView = !('IntersectionObserver' in window);
   function scheduleClock() {
     window.clearTimeout(clockTimer);
-    if (document.visibilityState === 'visible') {
+    if (clockInView && document.visibilityState === 'visible') {
       clockTimer = window.setTimeout(() => {
         updateClock();
         scheduleClock();
       }, 60_000 - Date.now() % 60_000 + 50);
     }
   }
+  const clockObserver = 'IntersectionObserver' in window && clockRoot
+    ? new IntersectionObserver(([entry]) => {
+      clockInView = entry.isIntersecting;
+      if (clockInView) updateClock();
+      scheduleClock();
+    }, { rootMargin: '80px' })
+    : null;
+  clockObserver?.observe(clockRoot);
   document.addEventListener('visibilitychange', () => {
-    updateClock();
+    if (document.visibilityState === 'visible') updateClock();
     scheduleClock();
   });
+  window.addEventListener('pagehide', () => {
+    window.clearTimeout(clockTimer);
+    clockObserver?.disconnect();
+  }, { once: true });
   scheduleClock();
 }
 
