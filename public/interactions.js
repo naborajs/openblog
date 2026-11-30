@@ -20,6 +20,94 @@ theme?.addEventListener('click', () => {
 darkPreference.addEventListener('change', describeTheme);
 describeTheme();
 
+const liveClock = document.querySelector('[data-live-clock]');
+if (liveClock) {
+  const liveDate = document.querySelector('[data-live-date]');
+  const hourHand = document.querySelector('[data-clock-hour]');
+  const minuteHand = document.querySelector('[data-clock-minute]');
+  const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+  const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  function updateClock() {
+    const now = new Date();
+    liveClock.textContent = timeFormat.format(now);
+    liveClock.dateTime = now.toISOString();
+    if (liveDate) liveDate.textContent = dateFormat.format(now);
+    const minutes = now.getMinutes();
+    const hours = now.getHours() % 12;
+    hourHand?.style.setProperty('--clock-angle', `${(hours + minutes / 60) * 30}deg`);
+    minuteHand?.style.setProperty('--clock-angle', `${minutes * 6}deg`);
+  }
+  updateClock();
+  let clockTimer;
+  function scheduleClock() {
+    window.clearTimeout(clockTimer);
+    if (document.visibilityState === 'visible') {
+      clockTimer = window.setTimeout(() => {
+        updateClock();
+        scheduleClock();
+      }, 60_000 - Date.now() % 60_000 + 50);
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    updateClock();
+    scheduleClock();
+  });
+  scheduleClock();
+}
+
+const readHeadlines = document.querySelector('[data-read-headlines]');
+const stopHeadlines = document.querySelector('[data-stop-headlines]');
+const audioStatus = document.querySelector('[data-audio-status]');
+if (readHeadlines && stopHeadlines && audioStatus) {
+  let stoppedByReader = false;
+  const setAudioState = (playing, message) => {
+    readHeadlines.setAttribute('aria-pressed', String(playing));
+    stopHeadlines.hidden = !playing;
+    audioStatus.textContent = message;
+  };
+  readHeadlines.addEventListener('click', () => {
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      setAudioState(false, 'Headline audio is not available in this browser.');
+      return;
+    }
+    if (readHeadlines.getAttribute('aria-pressed') === 'true') {
+      stoppedByReader = true;
+      window.speechSynthesis.cancel();
+      setAudioState(false, 'Headline audio stopped.');
+      return;
+    }
+    const text = [
+      ...document.querySelectorAll('.home-feature-copy h2, .home-feature-copy > p:not(.eyebrow), .home-latest-rail .news-brief h3, .home-latest-rail .news-brief p'),
+    ].map((element) => element.textContent.trim()).filter(Boolean).join('. ');
+    if (!text) {
+      setAudioState(false, 'There are no headlines to read yet.');
+      return;
+    }
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = document.documentElement.lang || navigator.language || 'en';
+    speech.rate = 1;
+    speech.onstart = () => setAudioState(true, 'Reading headlines with your device’s voice.');
+    speech.onend = () => setAudioState(false, 'Headlines finished.');
+    speech.onerror = (event) => {
+      if (!stoppedByReader && !['canceled', 'interrupted'].includes(event.error)) {
+        setAudioState(false, 'Headline audio could not be played.');
+      }
+      stoppedByReader = false;
+    };
+    stoppedByReader = false;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(speech);
+  });
+  stopHeadlines.addEventListener('click', () => {
+    stoppedByReader = true;
+    window.speechSynthesis.cancel();
+    setAudioState(false, 'Headline audio stopped.');
+  });
+  window.addEventListener('pagehide', () => {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  });
+}
+
 const search = document.querySelector('.search-dialog');
 const searchBox = document.querySelector('#global-search');
 function openSearch() {
