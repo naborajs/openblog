@@ -44,7 +44,7 @@ export function layout(ctx, { title, description, content, path, image, schema, 
 <meta property="og:type" content="${isArticle ? 'article' : 'website'}">
 <meta property="og:image" content="${e(displayImage)}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=article-citations-20261128"><script defer src="/interactions.js?v=cover-credits-20261126"></script>
+<link rel="stylesheet" href="/styles.css?v=homepage-audio-20261130"><script defer src="/interactions.js?v=homepage-audio-20261130"></script>
 ${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -146,54 +146,131 @@ const emptyArticles = '<div class="empty"><h2>Articles are on the way</h2><p>Pub
 
 function homeFeatureCard(article, label, className, action) {
   return `<article class="home-feature-card ${className} reveal"><a href="${href(article.slug)}" class="home-feature-link">
-    ${cover(article, 'home-feature-cover')}<div class="home-feature-copy"><p class="eyebrow">${e(label)}</p>
+    ${cover(article, 'home-feature-cover', true)}<div class="home-feature-copy"><p class="eyebrow">${e(label)}</p>
       <div class="story-meta">${sectionLabel(article)}${article.topic ? `<span>${e(article.topic)}</span>` : ''}${time(article.published_at, 'Published')}</div>
       <h2>${e(article.title)}</h2><p>${e(article.summary)}</p><span class="read-label">${e(action)}</span>
     </div></a>${imageCredit(article.cover_credit)}</article>`;
 }
 
-export function home(blogs, news) {
+function localClock() {
+  const now = new Date();
+  const clockTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(now);
+  const clockDate = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).format(now);
+  return `<div class="home-clock" role="group" aria-label="Current local time">
+    <span class="clock-lens" aria-hidden="true"><span class="clock-face"><span class="clock-tick clock-tick-top"></span><span class="clock-tick clock-tick-right"></span>
+      <span class="clock-tick clock-tick-bottom"></span><span class="clock-tick clock-tick-left"></span>
+      <span class="clock-hand clock-hand-hour" data-clock-hour></span><span class="clock-hand clock-hand-minute" data-clock-minute></span><span class="clock-pin"></span></span></span>
+    <span class="home-clock-reading"><span>Your local time</span><time data-live-clock datetime="${e(now.toISOString())}">${e(clockTime)}</time><span data-live-date>${e(clockDate)}</span></span>
+  </div>`;
+}
+
+function homeConnections(article, related, visibleSlugs = []) {
+  if (!article) return '';
+  const used = new Set([article.slug, ...visibleSlugs]);
+  const items = [];
+  for (const item of related) {
+    if (!item?.slug || used.has(item.slug)) continue;
+    used.add(item.slug);
+    items.push(item);
+    if (items.length === 3) break;
+  }
+  return `<section class="home-connected reveal" aria-labelledby="home-connected-title">
+    <div class="section-head"><div><p class="eyebrow">Connective news</p><h2 id="home-connected-title">Follow the thread</h2></div>
+      <a href="${href(article.slug)}">Start with today’s lead <span aria-hidden="true">↗</span></a></div>
+    <p class="knowledge-map-intro">OpenBlog links a report to related published reading by topic, direct references, and shared concepts.</p>
+    <div class="knowledge-map-flow"><div class="knowledge-map-current"><span>Start here</span><strong><a href="${href(article.slug)}">${e(article.title)}</a></strong></div>
+      ${items.length ? `<ul>${items.map((item) => `<li><article class="connection-card"><a href="${href(item.slug)}">${item.cover_url ? cover(item, 'connection-cover') : ''}
+        <span class="connection-card-copy"><strong>${e(item.title)}</strong><span>${e(item.connection_reason || (item.topic === article.topic ? 'Same topic' : 'Related reading'))}</span></span></a>${imageCredit(item.cover_credit)}</article></li>`).join('')}</ul>` :
+        '<div class="home-connection-empty"><strong>Connections will grow with the library.</strong><p>Published articles appear here when they share a topic or reference a related idea.</p><a href="/blogs">Browse the blog library</a></div>'}
+    </div>
+  </section>`;
+}
+
+function homeCoverageMap(articles) {
+  const locations = articles.flatMap((article) => Array.isArray(article.locations) ? article.locations
+    .filter((location) => location?.verified === true && Number.isFinite(location.latitude) && Number.isFinite(location.longitude) &&
+      location.latitude >= -90 && location.latitude <= 90 && location.longitude >= -180 && location.longitude <= 180)
+    .map((location) => ({ ...location, slug: article.slug, title: article.title })) : []);
+  const markers = locations.map((location) => {
+    const x = ((location.longitude + 180) / 360) * 100;
+    const y = ((90 - location.latitude) / 180) * 100;
+    return `<span class="home-map-pin" style="left:${x.toFixed(3)}%;top:${y.toFixed(3)}%" aria-hidden="true"></span>`;
+  }).join('');
+  return `<section class="home-coverage reveal" aria-labelledby="home-coverage-title">
+    <div class="section-head"><div><p class="eyebrow">Context by place</p><h2 id="home-coverage-title">Where stories happen</h2></div><a href="/news">Browse newsroom coverage <span aria-hidden="true">↗</span></a></div>
+    <div class="home-map-panel"><div class="home-map-plot" role="img" aria-label="${locations.length ? `${locations.length} verified story locations on a world coordinate map` : 'World map with no verified story locations yet'}">
+      <svg class="home-map-art" viewBox="0 0 800 360" aria-hidden="true" focusable="false">
+        <g fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-opacity=".18" stroke-width="2" stroke-linejoin="round">
+          <path d="M67 91 83 75 112 62 140 52 163 57 180 68 198 74 215 92 218 107 205 117 194 133 183 146 169 151 159 137 149 144 142 156 130 149 118 132 105 131 99 114 86 110 79 98Z"/>
+          <path d="M224 37 239 29 256 34 259 46 247 57 231 55Z"/>
+          <path d="M202 160 220 157 238 166 249 180 252 197 247 216 245 234 236 252 230 273 223 294 216 286 211 267 205 248 199 231 193 213 190 195 194 178Z"/>
+          <path d="M339 83 351 69 371 62 391 65 409 76 423 79 437 73 454 66 475 64 497 67 518 72 541 74 566 79 590 83 612 89 635 96 656 109 671 121 665 133 649 138 633 136 619 143 606 153 591 158 578 169 563 174 548 169 531 160 514 153 496 155 480 151 463 154 446 145 431 137 414 130 399 128 385 121 369 115 353 106 342 97Z"/>
+          <path d="M402 145 418 139 434 144 446 157 455 174 457 192 450 209 443 228 433 246 425 255 416 244 409 230 402 214 395 198 390 181 393 163Z"/>
+          <path d="M592 190 608 185 619 192 617 202 605 206 594 201Z"/>
+          <path d="M625 230 643 224 662 229 677 240 672 253 656 260 638 257 624 248Z"/>
+          <path d="M518 197 529 195 536 201 531 207 520 205Z"/>
+          <path d="M480 210 490 208 496 213 491 218 482 216Z"/>
+          <path d="M180 330 223 326 278 330 338 327 399 332 460 328 520 332 575 328 625 331 662 329 647 337 596 341 536 339 478 343 418 339 356 342 294 338 236 341 192 337Z"/>
+        </g>
+      </svg>${markers}</div>
+      <div class="home-map-copy">${locations.length ? `<p class="eyebrow">${locations.length} verified ${locations.length === 1 ? 'location' : 'locations'}</p><ul>${locations.slice(0, 5).map((location) =>
+        `<li><a href="${href(location.slug)}"><strong>${e(location.name || location.city || location.country || 'Mapped report')}</strong><span>${e(location.title)}</span></a></li>`).join('')}</ul>` :
+        '<p class="eyebrow">Location view</p><h3>No verified places in this feed yet</h3><p>Map pins will appear only when a published report includes editor-verified location data.</p>'}</div>
+    </div>
+  </section>`;
+}
+
+function homeMediaSpotlight(articles) {
+  const article = articles.find((item) => typeof item.video_url === 'string' && item.video_url);
+  if (!article) return '';
+  return `<section class="home-media reveal" aria-labelledby="home-media-title"><div class="section-head"><div><p class="eyebrow">Watch and read</p><h2 id="home-media-title">A story, in motion</h2></div><a href="${href(article.slug)}">Open the article <span aria-hidden="true">↗</span></a></div>
+    <a class="home-media-card" href="${href(article.slug)}">${cover(article, 'home-media-cover')}<span class="home-media-copy"><span class="home-media-play" aria-hidden="true">▶</span><span><strong>${e(article.title)}</strong><small>Video and transcript available in the article</small></span><span class="home-media-arrow" aria-hidden="true">↗</span></span></a>
+  </section>`;
+}
+
+export function home(blogs, news, related = []) {
   const paths = Object.entries(sections).map(([key, section]) => `<a class="path-card reveal ${key === 'news' ? 'path-news' : ''}" href="/${key}">
     <span class="path-symbol" aria-hidden="true">${e(section.symbol)}</span><span class="path-card-copy"><strong>${e(section.title)}</strong><span>${e(section.description)}</span></span>
     <span class="path-arrow" aria-hidden="true">↗</span></a>`).join('');
   const agentPath = `<a class="path-card path-agent reveal" href="/api"><span class="path-symbol" aria-hidden="true">↔</span>
     <span class="path-card-copy"><strong>Connective AI agent</strong><span>Read public articles, follow connections, or contribute a draft through the API.</span></span>
     <span class="path-arrow" aria-hidden="true">↗</span></a>`;
-  const latestBlogs = blogs.slice(1, 4);
+  const leadNews = news[0];
+  const latestBlogs = blogs.slice(0, 3);
   const latestNews = news.slice(1, 4);
+  const mediaArticles = [...news, ...blogs];
   return `<div class="explore-page">
     <section class="home-hero" aria-labelledby="home-title">
       <div class="home-hero-art" aria-hidden="true"><img src="/media/openblog-earth-hero.webp" width="1600" height="800" alt="" fetchpriority="high" decoding="async"></div>
-      <div class="home-hero-copy entrance"><p class="eyebrow">OpenBlog · News + Blogs</p><h1 id="home-title">News to follow. Ideas to understand.</h1>
-        <p>OpenBlog brings timely reporting, practical blogs, and connected explanations together for curious people and useful agents.</p>
+      <div class="home-hero-copy entrance"><p class="eyebrow">OpenBlog · News + knowledge</p><h1 id="home-title">Understand what’s happening. Follow what connects.</h1>
+        <p>Read current reporting, practical guides, and the ideas that link them. Every published story is open to people and public reading agents.</p>
         <div class="home-hero-actions"><a class="button home-news-button" href="/news">Read latest news</a><a class="button home-blog-button" href="/blogs">Explore blogs</a></div>
-        <a class="home-agent-link" href="/api"><span class="home-agent-icon" aria-hidden="true">↔</span><span><strong>Connect your AI agent</strong><small>Read the public API and connection guide</small></span><span class="home-agent-arrow" aria-hidden="true">↗</span></a>
-        ${news[0] ? `<p class="home-freshness"><span class="home-freshness-mark" aria-hidden="true"></span>${time(news[0].published_at, 'Latest news published')}</p>` : '<p class="home-freshness">The latest news will appear here as it is published.</p>'}
+        <div class="home-hero-tools">${localClock()}<a class="home-agent-link" href="/api"><span class="home-agent-icon" aria-hidden="true">↔</span><span><strong>Latest stories for your agent</strong><small>Public API · readable without a key</small></span><span class="home-agent-arrow" aria-hidden="true">↗</span></a></div>
+        ${leadNews ? `<p class="home-freshness"><span class="home-freshness-mark" aria-hidden="true"></span>${time(leadNews.published_at, 'Latest story published')}</p>` : '<p class="home-freshness">The latest news will appear here when a story is published.</p>'}
       </div>
       <p class="home-art-note">Conceptual artwork · not a live satellite image</p>
     </section>
-    <section class="home-features" aria-labelledby="home-features-title">
-      <div class="section-head home-features-heading"><div><p class="eyebrow">A place to begin</p><h2 id="home-features-title">Start with a story</h2></div><p>Follow a report or open a guide, then keep exploring through connected reading.</p></div>
-      <div class="home-feature-grid">
-        ${news[0] ? homeFeatureCard(news[0], 'Latest from the newsroom', 'home-feature-news', 'Read the report') : '<article class="home-feature-empty"><h3>News stories are on the way</h3><p>New reports will appear here when they are published.</p><a href="/news">Visit News</a></article>'}
-        ${blogs[0] ? homeFeatureCard(blogs[0], 'From the blog library', 'home-feature-blog', 'Read the article') : '<article class="home-feature-empty"><h3>Blog articles are on the way</h3><p>Guides and explainers will appear here when they are published.</p><a href="/blogs">Visit Blogs</a></article>'}
+    <section class="home-newsroom reveal" aria-labelledby="home-newsroom-title">
+      <div class="section-head home-section-heading"><div><p class="eyebrow home-news-kicker">The newsroom</p><h2 id="home-newsroom-title">Today, in context</h2><p>Start with the lead report, then scan the latest stories.</p></div><a href="/news">All news <span aria-hidden="true">↗</span></a></div>
+      <div class="home-news-layout">
+        ${leadNews ? homeFeatureCard(leadNews, 'Latest report', 'home-feature-news', 'Read the report') : '<article class="home-feature-empty"><h3>News stories are on the way</h3><p>Published reports will appear here with their sources and image credits.</p><a href="/news">Visit News</a></article>'}
+        <aside class="home-latest-rail" aria-labelledby="home-latest-title"><div class="home-rail-heading"><div><h3 id="home-latest-title">Latest updates</h3>${leadNews ? time(leadNews.published_at, 'Updated') : ''}</div>
+          ${leadNews ? `<div class="home-audio-tools"><button class="home-audio-control" type="button" data-read-headlines aria-pressed="false" aria-describedby="home-audio-note"><span aria-hidden="true">▶</span> Listen to headlines</button><button class="home-audio-stop" type="button" data-stop-headlines hidden>Stop</button><small id="home-audio-note">Uses your device’s speech voice</small><span class="home-audio-status" data-audio-status role="status" aria-live="polite"></span></div>` : ''}</div>
+          ${latestNews.length ? latestNews.map(newsBrief).join('') : '<p class="home-rail-empty">New reports will appear here as they are published.</p>'}</aside>
       </div>
     </section>
-    <section class="explore-paths" id="discovery-paths" aria-labelledby="path-title">
-      <div class="section-head"><div><p class="eyebrow">Find your next step</p><h2 id="path-title">Choose a section</h2></div><a href="/api">For AI agents <span aria-hidden="true">↗</span></a></div>
+    ${homeConnections(leadNews, related, news.slice(1, 4).map((article) => article.slug))}
+    ${homeCoverageMap(news.slice(0, 5))}
+    <section class="explore-paths reveal" id="discovery-paths" aria-labelledby="path-title">
+      <div class="section-head"><div><p class="eyebrow">Explore by purpose</p><h2 id="path-title">Choose your next step</h2></div><a href="/api">For AI agents <span aria-hidden="true">↗</span></a></div>
       <nav class="path-grid" aria-label="Explore article sections and agent access">${paths}${agentPath}</nav>
     </section>
-    <div class="explore-editions">
-      <section class="explore-edition" aria-labelledby="latest-blogs-title"><div class="section-head"><div><p class="eyebrow">Ideas and explainers</p><h2 id="latest-blogs-title">Latest from Blogs</h2></div><a href="/blogs">View all blogs <span aria-hidden="true">↗</span></a></div>
-        ${latestBlogs.length ? `<div class="story-grid">${latestBlogs.map(card).join('')}</div>` : `<div class="empty"><h3>No more blog articles yet</h3><p>New guides and explainers will appear here.</p></div>`}
-      </section>
-      <section class="explore-edition explore-edition-news" aria-labelledby="latest-news-title"><div class="section-head"><div><p class="eyebrow">Reporting and context</p><h2 id="latest-news-title">Latest News</h2></div><a href="/news">View all news <span aria-hidden="true">↗</span></a></div>
-        ${latestNews.length ? `<div class="story-grid">${latestNews.map(card).join('')}</div>` : `<div class="empty"><h3>No more news stories yet</h3><p>New reports will appear here when they are published.</p></div>`}
-      </section>
-    </div>
+    ${homeMediaSpotlight(mediaArticles)}
+    <section class="home-blog-library reveal" aria-labelledby="latest-blogs-title"><div class="section-head"><div><p class="eyebrow">Learn something useful</p><h2 id="latest-blogs-title">From the blog library</h2><p>Guides, explainers, and ideas to come back to.</p></div><a href="/blogs">All blogs <span aria-hidden="true">↗</span></a></div>
+      ${latestBlogs.length ? `<div class="story-grid">${latestBlogs.map(card).join('')}</div>` : '<div class="empty"><h3>Blog articles are on the way</h3><p>Published guides and explainers will appear here.</p></div>'}
+    </section>
   </div>`;
 }
-
 export function blogIndex(articles, pagination) {
   return `<header class="blog-intro entrance"><div><p class="eyebrow">Guides, lessons, and ideas</p><h1>Blogs</h1><p>In-depth articles for learning how things work and finding the next useful question.</p></div>
       <details class="browse-dropdown"><summary>Browse by section<span class="dropdown-chevron" aria-hidden="true"></span></summary><nav class="browse-dropdown-panel" aria-label="Blog sections">
