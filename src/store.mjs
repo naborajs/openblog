@@ -70,7 +70,7 @@ export function createStore(databaseUrl, existingPool) {
           .slice(offset, offset + limit);
       }
       const result = await pool.query(
-        `select slug, title, summary, section, topic, cover_url, cover_alt, cover_credit, author_name, published_at, updated_at
+        `select slug, title, summary, section, topic, cover_url, cover_alt, cover_credit, video_url, author_name, published_at, updated_at
          from blog.posts where status = 'published'
            and ($1 = '' or section = $1) and ($2 = '' or topic = $2)
            and ($3 = '' or strpos(lower(concat_ws(' ', title, summary, topic)), lower($3)) > 0)
