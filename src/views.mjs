@@ -185,9 +185,9 @@ function localClock() {
       <g class="clock-marks">${tickMarks}</g>
       <g class="clock-numerals">${numerals}</g>
       <path class="clock-glint" d="M31 58A80 80 0 0 1 112 20" />
-      <g class="clock-hand-shadow" data-clock-shadow style="--clock-angle: ${minuteAngle}deg"><path d="M103 104V29" /></g>
-      <g class="clock-hand-hour" data-clock-hour style="--clock-angle: ${hourAngle}deg"><path d="M100 101V48" /></g>
-      <g class="clock-hand-minute" data-clock-minute style="--clock-angle: ${minuteAngle}deg"><path d="M100 103V28" /></g>
+      <g class="clock-hand-shadow" data-clock-shadow transform="rotate(${minuteAngle} 100 100)"><path d="M103 104V29" /></g>
+      <g class="clock-hand-hour" data-clock-hour transform="rotate(${hourAngle} 100 100)"><path d="M100 101V48" /></g>
+      <g class="clock-hand-minute" data-clock-minute transform="rotate(${minuteAngle} 100 100)"><path d="M100 103V28" /></g>
       <circle class="clock-pin-outer" cx="100" cy="100" r="5.4"/><circle class="clock-pin-inner" cx="100" cy="100" r="2.1"/>
       <circle class="clock-glass-ring" cx="100" cy="100" r="92" fill="url(#clock-glass)" />
     </svg></span>
