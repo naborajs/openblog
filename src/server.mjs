@@ -113,6 +113,9 @@ function articleSchema(origin, article) {
     articleSection: sections[article.section].title,
     ...(article.cover_url ? { image: [urlOf(origin, article.cover_url)] } : {}),
     ...(article.sources.length ? { citation: article.sources.map(({ url }) => url) } : {}),
+    ...(article.locations?.length ? { contentLocation: article.locations.map(({ name, latitude, longitude }) => ({
+      '@type': 'Place', name, geo: { '@type': 'GeoCoordinates', latitude, longitude },
+    })) } : {}),
     ...(article.video_url && article.cover_url ? { video: {
       '@type': 'VideoObject', name: article.title, description: article.summary,
       thumbnailUrl: urlOf(origin, article.cover_url), contentUrl: urlOf(origin, article.video_url),
@@ -226,6 +229,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         if (!post) throw new RequestError(404, 'Article not found.');
         post.source_urls = post.sources.map(({ url }) => url).join('\n');
         post.related = post.related_slugs.join(', ');
+        if (!Array.isArray(post.locations)) post.locations = [];
         return render('Edit published article', draftPage(post, null, null, path, true));
       }
       const draft = draftRoute.exec(path);
@@ -237,6 +241,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         if (!post) throw new RequestError(404, 'Draft not found.');
         post.source_urls = post.sources?.map(({ url }) => url).join('\n');
         post.related = post.related_slugs?.join(', ');
+        if (!Array.isArray(post.locations)) post.locations = [];
         return render('Article draft', draftPage(post, member, null, path));
       }
       throw new RequestError(404, 'Account page not found.');
@@ -463,7 +468,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           if (!isSlug(slug)) throw new RequestError(400, 'Provide a valid published article slug.');
           const existing = await store.article(slug);
           if (!existing) throw new RequestError(404, 'Published article not found.');
-          const patch = agentArticlePatchInput(await readBody(request, 'application/json'), coverOrigin);
+          const patch = agentArticlePatchInput(await readBody(request, 'application/json'), coverOrigin, existing.sources ?? []);
           if (patch.related_slugs) {
             const targets = await Promise.all(patch.related_slugs.map((relatedSlug) => store.article(relatedSlug)));
             if (targets.some((article) => !article)) throw new RequestError(400, 'Every related slug must identify a published article.');
