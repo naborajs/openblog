@@ -34,7 +34,6 @@
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes rise { from { opacity: .68; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes home-earth-parallax { from { transform: scale(1.08) translateY(-1.5%); } to { transform: scale(1.04) translateY(1.5%); } }
 @keyframes explore-reveal { from { opacity: .86; transform: translateY(1rem); } to { opacity: 1; transform: none; } }
 @keyframes dropdown-in { from { opacity: 0; transform: translateY(-.3rem); } to { opacity: 1; transform: none; } }
 
@@ -166,8 +165,6 @@ button { cursor: pointer; }
 .path-grid + .empty { margin-top: 1rem; }
 @media (prefers-reduced-motion: no-preference) {
   @supports ((animation-timeline: view()) and (animation-range: entry)) {
-    .home-hero { view-timeline: --home-hero block; view-timeline-inset: var(--header-height) 0; }
-    .home-hero-art img { animation: home-earth-parallax linear both; animation-timeline: --home-hero; animation-range: entry 0% exit 100%; }
     .explore-paths, .explore-edition { animation: explore-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 26%; }
   }
 }
@@ -625,10 +622,6 @@ textarea { resize: vertical; }
 .home-map-plot { position: relative; min-height: 16rem; aspect-ratio: 1.75; background-color: var(--subtle); background-image: linear-gradient(to right, color-mix(in srgb, var(--line) 65%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 65%, transparent) 1px, transparent 1px); background-size: 12.5% 100%, 100% 25%; }
 .home-map-plot::before { position: absolute; z-index: 1; inset: .65rem auto auto .75rem; color: var(--muted-strong); content: 'WORLD MAP'; font-size: .64rem; font-weight: 760; letter-spacing: .16em; }
 .home-map-art { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--muted-strong); }
-.home-map-pin { position: absolute; z-index: 2; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: transparent; transform: translate(-50%, -50%); }
-.home-map-pin span { width: .72rem; height: .72rem; border: 2px solid var(--surface); border-radius: 50%; background: var(--red); box-shadow: 0 0 0 .35rem color-mix(in srgb, var(--red) 22%, transparent); transition: transform .16s ease, box-shadow .16s ease; }
-.home-map-pin:hover span, .home-map-pin:focus-visible span { transform: scale(1.22); box-shadow: 0 0 0 .48rem color-mix(in srgb, var(--red) 26%, transparent); }
-.home-map-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .home-map-copy .map-source-link { display: inline-block; margin-block-start: .25rem; color: var(--accent); font-size: .78rem; font-weight: 680; }
 .home-map-copy { display: flex; flex-direction: column; justify-content: center; padding: clamp(1.1rem, 2.5vw, 1.8rem); border-inline-start: 1px solid var(--line); }
 .home-map-copy h3 { margin-top: .28rem; font: 700 clamp(1.2rem, 2vw, 1.65rem)/1.15 var(--serif); }
@@ -693,7 +686,93 @@ textarea { resize: vertical; }
 }
 @media (prefers-reduced-motion: reduce) {
   .clock-lens, .clock-hand-hour, .clock-hand-minute { transition: none; }
-  .home-map-pin span { box-shadow: none; transition: none; }
-  .home-map-pin:hover span, .home-map-pin:focus-visible span { box-shadow: none; }
   .home-audio-control, .home-audio-stop { transition: none; }
 }
+
+/* Explore edition */
+.explore-jump { border-block: 1px solid var(--line); margin-bottom: .85rem; }
+.explore-jump nav { display: flex; flex-wrap: wrap; gap: 0 clamp(.55rem, 2vw, 1.5rem); }
+.explore-jump a { display: inline-flex; align-items: center; min-height: 2.6rem; padding-inline: .25rem; color: var(--muted-strong); font-size: .82rem; font-weight: 680; text-decoration: none; }
+.explore-jump a:is(:hover, :focus-visible) { color: var(--accent); text-decoration: underline; text-underline-offset: .24em; }
+.explore-page section[id] { scroll-margin-top: 8rem; }
+.explore-page .home-hero { min-height: clamp(29rem, 44vw, 37rem); }
+.explore-page .home-hero-copy { padding-block: clamp(1.8rem, 4vw, 3.6rem); }
+.explore-page .home-hero h1 { font-size: clamp(2.75rem, 6.25vw, 5.65rem); max-width: 15ch; }
+.explore-page .clock-lens { width: 4.5rem; }
+.explore-page .section-head { border-top: 2px solid var(--ink); padding-top: .7rem; }
+.explore-page .home-newsroom .section-head { border-top-color: var(--red); }
+.explore-page .home-latest-rail .image-credit { display: block; }
+.explore-shelf .story-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.explore-shelf .story-card h3 { font: 700 clamp(1.15rem, 2vw, 1.55rem)/1.16 var(--serif); }
+.explore-shelf .story-card:only-child { max-width: 41rem; }
+.explore-page .home-connected { padding: clamp(.85rem, 2.7vw, 1.75rem); background: var(--subtle); }
+.explore-page .home-map-panel { overflow: clip; }
+.explore-page .home-map-plot { padding: 1rem; }
+.explore-page .home-map-art { inset: 1rem; width: calc(100% - 2rem); height: calc(100% - 2rem); }
+.explore-page .home-map-pin { cursor: pointer; }
+.map-pin-hit { fill: transparent; }
+.map-pin-dot { fill: var(--red); stroke: var(--surface); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.home-map-pin:is(:hover, :focus-visible) .map-pin-dot { stroke: var(--accent); stroke-width: 4; }
+@media (max-width: 45rem) {
+  .explore-jump nav { flex-wrap: nowrap; overflow-x: auto; gap: .35rem; }
+  .explore-jump a { white-space: nowrap; flex: none; }
+  .explore-page .home-hero { min-height: 0; padding-block: 1.6rem 7rem; }
+  .explore-page .home-hero-copy { padding-block: 0; }
+  .explore-page .home-hero h1 { font-size: clamp(2.35rem, 9.4vw, 3.65rem); }
+}
+
+/* A shared hero timeline gives its artwork and copy different travel distances. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.home-media-play, .path-arrow, .home-agent-arrow) { transition: translate .25s var(--spring), scale .25s var(--spring); }
+  .home-media-card:is(:hover, :focus-visible) .home-media-play { scale: 1.1; }
+  :is(.path-card, .home-agent-link):is(:hover, :focus-visible) :is(.path-arrow, .home-agent-arrow) { translate: 2px -2px; }
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    .explore-page .home-hero { view-timeline: --explore-hero block; }
+    .explore-page .home-hero-art img {
+      animation: explore-earth-pan linear both;
+      animation-timeline: --explore-hero;
+      animation-range: entry 0% exit 100%;
+    }
+    .explore-page .home-hero-copy {
+      animation: explore-foreground linear both;
+      animation-timeline: --explore-hero;
+      animation-range: exit 0% exit 100%;
+    }
+    :is(.home-feature-cover, .home-media-cover, .explore-shelf .cover, .connection-cover, .blog-entry-cover, .news-card-cover, .news-cover, .article-cover) {
+      overflow: clip;
+      view-timeline: --cover-view block;
+    }
+    :is(.home-feature-cover, .home-media-cover, .explore-shelf .cover, .connection-cover, .blog-entry-cover, .news-card-cover, .news-cover, .article-cover) img {
+      animation: editorial-cover-pan linear both;
+      animation-timeline: --cover-view;
+      animation-range: entry 0% exit 100%;
+    }
+    .explore-page .home-map-copy, .explore-page .section-head {
+      animation: explore-heading-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 75%;
+    }
+    .explore-page .home-map-art[aria-hidden="true"] {
+      animation: explore-map-settle linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
+    body:has(.explore-page) .topbar::after {
+      content: '';
+      position: absolute;
+      pointer-events: none;
+      inset: auto 0 -1px;
+      height: 2px;
+      background: var(--accent);
+      transform-origin: left;
+      animation: explore-progress linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+}
+@keyframes explore-earth-pan { from { translate: 0 -4%; scale: 1.12; } to { translate: 0 6%; scale: 1.18; } }
+@keyframes explore-foreground { to { translate: 0 -24px; } }
+@keyframes editorial-cover-pan { from { translate: 0 -4%; scale: 1.11; } to { translate: 0 4%; scale: 1.11; } }
+@keyframes explore-heading-rise { from { translate: 0 12px; opacity: .8; } to { translate: 0 0; opacity: 1; } }
+@keyframes explore-map-settle { from { translate: 0 15px; opacity: .84; } to { translate: 0 0; opacity: 1; } }
+@keyframes explore-progress { from { scale: 0 1; } to { scale: 1 1; } }
