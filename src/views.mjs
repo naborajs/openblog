@@ -44,7 +44,7 @@ export function layout(ctx, { title, description, content, path, image, schema, 
 <meta property="og:type" content="${isArticle ? 'article' : 'website'}">
 <meta property="og:image" content="${e(displayImage)}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=explore-edition-20261202"><script defer src="/interactions.js?v=verified-locations-20261130"></script>
+<link rel="stylesheet" href="/styles.css?v=newsroom-edition-20261202"><script defer src="/interactions.js?v=verified-locations-20261130"></script>
 ${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -279,23 +279,24 @@ export function home(blogs, news, related = []) {
     <span class="path-arrow" aria-hidden="true">↗</span></a>`;
   const leadNews = news[0];
   const latestNews = news.slice(1, 4);
+  const moreNews = news.slice(4).filter((article) => !related.some((item) => item.slug === article.slug));
   const mediaArticles = [...news, ...blogs];
   const teaching = exploreShelf(blogs, 'teaching', 'Practical guides you can put to work.');
   const findOut = exploreShelf(blogs, 'find-out', 'Start with a question and see where it leads.');
-  return `<div class="explore-page">
-    <div class="explore-jump"><nav aria-label="Jump to Explore sections"><a href="#newsroom">Newsroom</a>${teaching ? '<a href="#explore-teaching">Teaching</a>' : ''}${findOut ? '<a href="#explore-find-out">Find out</a>' : ''}<a href="#coverage-map">Story map</a><a href="#discovery-paths">All paths</a></nav></div>
-    <section class="home-hero" aria-labelledby="home-title">
-      <div class="home-hero-art" aria-hidden="true"><img src="/media/openblog-earth-hero.webp" width="1600" height="800" alt="" fetchpriority="high" decoding="async"></div>
-      <div class="home-hero-copy entrance"><p class="eyebrow">OpenBlog · News + knowledge</p><h1 id="home-title">Understand what’s happening. Follow what connects.</h1>
-        <p>Read current reporting, practical guides, and the ideas that link them. Every published story is open to people and public reading agents.</p>
+  const about = `<section class="home-hero" aria-labelledby="home-title">
+      <div class="home-hero-art" aria-hidden="true"><img src="/media/openblog-earth-hero.webp" width="1600" height="800" alt="" loading="lazy" decoding="async"></div>
+      <div class="home-hero-copy"><h2 id="home-title">About OpenBlog</h2>
+        <p>Read news and practical guides, or connect your agent to our public API.</p>
         <div class="home-hero-actions"><a class="button home-news-button" href="/news">Read latest news</a><a class="button home-blog-button" href="/blogs">Explore blogs</a></div>
         <div class="home-hero-tools">${localClock()}<a class="home-agent-link" href="/api"><span class="home-agent-icon" aria-hidden="true">↔</span><span><strong>Latest stories for your agent</strong><small>Public API · readable without a key</small></span><span class="home-agent-arrow" aria-hidden="true">↗</span></a></div>
         ${leadNews ? `<p class="home-freshness"><span class="home-freshness-mark" aria-hidden="true"></span>${time(leadNews.published_at, 'Latest story published')}</p>` : '<p class="home-freshness">The latest news will appear here when a story is published.</p>'}
       </div>
       <p class="home-art-note">Conceptual artwork · not a live satellite image</p>
-    </section>
+    </section>`;
+  return `<div class="explore-page newsroom-edition">
+    <div class="explore-jump"><nav aria-label="Jump to Explore sections"><a href="#newsroom">Newsroom</a>${teaching ? '<a href="#explore-teaching">Teaching</a>' : ''}${findOut ? '<a href="#explore-find-out">Find out</a>' : ''}<a href="#coverage-map">Story map</a><a href="#discovery-paths">All paths</a></nav></div>
     <section class="home-newsroom reveal" id="newsroom" aria-labelledby="home-newsroom-title">
-      <div class="section-head home-section-heading"><div><p class="eyebrow home-news-kicker">The newsroom</p><h2 id="home-newsroom-title">Today, in context</h2><p>Start with the lead report, then scan the latest stories.</p></div><a href="/news">All news <span aria-hidden="true">↗</span></a></div>
+      <div class="section-head home-section-heading"><h1 id="home-newsroom-title">Latest news</h1><a href="/news">All news <span aria-hidden="true">↗</span></a></div>
       <div class="home-news-layout">
         ${leadNews ? homeFeatureCard(leadNews, 'Latest report', 'home-feature-news', 'Read the report') : '<article class="home-feature-empty"><h3>News stories are on the way</h3><p>Published reports will appear here with their sources and image credits.</p><a href="/news">Visit News</a></article>'}
         <aside class="home-latest-rail" aria-labelledby="home-latest-title"><div class="home-rail-heading"><div><h3 id="home-latest-title">Latest updates</h3>${leadNews ? time(leadNews.published_at, 'Updated') : ''}</div>
@@ -307,12 +308,14 @@ export function home(blogs, news, related = []) {
     ${homeConnections(leadNews, related, news.slice(1, 4).map((article) => article.slug))}
     ${homeMediaSpotlight(mediaArticles)}
     ${findOut}
+    ${moreNews.length ? `<section class="home-blog-library home-more-news reveal" aria-labelledby="more-news-title"><div class="section-head"><h2 id="more-news-title">More news</h2><a href="/news">Browse news <span aria-hidden="true">↗</span></a></div><div class="story-grid">${moreNews.map(newsCard).join('')}</div></section>` : ''}
     ${homeCoverageMap(news.slice(0, 5))}
     <section class="explore-paths reveal" id="discovery-paths" aria-labelledby="path-title">
       <div class="section-head"><div><p class="eyebrow">Explore by purpose</p><h2 id="path-title">Choose your next step</h2></div><a href="/api">For AI agents <span aria-hidden="true">↗</span></a></div>
       <nav class="path-grid" aria-label="Explore article sections and agent access">${paths}${agentPath}</nav>
     </section>
     ${teaching || findOut ? '' : '<div class="empty"><h2>Blog articles are on the way</h2><p>Published guides and explainers will appear here.</p><a href="/blogs">Browse blogs</a></div>'}
+    ${about}
   </div>`;
 }
 export function blogIndex(articles, pagination) {
