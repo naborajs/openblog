@@ -87,8 +87,9 @@ export function createStore(databaseUrl, existingPool) {
          from blog.posts where status = 'published' and slug = $1`, [slug]);
       return result.rows[0];
     },
-    async related(article) {
+    async related(article, section = null) {
       if (!pool) return demoArticles.filter((item) => item.slug !== article.slug &&
+        (!section || item.section === section) &&
         (item.topic === article.topic || article.related_slugs?.includes(item.slug) || item.related_slugs?.includes(article.slug))).slice(0, 5);
       const result = await pool.query(
         `with matches as (
@@ -101,7 +102,7 @@ export function createStore(databaseUrl, existingPool) {
                websearch_to_tsquery('english', $4::text)
              ) as relevance
            from blog.posts
-           where status = 'published' and slug <> $1
+           where status = 'published' and slug <> $1 and ($5::text is null or section = $5)
          )
          select slug, title, section, topic, summary, cover_url, cover_alt, cover_credit,
            case when links_from_here then 'Linked from this article'
@@ -111,7 +112,7 @@ export function createStore(databaseUrl, existingPool) {
          from matches
          where links_from_here or links_here or same_topic or relevance > 0
          order by links_from_here desc, links_here desc, same_topic desc, relevance desc, title, slug
-         limit 6`, [article.slug, article.related_slugs ?? [], article.topic, connectionSearchText(article)]);
+         limit 6`, [article.slug, article.related_slugs ?? [], article.topic, connectionSearchText(article), section]);
       return result.rows;
     },
     async connectionCandidates(article) {
