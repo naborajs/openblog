@@ -51,7 +51,9 @@ try {
 
     assert.equal((await navigate(url)).status(), 200);
     await page.locator('h1').waitFor();
-    assert.match(await page.locator('h1').textContent(), /Understand what’s happening\. Follow what connects\./);
+    assert.equal(await page.locator('h1').textContent(), 'Latest news');
+    assert(await page.locator('#newsroom').evaluate((section) =>
+      Boolean(section.compareDocumentPosition(document.querySelector('.home-hero')) & Node.DOCUMENT_POSITION_FOLLOWING)));
     const header = page.getByRole('banner');
     assert.deepEqual(await header.locator('.top-links a').allTextContents(), ['Explore', 'News', 'Blog', 'Connective AI agent']);
     assert.equal(await page.locator('.sidebar, #explore-menu').count(), 0);
@@ -68,8 +70,10 @@ try {
     }));
     const earthArt = page.locator('.home-hero-art img');
     assert.equal(await earthArt.getAttribute('alt'), '');
-    assert.equal(await earthArt.getAttribute('fetchpriority'), 'high');
+    assert.equal(await earthArt.getAttribute('loading'), 'lazy');
+    await earthArt.scrollIntoViewIfNeeded();
     await earthArt.evaluate((img) => img.decode());
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     assert(await earthArt.evaluate((img) => img.naturalWidth === 1600));
     assert.equal(await page.locator('.home-news-layout > .home-feature-card').count(), 1);
     assert.equal(await page.getByRole('group', { name: 'Current local time' }).count(), 1);
