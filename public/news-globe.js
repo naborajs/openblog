@@ -1,3 +1,5 @@
+import { mountNewsTunnel } from './news-tunnel.js';
+
 const region = document.querySelector('[data-news-globe]');
 const stage = region.querySelector('[data-news-orbit]');
 const headlines = region.querySelector('[data-news-headlines]');
@@ -7,6 +9,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 let stories = [...headlines.querySelectorAll('a')].map((link) => ({
   slug: link.dataset.slug, title: link.textContent, cover: link.dataset.cover, topic: link.dataset.topic,
+  summary: link.dataset.summary, alt: link.dataset.alt, credit: JSON.parse(link.dataset.credit || 'null'),
 }));
 let tiles = [];
 let inView = false;
@@ -21,11 +24,56 @@ let lastRefresh = 0;
 let refreshPending = false;
 let opener;
 
+function coverUrl(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value, location.href);
+    if (url.hostname === 'localhost' && location.hostname === '127.0.0.1' &&
+        url.protocol === location.protocol && url.port === location.port) return location.origin + url.pathname + url.search;
+    return url.origin === location.origin || url.protocol === 'https:' ? url.href : '';
+  } catch { return ''; }
+}
+
+function showCredit(caption, credit) {
+  caption.replaceChildren();
+  if (!credit?.creator) return;
+  function addLabel(label, destination, hostname) {
+    try {
+      const url = new URL(destination);
+      if (url.protocol === 'https:' && url.hostname === hostname) {
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.textContent = label;
+        caption.append(link);
+        return;
+      }
+    } catch { /* A credit without a link still names the photographer. */ }
+    caption.append(label);
+  }
+  caption.append('Photo by ');
+  addLabel(credit.creator, credit.source_url, 'commons.wikimedia.org');
+  if (credit.license) {
+    caption.append(' · ');
+    addLabel(credit.license, credit.license_url, 'creativecommons.org');
+  }
+}
+
 function openStory(story, trigger) {
   if (dialog.open) return;
   opener = trigger;
   dialog.querySelector('h3').textContent = story.title;
   dialog.querySelector('[data-news-topic]').textContent = story.topic || 'News';
+  dialog.querySelector('[data-news-summary]').textContent = story.summary || '';
+  dialog.querySelector('[data-news-story]').href = '/articles/' + encodeURIComponent(story.slug);
+  const photo = dialog.querySelector('figure');
+  const img = photo.querySelector('img');
+  const cover = coverUrl(story.cover);
+  photo.hidden = !cover;
+  showCredit(photo.querySelector('figcaption'), story.credit);
+  img.alt = story.alt || '';
+  img.onerror = () => { photo.hidden = true; };
+  if (cover) img.src = cover;
+  else img.removeAttribute('src');
   dialog.showModal();
   sync();
 }
@@ -52,15 +100,10 @@ function buildOrbit() {
     button.type = 'button';
     button.tabIndex = -1;
     button.setAttribute('aria-label', story.title);
-    let cover;
-    try { cover = new URL(story.cover || 'invalid:', location.href); } catch { /* Use a text tile. */ }
-    if (cover?.hostname === 'localhost' && location.hostname === '127.0.0.1' &&
-        cover.protocol === location.protocol && cover.port === location.port) {
-      cover = new URL(cover.pathname + cover.search, location.origin);
-    }
-    if (cover && (cover.origin === location.origin || cover.protocol === 'https:')) {
+    const cover = coverUrl(story.cover);
+    if (cover) {
       const img = document.createElement('img');
-      img.src = cover.href;
+      img.src = cover;
       img.alt = '';
       img.draggable = false;
       img.loading = 'lazy';
@@ -164,12 +207,17 @@ async function refresh() {
   refreshPending = true;
   lastRefresh = Date.now();
   try {
-    const response = await fetch('/api/v1/articles?section=news&limit=10', { cache: 'no-cache', signal: AbortSignal.timeout(8000) });
+    const response = await fetch('/api/v1/articles?section=news&limit=30', { cache: 'no-cache', signal: AbortSignal.timeout(8000) });
     if (!response.ok) return;
     const payload = await response.json();
     if (!Array.isArray(payload.articles) || dialog.open || drag || region.contains(document.activeElement)) return;
-    const next = payload.articles.filter((item) => item.section === 'news' && typeof item.slug === 'string' && typeof item.title === 'string')
-      .map((item) => ({ slug: item.slug, title: item.title, cover: item.cover_url || '', topic: item.topic || 'News' }));
+    const seen = new Set();
+    const next = payload.articles.filter((item) => {
+      if (item?.section !== 'news' || typeof item.slug !== 'string' || typeof item.title !== 'string' || seen.has(item.slug)) return false;
+      seen.add(item.slug);
+      return true;
+    }).slice(0, 30).map((item) => ({ slug: item.slug, title: item.title, cover: item.cover_url || '', topic: item.topic || 'News',
+      summary: item.summary || '', alt: item.cover_alt || '', credit: item.cover_credit || null }));
     if (JSON.stringify(stories) === JSON.stringify(next)) return;
     stories = next;
     headlines.replaceChildren(...stories.map((story) => {
@@ -197,3 +245,4 @@ reduce.addEventListener('change', sync);
 document.addEventListener('visibilitychange', () => { sync(); refresh(); });
 setInterval(refresh, 60000);
 buildOrbit();
+mountNewsTunnel(() => stories.map((story) => ({ ...story, cover: coverUrl(story.cover) })));
