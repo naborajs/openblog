@@ -10,7 +10,7 @@ import { agentArticlePatchInput, agentCoverInput, articleInput, isId, isSlug, Re
 import { sections } from './demo.mjs';
 import { uploadCoverImage } from './media.mjs';
 import { createStore } from './store.mjs';
-import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, plainPage, registerPage } from './views.mjs';
+import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage } from './views.mjs';
 
 const publication = 'OpenBlog';
 const description = 'Follow current news, explore practical blogs, and learn through connected explanations.';
@@ -712,7 +712,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       return send(res, status, 'text/html; charset=utf-8', layout(ctx, {
         title: status === 404 ? 'Page not found' : 'Request could not be completed',
         description: message, path: url?.pathname ?? '/', privatePage: true,
-        content: plainPage(status === 404 ? 'Page not found' : 'Something went wrong', message, '<p><a href="/">Return to OpenBlog</a></p>'),
+        content: status === 404 ? notFoundPage() : plainPage('Something went wrong', message, '<p><a href="/">Return to OpenBlog</a></p>'),
       }));
     }
   });
