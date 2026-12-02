@@ -197,9 +197,9 @@ test('news front page groups topical stories, credits photos, and suppresses exa
     photo('security-follow-up', 'Researchers publish security findings about Meta Business accounts',
       'A malvertising campaign targeted Meta Business accounts and exposed a separate vulnerability.'),
   ], { page: 1, more: false });
-  assert.match(healthHtml, /href="#news-topic-health"/);
-  assert.match(healthHtml, /id="news-topic-health"/);
-  assert.match(healthHtml, /id="news-topic-health-title">Health<\/h2>/);
+  assert.equal((healthHtml.match(/Public health agency reports an outbreak update/g) ?? []).length, 1);
+  assert.match(healthHtml, /<span>Health<\/span>/);
+  assert.doesNotMatch(healthHtml, /href="#news-topic-health"/);
 });
 
 test('demo serves pages, media, and the public API without writing data', async () => {
