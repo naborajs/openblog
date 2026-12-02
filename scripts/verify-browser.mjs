@@ -89,6 +89,9 @@ try {
     const latestNewsSlugs = await page.locator('.home-latest-rail .news-brief-link').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
     const connectedSlugs = await page.locator('.home-connected .connection-card > a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
     assert.equal(connectedSlugs.some((slug) => latestNewsSlugs.includes(slug)), false);
+    assert.equal(connectedSlugs.length, 0, 'the demo news lead has no additional related news');
+    assert.match(await page.locator('.home-connected').innerText(), /No related news reports yet/);
+    assert.equal(await page.locator('.home-media video track').getAttribute('kind'), 'captions');
     assert(await page.locator('.home-news-button').getAttribute('href') === '/news');
     assert(await page.locator('.home-blog-button').getAttribute('href') === '/blogs');
     assert(await page.locator('.home-agent-link').getAttribute('href') === '/api');
@@ -182,7 +185,7 @@ try {
     }
     assert.equal(
       await page.locator('.news-front .image-credit, .news-card .image-credit').count(),
-      await page.locator('.news-front .cover img[src*="/media/covers/commons-"], .news-card .cover img[src*="/media/covers/commons-"]').count(),
+      await page.locator('.news-front .cover img:is([src*="/media/covers/commons-"], [src*="/media/editorial-"]), .news-card .cover img:is([src*="/media/covers/commons-"], [src*="/media/editorial-"])').count(),
       `${name}: every Commons newsroom photo must show its attribution`,
     );
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
