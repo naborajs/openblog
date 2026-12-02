@@ -226,7 +226,10 @@ test('demo serves pages, media, and the public API without writing data', async 
     assert.match(explore, /No verified places in this feed yet/);
     assert.match(explore, /fetchpriority="high"/);
     assert.match(explore, /Latest report/);
-    assert.match(explore, /From the blog library/);
+    assert.match(explore, /href="#explore-teaching"/);
+    assert.match(explore, /id="explore-teaching"/);
+    assert.match(explore, /href="#explore-find-out"/);
+    assert.match(explore, /id="explore-find-out"/);
     assert.match(explore, /Latest stories for your agent/);
     assert.doesNotMatch(explore, /24\/7|real[- ]time news/i);
     assert.match(explore, /aria-label="Explore article sections and agent access"/);
