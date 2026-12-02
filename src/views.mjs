@@ -44,7 +44,7 @@ export function layout(ctx, { title, description, content, path, image, schema, 
 <meta property="og:type" content="${isArticle ? 'article' : 'website'}">
 <meta property="og:image" content="${e(displayImage)}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=news-globe"><script defer src="/interactions.js?v=editorial-flow-20261203"></script>
+<link rel="stylesheet" href="/styles.css?v=not-found"><script defer src="/interactions.js?v=editorial-flow-20261203"></script>
 ${active === 'home' ? '<script type="module" src="/news-globe.js"></script>' : ''}
 ${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
 </head><body>
@@ -64,7 +64,7 @@ ${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
 </header>
 <div class="shell">
   <main id="main" class="main" tabindex="-1">${content}</main>
-  <footer class="footer"><span>OpenBlog</span><div><a href="/about">About</a><a href="/policy">Editorial policy</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a><a href="/contact">Contact</a><a href="/feed.xml">RSS</a></div></footer>
+  <footer class="footer"><span>OpenBlog</span><div><a href="/about">About</a><a href="/policy">Editorial policy</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a><a href="/contact">Contact</a><a href="/feed.xml">RSS</a><a href="https://naborajs.me/">Naboraj’s website</a></div></footer>
 </div>
 <dialog class="search-dialog" closedby="any" aria-labelledby="search-title">
 <form action="/search" class="search-dialog-body"><label id="search-title" for="global-search">Search OpenBlog</label>
@@ -510,6 +510,18 @@ export function articleView(article, related, canEdit = false, candidates = [], 
   </article><aside class="article-aside">${toc}</aside>
   <div id="reading-preview" class="reading-preview" role="tooltip" hidden><strong></strong><p></p></div>
   </div>`;
+}
+
+export function notFoundPage() {
+  return `<section class="not-found" aria-labelledby="not-found-title">
+    <p class="not-found-code" aria-hidden="true">404</p>
+    <h1 id="not-found-title">Page not found</h1>
+    <p>This page may have moved or the address may be incorrect.</p>
+    <nav class="not-found-actions" aria-label="Find your way back">
+      <a class="button primary" href="https://naborajs.me/">Go to naborajs.me</a>
+      <a class="button" href="/">Explore OpenBlog</a>
+    </nav>
+  </section>`;
 }
 
 export function plainPage(title, intro, body) {
