@@ -44,7 +44,8 @@ export function layout(ctx, { title, description, content, path, image, schema, 
 <meta property="og:type" content="${isArticle ? 'article' : 'website'}">
 <meta property="og:image" content="${e(displayImage)}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=editorial-flow-20261203"><script defer src="/interactions.js?v=editorial-flow-20261203"></script>
+<link rel="stylesheet" href="/styles.css?v=news-globe"><script defer src="/interactions.js?v=editorial-flow-20261203"></script>
+${active === 'home' ? '<script type="module" src="/news-globe.js"></script>' : ''}
 ${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -262,6 +263,21 @@ function exploreShelf(articles, section, description) {
   </section>`;
 }
 
+function newsGlobe(news) {
+  return `<section class="news-globe reveal" data-news-globe aria-labelledby="news-globe-title">
+    <div class="section-head"><h2 id="news-globe-title">News around the world</h2><a href="/news">All news ↗</a></div>
+    <div class="news-globe-layout"><div class="news-orbit" data-news-orbit hidden aria-hidden="true"></div>
+      <div class="news-globe-headlines"><h3>Latest on OpenBlog</h3><button type="button" class="button" data-news-pause hidden>Pause rotation</button>
+      <ul data-news-headlines>${news.map((article) => `<li><a href="/news" data-slug="${e(article.slug)}" data-cover="${e(article.cover_url || '')}" data-topic="${e(article.topic || 'News')}">${e(article.title)}</a></li>`).join('')}</ul>
+      <p data-news-empty ${news.length ? 'hidden' : ''}>New headlines will appear here as they’re published.</p></div>
+    </div>
+    <dialog class="news-spotlight" aria-labelledby="news-spotlight-title"><div class="news-spotlight-content">
+      <form method="dialog"><button class="button" aria-label="Close headline">Close</button></form>
+      <p class="eyebrow" data-news-topic></p><h3 id="news-spotlight-title"></h3><a class="button primary" href="/news">Open News ↗</a>
+    </div></dialog>
+  </section>`;
+}
+
 export function home(blogs, news, related = []) {
   const paths = Object.entries(sections).map(([key, section]) => `<a class="path-card reveal ${key === 'news' ? 'path-news' : ''}" href="/${key}">
     <span class="path-symbol" aria-hidden="true">${e(section.symbol)}</span><span class="path-card-copy"><strong>${e(section.title)}</strong><span>${e(section.description)}</span></span>
@@ -299,6 +315,7 @@ export function home(blogs, news, related = []) {
     ${teaching}
     ${homeConnections(leadNews, related, news.slice(1, 4).map((article) => article.slug))}
     ${homeMediaSpotlight(mediaArticles)}
+    ${newsGlobe(news)}
     ${findOut}
     ${moreNews.length ? `<section class="home-blog-library home-more-news reveal" aria-labelledby="more-news-title"><div class="section-head"><h2 id="more-news-title">More news</h2><a href="/news">Browse news <span aria-hidden="true">↗</span></a></div><div class="story-grid">${moreNews.map(newsCard).join('')}</div></section>` : ''}
     ${homeCoverageMap(news.slice(0, 5))}
