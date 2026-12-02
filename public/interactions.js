@@ -1,4 +1,44 @@
 const root = document.documentElement;
+const lens = document.querySelector('[data-lens-backdrop]');
+if (lens) import('/lens-backdrop.js').then(({ mountLens }) => mountLens(lens));
+
+const editionFeed = document.querySelector('[data-edition-feed]');
+const loadNext = document.querySelector('[data-load-next]');
+if (editionFeed && loadNext) {
+  const status = loadNext.parentElement.querySelector('.feed-status');
+  let pending = false;
+  loadNext.addEventListener('click', async (event) => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (pending) return;
+    pending = true;
+    loadNext.setAttribute('aria-disabled', 'true');
+    status.textContent = 'Loading stories…';
+    const nextUrl = loadNext.href;
+    try {
+      const response = await fetch(nextUrl, { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error('Could not load the next edition');
+      const nextPage = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const stories = [...(nextPage.querySelector('[data-edition-feed]')?.querySelectorAll('article') ?? [])];
+      const known = new Set([...document.querySelectorAll('main article > a[href]')].map((link) => link.getAttribute('href')));
+      const additions = stories.filter((story) => !known.has(story.querySelector('a')?.getAttribute('href')));
+      for (const story of additions) {
+        story.classList.add('is-visible');
+        editionFeed.append(story);
+      }
+      const following = nextPage.querySelector('[data-load-next]');
+      if (following) loadNext.href = following.getAttribute('href');
+      else loadNext.hidden = true;
+      status.textContent = following ? `${additions.length} more stories loaded.` : 'You’ve reached the end of the archive.';
+      additions[0]?.querySelector('a')?.focus({ preventScroll: true });
+    } catch {
+      window.location.assign(nextUrl);
+    } finally {
+      pending = false;
+      loadNext.removeAttribute('aria-disabled');
+    }
+  });
+}
 const theme = document.querySelector('[data-theme-toggle]');
 const darkPreference = window.matchMedia('(prefers-color-scheme: dark)');
 const currentTheme = () => root.dataset.theme || (darkPreference.matches ? 'dark' : 'light');
