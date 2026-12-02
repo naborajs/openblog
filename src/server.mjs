@@ -634,9 +634,12 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         return send(res, 200, 'text/html; charset=utf-8', layout(ctx, { path: url.pathname + url.search, ...options, privatePage }));
       };
       if (path === '/') {
-        const [blogs, news] = await Promise.all([
-          store.articles({ blogOnly: true, limit: 4 }), store.articles({ section: 'news', limit: 5 }),
+        const [teaching, findOut, news] = await Promise.all([
+          store.articles({ section: 'teaching', limit: 3 }),
+          store.articles({ section: 'find-out', limit: 3 }),
+          store.articles({ section: 'news', limit: 5 }),
         ]);
+        const blogs = [...teaching, ...findOut].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
         const connectedNews = news[0] ? await store.related(news[0]) : [];
         return html({
           title: publication, description, active: 'home', content: home(blogs, news, connectedNews), image: '/media/openblog-earth-hero.webp',
