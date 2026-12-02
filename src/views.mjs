@@ -44,7 +44,7 @@ export function layout(ctx, { title, description, content, path, image, schema, 
 <meta property="og:type" content="${isArticle ? 'article' : 'website'}">
 <meta property="og:image" content="${e(displayImage)}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=verified-locations-20261130"><script defer src="/interactions.js?v=verified-locations-20261130"></script>
+<link rel="stylesheet" href="/styles.css?v=explore-edition-20261202"><script defer src="/interactions.js?v=verified-locations-20261130"></script>
 ${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -225,14 +225,14 @@ function homeCoverageMap(articles) {
       location.latitude >= -90 && location.latitude <= 90 && location.longitude >= -180 && location.longitude <= 180)
     .map((location) => ({ ...location, slug: article.slug, title: article.title })) : []).slice(0, 8);
   const markers = locations.map((location) => {
-    const x = ((location.longitude + 180) / 360) * 100;
-    const y = ((90 - location.latitude) / 180) * 100;
-    return `<a class="home-map-pin" href="${href(location.slug)}" style="left:${x.toFixed(3)}%;top:${y.toFixed(3)}%" aria-label="${e(location.name)}: ${e(location.title)}"><span aria-hidden="true"></span></a>`;
+    const x = ((location.longitude + 180) / 360) * 800;
+    const y = ((90 - location.latitude) / 180) * 360;
+    return `<a class="home-map-pin" href="${href(location.slug)}" aria-label="${e(location.name)}: ${e(location.title)}"><circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="15" class="map-pin-hit"/><circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="7" class="map-pin-dot"/></a>`;
   }).join('');
-  return `<section class="home-coverage reveal" aria-labelledby="home-coverage-title">
+  return `<section class="home-coverage reveal" id="coverage-map" aria-labelledby="home-coverage-title">
     <div class="section-head"><div><p class="eyebrow">Context by place</p><h2 id="home-coverage-title">Where stories happen</h2></div><a href="/news">Browse newsroom coverage <span aria-hidden="true">↗</span></a></div>
     <div class="home-map-panel"><div class="home-map-plot">
-      <svg class="home-map-art" viewBox="0 0 800 360" aria-hidden="true" focusable="false">
+      <svg class="home-map-art" viewBox="0 0 800 360" preserveAspectRatio="none" ${markers ? 'aria-label="Mapped news stories"' : 'aria-hidden="true" focusable="false"'}>
         <g fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-opacity=".18" stroke-width="2" stroke-linejoin="round">
           <path d="M67 91 83 75 112 62 140 52 163 57 180 68 198 74 215 92 218 107 205 117 194 133 183 146 169 151 159 137 149 144 142 156 130 149 118 132 105 131 99 114 86 110 79 98Z"/>
           <path d="M224 37 239 29 256 34 259 46 247 57 231 55Z"/>
@@ -245,7 +245,7 @@ function homeCoverageMap(articles) {
           <path d="M480 210 490 208 496 213 491 218 482 216Z"/>
           <path d="M180 330 223 326 278 330 338 327 399 332 460 328 520 332 575 328 625 331 662 329 647 337 596 341 536 339 478 343 418 339 356 342 294 338 236 341 192 337Z"/>
         </g>
-      </svg>${markers}</div>
+        ${markers}</svg></div>
       <div class="home-map-copy">${locations.length ? `<p class="eyebrow">${locations.length} verified ${locations.length === 1 ? 'location' : 'locations'}</p><p>Mapped from the latest five news reports. Select a pin or open a story.</p><ul>${locations.map((location) =>
         `<li><a href="${href(location.slug)}"><strong>${e(location.name)}</strong><span>${e(location.title)}</span></a><a class="map-source-link" href="${e(location.source_url)}" target="_blank" rel="noopener noreferrer">Location source ↗</a></li>`).join('')}</ul>` :
         '<p class="eyebrow">Location view</p><h3>No verified places in this feed yet</h3><p>Map pins appear when a published report includes coordinates checked against its cited sources.</p>'}</div>
@@ -257,7 +257,16 @@ function homeMediaSpotlight(articles) {
   const article = articles.find((item) => typeof item.video_url === 'string' && item.video_url);
   if (!article) return '';
   return `<section class="home-media reveal" aria-labelledby="home-media-title"><div class="section-head"><div><p class="eyebrow">Watch and read</p><h2 id="home-media-title">A story, in motion</h2></div><a href="${href(article.slug)}">Open the article <span aria-hidden="true">↗</span></a></div>
-    <a class="home-media-card" href="${href(article.slug)}">${cover(article, 'home-media-cover')}<span class="home-media-copy"><span class="home-media-play" aria-hidden="true">▶</span><span><strong>${e(article.title)}</strong><small>Video and transcript available in the article</small></span><span class="home-media-arrow" aria-hidden="true">↗</span></span></a>
+    <a class="home-media-card" href="${href(article.slug)}">${cover(article, 'home-media-cover')}<span class="home-media-copy"><span class="home-media-play" aria-hidden="true">▶</span><span><strong>${e(article.title)}</strong><small>Open the article to watch</small></span><span class="home-media-arrow" aria-hidden="true">↗</span></span></a>${imageCredit(article.cover_credit)}
+  </section>`;
+}
+
+function exploreShelf(articles, section, description) {
+  const stories = articles.filter((article) => article.section === section).slice(0, 3);
+  if (!stories.length) return '';
+  return `<section class="explore-shelf home-blog-library reveal" id="explore-${section}" aria-labelledby="explore-${section}-title">
+    <div class="section-head"><div><h2 id="explore-${section}-title">${e(sections[section].title)}</h2><p>${e(description)}</p></div><a href="/${section}">View all <span aria-hidden="true">↗</span></a></div>
+    <div class="story-grid">${stories.map(card).join('')}</div>
   </section>`;
 }
 
@@ -269,10 +278,12 @@ export function home(blogs, news, related = []) {
     <span class="path-card-copy"><strong>Connective AI agent</strong><span>Read public articles, follow connections, or contribute a draft through the API.</span></span>
     <span class="path-arrow" aria-hidden="true">↗</span></a>`;
   const leadNews = news[0];
-  const latestBlogs = blogs.slice(0, 3);
   const latestNews = news.slice(1, 4);
   const mediaArticles = [...news, ...blogs];
+  const teaching = exploreShelf(blogs, 'teaching', 'Practical guides you can put to work.');
+  const findOut = exploreShelf(blogs, 'find-out', 'Start with a question and see where it leads.');
   return `<div class="explore-page">
+    <div class="explore-jump"><nav aria-label="Jump to Explore sections"><a href="#newsroom">Newsroom</a>${teaching ? '<a href="#explore-teaching">Teaching</a>' : ''}${findOut ? '<a href="#explore-find-out">Find out</a>' : ''}<a href="#coverage-map">Story map</a><a href="#discovery-paths">All paths</a></nav></div>
     <section class="home-hero" aria-labelledby="home-title">
       <div class="home-hero-art" aria-hidden="true"><img src="/media/openblog-earth-hero.webp" width="1600" height="800" alt="" fetchpriority="high" decoding="async"></div>
       <div class="home-hero-copy entrance"><p class="eyebrow">OpenBlog · News + knowledge</p><h1 id="home-title">Understand what’s happening. Follow what connects.</h1>
@@ -283,7 +294,7 @@ export function home(blogs, news, related = []) {
       </div>
       <p class="home-art-note">Conceptual artwork · not a live satellite image</p>
     </section>
-    <section class="home-newsroom reveal" aria-labelledby="home-newsroom-title">
+    <section class="home-newsroom reveal" id="newsroom" aria-labelledby="home-newsroom-title">
       <div class="section-head home-section-heading"><div><p class="eyebrow home-news-kicker">The newsroom</p><h2 id="home-newsroom-title">Today, in context</h2><p>Start with the lead report, then scan the latest stories.</p></div><a href="/news">All news <span aria-hidden="true">↗</span></a></div>
       <div class="home-news-layout">
         ${leadNews ? homeFeatureCard(leadNews, 'Latest report', 'home-feature-news', 'Read the report') : '<article class="home-feature-empty"><h3>News stories are on the way</h3><p>Published reports will appear here with their sources and image credits.</p><a href="/news">Visit News</a></article>'}
@@ -292,16 +303,16 @@ export function home(blogs, news, related = []) {
           ${latestNews.length ? latestNews.map(newsBrief).join('') : '<p class="home-rail-empty">New reports will appear here as they are published.</p>'}</aside>
       </div>
     </section>
+    ${teaching}
     ${homeConnections(leadNews, related, news.slice(1, 4).map((article) => article.slug))}
+    ${homeMediaSpotlight(mediaArticles)}
+    ${findOut}
     ${homeCoverageMap(news.slice(0, 5))}
     <section class="explore-paths reveal" id="discovery-paths" aria-labelledby="path-title">
       <div class="section-head"><div><p class="eyebrow">Explore by purpose</p><h2 id="path-title">Choose your next step</h2></div><a href="/api">For AI agents <span aria-hidden="true">↗</span></a></div>
       <nav class="path-grid" aria-label="Explore article sections and agent access">${paths}${agentPath}</nav>
     </section>
-    ${homeMediaSpotlight(mediaArticles)}
-    <section class="home-blog-library reveal" aria-labelledby="latest-blogs-title"><div class="section-head"><div><p class="eyebrow">Learn something useful</p><h2 id="latest-blogs-title">From the blog library</h2><p>Guides, explainers, and ideas to come back to.</p></div><a href="/blogs">All blogs <span aria-hidden="true">↗</span></a></div>
-      ${latestBlogs.length ? `<div class="story-grid">${latestBlogs.map(card).join('')}</div>` : '<div class="empty"><h3>Blog articles are on the way</h3><p>Published guides and explainers will appear here.</p></div>'}
-    </section>
+    ${teaching || findOut ? '' : '<div class="empty"><h2>Blog articles are on the way</h2><p>Published guides and explainers will appear here.</p><a href="/blogs">Browse blogs</a></div>'}
   </div>`;
 }
 export function blogIndex(articles, pagination) {
