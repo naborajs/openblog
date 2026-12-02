@@ -16,11 +16,13 @@ let previous = 0;
 let yaw = .26;
 let velocity = 0;
 let drag;
+let suppressClick = false;
 let lastRefresh = 0;
 let refreshPending = false;
 let opener;
 
 function openStory(story, trigger) {
+  if (dialog.open) return;
   opener = trigger;
   dialog.querySelector('h3').textContent = story.title;
   dialog.querySelector('[data-news-topic]').textContent = story.topic || 'News';
@@ -52,6 +54,10 @@ function buildOrbit() {
     button.setAttribute('aria-label', story.title);
     let cover;
     try { cover = new URL(story.cover || 'invalid:', location.href); } catch { /* Use a text tile. */ }
+    if (cover?.hostname === 'localhost' && location.hostname === '127.0.0.1' &&
+        cover.protocol === location.protocol && cover.port === location.port) {
+      cover = new URL(cover.pathname + cover.search, location.origin);
+    }
     if (cover && (cover.origin === location.origin || cover.protocol === 'https:')) {
       const img = document.createElement('img');
       img.src = cover.href;
@@ -65,7 +71,7 @@ function buildOrbit() {
     label.textContent = story.topic || 'News';
     button.append(label);
     button.addEventListener('click', () => {
-      if (drag?.moved) return;
+      if (suppressClick) return;
       openStory(story, headlines.querySelectorAll('a')[index]);
     });
     stage.append(button);
@@ -112,26 +118,38 @@ function sync() {
   } else {
     cancelAnimationFrame(frame);
     frame = previous = 0;
+    velocity = 0;
     if (!stage.hidden) paint();
   }
 }
 
 stage.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0 || paused) return;
-  drag = { x: event.clientX, start: event.clientX, id: event.pointerId, moved: false };
+  if (event.button !== 0 || !event.isPrimary) return;
+  suppressClick = false;
+  if (paused) return;
+  velocity = 0;
+  drag = { x: event.clientX, start: event.clientX, id: event.pointerId, moved: false, time: event.timeStamp };
 });
 stage.addEventListener('pointermove', (event) => {
   if (!drag || drag.id !== event.pointerId) return;
   if (!drag.moved && Math.abs(event.clientX - drag.start) < 6) return;
-  drag.moved = true;
-  stage.setPointerCapture(event.pointerId);
+  if (!drag.moved) {
+    drag.moved = true;
+    stage.setPointerCapture(event.pointerId);
+  }
   const delta = event.clientX - drag.x;
   yaw += delta * .009;
-  velocity = Math.max(-.004, Math.min(.004, delta * .00022));
+  velocity = Math.max(-.004, Math.min(.004, delta * .004 / Math.max(8, event.timeStamp - drag.time)));
+  drag.time = event.timeStamp;
   drag.x = event.clientX;
 });
 for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
-  stage.addEventListener(type, () => { drag = null; });
+  stage.addEventListener(type, (event) => {
+    if (drag?.id !== event.pointerId) return;
+    if (type !== 'pointerup' || event.timeStamp - drag.time > 100) velocity = 0;
+    suppressClick = drag.moved;
+    drag = null;
+  });
 }
 
 pause.addEventListener('click', () => {
@@ -141,7 +159,7 @@ pause.addEventListener('click', () => {
 });
 
 async function refresh() {
-  if (!inView || document.hidden || dialog.open || refreshPending ||
+  if (!inView || document.hidden || dialog.open || drag || refreshPending ||
       Date.now() - lastRefresh < 60000 || region.contains(document.activeElement)) return;
   refreshPending = true;
   lastRefresh = Date.now();
@@ -149,7 +167,7 @@ async function refresh() {
     const response = await fetch('/api/v1/articles?section=news&limit=10', { cache: 'no-cache', signal: AbortSignal.timeout(8000) });
     if (!response.ok) return;
     const payload = await response.json();
-    if (!Array.isArray(payload.articles) || dialog.open || region.contains(document.activeElement)) return;
+    if (!Array.isArray(payload.articles) || dialog.open || drag || region.contains(document.activeElement)) return;
     const next = payload.articles.filter((item) => item.section === 'news' && typeof item.slug === 'string' && typeof item.title === 'string')
       .map((item) => ({ slug: item.slug, title: item.title, cover: item.cover_url || '', topic: item.topic || 'News' }));
     if (JSON.stringify(stories) === JSON.stringify(next)) return;
