@@ -44,8 +44,8 @@ export function layout(ctx, { title, description, content, path, image, schema, 
 <meta property="og:type" content="${isArticle ? 'article' : 'website'}">
 <meta property="og:image" content="${e(displayImage)}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=not-found"><script defer src="/interactions.js?v=editorial-flow-20261203"></script>
-${active === 'home' ? '<script type="module" src="/news-globe.js"></script>' : ''}
+<link rel="stylesheet" href="/styles.css?v=news-tunnel"><script defer src="/interactions.js?v=editorial-flow-20261203"></script>
+${active === 'home' ? '<script type="module" src="/news-globe.js?v=news-tunnel"></script>' : ''}
 ${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -267,13 +267,15 @@ function newsGlobe(news) {
   return `<section class="news-globe reveal" data-news-globe aria-labelledby="news-globe-title">
     <div class="section-head"><h2 id="news-globe-title">News around the world</h2><a href="/news">All news ↗</a></div>
     <div class="news-globe-layout"><div class="news-orbit" data-news-orbit hidden aria-hidden="true"></div>
-      <div class="news-globe-headlines"><h3>Latest on OpenBlog</h3><button type="button" class="button" data-news-pause hidden>Pause rotation</button>
-      <ul data-news-headlines>${news.map((article) => `<li><a href="/news" data-slug="${e(article.slug)}" data-cover="${e(article.cover_url || '')}" data-topic="${e(article.topic || 'News')}">${e(article.title)}</a></li>`).join('')}</ul>
+      <div class="news-globe-headlines"><h3>Latest on OpenBlog</h3><div class="news-globe-actions"><button type="button" class="button" data-news-pause hidden>Pause rotation</button><button type="button" class="button" data-tunnel-replay hidden>Replay news tunnel</button></div>
+      <ul data-news-headlines>${news.map((article) => `<li><a href="/news" data-slug="${e(article.slug)}" data-cover="${e(article.cover_url || '')}" data-alt="${e(article.cover_alt || '')}" data-summary="${e(article.summary || '')}" data-topic="${e(article.topic || 'News')}" data-credit="${e(JSON.stringify(article.cover_credit || null))}">${e(article.title)}</a></li>`).join('')}</ul>
       <p data-news-empty ${news.length ? 'hidden' : ''}>New headlines will appear here as they’re published.</p></div>
     </div>
     <dialog class="news-spotlight" aria-labelledby="news-spotlight-title"><div class="news-spotlight-content">
       <form method="dialog"><button class="button" aria-label="Close headline">Close</button></form>
-      <p class="eyebrow" data-news-topic></p><h3 id="news-spotlight-title"></h3><a class="button primary" href="/news">Open News ↗</a>
+      <figure class="news-spotlight-photo" hidden><img alt=""><figcaption></figcaption></figure>
+      <p class="eyebrow" data-news-topic></p><h3 id="news-spotlight-title"></h3><p data-news-summary></p>
+      <div class="news-globe-actions"><a class="button primary" href="/news">Open News ↗</a><a class="button" data-news-story>Read full story</a></div>
     </div></dialog>
   </section>`;
 }
@@ -302,6 +304,7 @@ export function home(blogs, news, related = []) {
       <p class="home-art-note">Conceptual artwork · not a live satellite image</p>
     </section>`;
   return `<div class="explore-page newsroom-edition">
+    <dialog class="news-tunnel" data-news-tunnel aria-label="OpenBlog news tunnel"><canvas aria-hidden="true"></canvas><button type="button" class="button" data-tunnel-skip>Skip intro</button></dialog>
     <div class="explore-jump"><nav aria-label="Jump to Explore sections"><a href="#newsroom">Newsroom</a>${teaching ? '<a href="#explore-teaching">Teaching</a>' : ''}${findOut ? '<a href="#explore-find-out">Find out</a>' : ''}<a href="#coverage-map">Story map</a><a href="#discovery-paths">All paths</a></nav></div>
     <section class="home-newsroom reveal" id="newsroom" aria-labelledby="home-newsroom-title">
       <div class="section-head home-section-heading"><h1 id="home-newsroom-title">Latest news</h1><a href="/news">All news <span aria-hidden="true">↗</span></a></div>
