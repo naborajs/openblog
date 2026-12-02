@@ -217,11 +217,11 @@ test('demo serves pages, media, and the public API without writing data', async 
     const explore = await (await fetch(base + '/')).text();
     const news = await (await fetch(base + '/news')).text();
     const agentGuide = await (await fetch(base + '/api')).text();
-    assert.match(explore, /Understand what’s happening\. Follow what connects\./);
+    assert.match(explore, /<h2 id="home-title">About OpenBlog<\/h2>/);
     assert.match(explore, /class="home-hero"/);
     assert.match(explore, /openblog-earth-hero\.webp/);
     assert.match(explore, /data-live-clock/);
-    assert.match(explore, /Today, in context/);
+    assert.match(explore, /<h1 id="home-newsroom-title">Latest news<\/h1>/);
     assert.match(explore, /Connective news/);
     assert.match(explore, /No verified places in this feed yet/);
     assert.match(explore, /fetchpriority="high"/);
