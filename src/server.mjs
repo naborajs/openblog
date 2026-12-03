@@ -10,6 +10,7 @@ import { agentArticlePatchInput, agentCoverInput, articleInput, isId, isSlug, Re
 import { sections } from './demo.mjs';
 import { uploadCoverImage } from './media.mjs';
 import { createStore } from './store.mjs';
+import { tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage } from './views.mjs';
 
 const publication = 'OpenBlog';
@@ -347,6 +348,15 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         res.setHeader('Allow', 'GET, HEAD, POST');
         throw new RequestError(405, 'Method not allowed.');
       }
+      if ((method === 'GET' || method === 'HEAD') && path.startsWith('/tunnel-cover/')) {
+        const key = path.slice('/tunnel-cover/'.length);
+        rateLimit(request, 'tunnel-cover', 160);
+        const data = await tunnelThumbnail(key, mediaDirectory);
+        if (!data) return send(res, 404, 'text/plain; charset=utf-8', 'Cover unavailable.');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('Content-Length', data.length);
+        return send(res, 200, 'image/webp', method === 'HEAD' ? undefined : data);
+      }
       if ((method === 'GET' || method === 'HEAD') && await serveAsset(request, res, path, mediaDirectory)) return;
 
       const engagement = /^\/engagement\/([a-z0-9-]{1,120})\/(view|like)$/.exec(path);
@@ -674,7 +684,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const [teaching, findOut, news, trending] = await Promise.all([
           store.articles({ section: 'teaching', limit: 3 }),
           store.articles({ section: 'find-out', limit: 3 }),
-          store.articles({ section: 'news', limit: 30 }),
+          store.articles({ section: 'news', limit: 62 }),
           store.popularArticles('trending'),
         ]);
         const blogs = [...teaching, ...findOut].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
