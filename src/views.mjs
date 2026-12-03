@@ -48,8 +48,8 @@ ${seo.displayImage ? `<meta property="og:image" content="${e(seo.displayImage)}"
 ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e(seo.imageAlt)}">` : ''}
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=archive-flight"><script defer src="/interactions.js?v=archive-flight"></script>
-${active === 'home' ? '<script type="module" src="/news-globe.js?v=archive-flight"></script>' : ''}
+<link rel="stylesheet" href="/styles.css?v=warm-flight"><script defer src="/interactions.js?v=archive-flight"></script>
+${active === 'home' ? '<script type="module" src="/news-globe.js?v=warm-flight"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -322,7 +322,9 @@ export function home(blogs, news, related = [], trending = []) {
       <p class="home-art-note">Conceptual artwork · not a live satellite image</p>
     </section>`;
   return `<div class="explore-page newsroom-edition">
-    <dialog class="news-tunnel" data-news-tunnel aria-label="OpenBlog news tunnel"><canvas aria-hidden="true"></canvas><div data-tunnel-clock class="tunnel-clock"></div><p data-tunnel-headline aria-hidden="true"></p><button type="button" class="button" data-tunnel-skip>Skip intro</button></dialog>
+    <dialog class="news-tunnel" data-news-tunnel aria-label="OpenBlog news tunnel"><canvas aria-hidden="true"></canvas><div data-tunnel-clock class="tunnel-clock"></div><button type="button" class="button" data-tunnel-skip>Skip intro</button></dialog>
+    <template data-tunnel-covers>${[...news, ...blogs].filter((article) => article.cover_url).map((article) =>
+      `<span data-slug="${e(article.slug)}" data-cover="${e(article.cover_url)}" data-section="${e(article.section)}">${e(article.title)}</span>`).join('')}</template>
     <div class="explore-reader">
     <aside class="explore-side"><details open data-explore-sections><summary>On this page</summary><nav aria-label="Jump to Explore sections">
       <a href="#newsroom">Latest news</a>${trending.length ? '<a href="#trending-news-section">Trending</a>' : ''}
@@ -345,7 +347,7 @@ export function home(blogs, news, related = [], trending = []) {
     ${teaching}
     ${homeConnections(leadNews, related, news.slice(1, 4).map((article) => article.slug))}
     ${homeMediaSpotlight(mediaArticles)}
-    ${newsGlobe(news)}
+    ${newsGlobe(news.slice(0, 30))}
     ${findOut}
     ${moreNews.length ? `<section class="home-blog-library home-more-news reveal" aria-labelledby="more-news-title"><div class="section-head"><h2 id="more-news-title">More news</h2><a href="/news">Browse news <span aria-hidden="true">↗</span></a></div><div class="story-grid">${moreNews.map(newsCard).join('')}</div></section>` : ''}
     ${homeCoverageMap(news.slice(0, 5))}
