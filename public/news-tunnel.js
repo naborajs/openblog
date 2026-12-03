@@ -1,5 +1,5 @@
 const TAU = Math.PI * 2;
-const duration = 3400;
+const duration = 4300;
 const clamp = (value) => Math.max(0, Math.min(value, 1));
 const ease = (value) => clamp(value) ** 2 * (3 - 2 * clamp(value));
 
@@ -10,7 +10,9 @@ export function mountNewsTunnel(readStories) {
   const ctx = canvas?.getContext('2d', { alpha: false });
   if (!ctx || !dialog.showModal || !replay) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const seenKey = 'openblog-news-tunnel-v1';
+  const clock = dialog.querySelector('[data-tunnel-clock]');
+  let unmountClock;
+  let activeStories = [];
   const textures = new Map();
   let frame = 0;
   let start = 0;
@@ -42,7 +44,7 @@ export function mountNewsTunnel(readStories) {
   function scene(now) {
     if (!start) start = now;
     const t = clamp((now - start) / duration);
-    const stories = readStories();
+    const stories = activeStories;
     const zoom = ease((t - .58) / .42);
     const turn = ease(t / .28);
     const cx = width * (.5 + .13 * turn * (1 - zoom));
@@ -54,16 +56,18 @@ export function mountNewsTunnel(readStories) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.globalAlpha = 1 - zoom;
-    const panelCount = 12;
-    for (let ring = 0; ring < 6; ring++) {
-      const depth = (ring + 1) / 6;
-      const shrink = Math.exp(-t * 1.25);
+    const panelCount = 10;
+    const rings = 4;
+    const shrink = Math.exp(-t * 1.05);
+    for (let ring = 0; ring < rings; ring++) {
+      const depth = (ring + 1) / rings;
       const outer = span * shrink * (depth ** 2.15 + .12);
-      const inner = span * shrink * ((ring / 6) ** 2.15 + .12) + 1;
+      const inner = span * shrink * ((ring / rings) ** 2.15 + .12) + 1;
       for (let i = 0; i < panelCount; i++) {
         const angle = i * TAU / panelCount + rotation + ring * .14;
         const end = angle + TAU / panelCount - .012;
-        const story = stories[(ring * 11 + i) % stories.length];
+        // Coprime stride spreads distinct stories through the tunnel without reusing a tile.
+        const story = stories[((ring * panelCount + i) * 17 + 9) % (rings * panelCount)];
         const img = textures.get(story?.cover);
         ctx.save();
         ctx.beginPath();
@@ -82,7 +86,7 @@ export function mountNewsTunnel(readStories) {
           const ih = img.naturalHeight * scale;
           ctx.drawImage(img, -iw / 2, -(outer + inner + ih) / 2, iw, ih);
         }
-        if (ring >= 3 && story) {
+        if (ring >= 2 && story) {
           ctx.fillStyle = '#080b13e6';
           ctx.fillRect(-w / 2, -inner - h * .28, w, h * .28);
           ctx.fillStyle = '#fff';
@@ -93,20 +97,34 @@ export function mountNewsTunnel(readStories) {
       }
     }
     ctx.globalAlpha = 1;
-    drawClock(ctx, Math.min(width, height) * (.069 + zoom * .43), new Date());
     ctx.restore();
+    clock.style.translate = `${(cx / width - .5) * canvas.clientWidth}px 0`;
+    clock.style.scale = String(.47 + zoom * .53);
     dialog.style.opacity = String(1 - ease((t - .83) / .17));
     if (t < 1) frame = requestAnimationFrame(scene);
     else dialog.close('finished');
   }
 
-  function play(auto) {
+  async function play(auto) {
     if (reduced.matches || document.hidden || running) return;
-    const stories = readStories();
-    if (!stories.length) return;
-    prepare(stories);
+    const seen = new Set();
+    activeStories = readStories().map((story) => {
+      if (!story.cover || seen.has(story.cover)) return { ...story, cover: '' };
+      seen.add(story.cover);
+      return story;
+    });
+    if (!activeStories.length) return;
+    prepare(activeStories);
     if (auto && (scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]'))) return;
     running = true;
+    let mountClock;
+    try { ({ mountClock } = await import('./tunnel-clock.js')); }
+    catch { running = false; return; }
+    if (reduced.matches || document.hidden || (auto && (scrollY > 40 || document.activeElement !== document.body))) {
+      running = false;
+      return;
+    }
+    unmountClock = mountClock(clock);
     returnFocus = auto ? null : replay;
     dialog.style.opacity = '1';
     dialog.showModal();
@@ -119,6 +137,8 @@ export function mountNewsTunnel(readStories) {
   dialog.addEventListener('close', () => {
     cancelAnimationFrame(frame);
     running = false;
+    unmountClock?.();
+    unmountClock = undefined;
     dialog.style.opacity = '1';
     returnFocus?.focus({ preventScroll: true });
   });
@@ -131,41 +151,6 @@ export function mountNewsTunnel(readStories) {
   replay.hidden = reduced.matches;
   replay.addEventListener('click', () => play(false));
   if (reduced.matches || location.hash) return;
-  try {
-    if (sessionStorage.getItem(seenKey)) return;
-    sessionStorage.setItem(seenKey, '1');
-  } catch { return; }
   prepare(readStories());
-  window.setTimeout(() => play(true), 480);
-}
-
-function drawClock(ctx, r, time) {
-  const face = ctx.createRadialGradient(-r * .26, -r * .4, r * .08, 0, 0, r);
-  face.addColorStop(0, '#344970');
-  face.addColorStop(1, '#080b13');
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, TAU);
-  ctx.fillStyle = face;
-  ctx.fill();
-  ctx.lineWidth = Math.max(1, r * .02);
-  ctx.strokeStyle = '#b7cefa';
-  ctx.stroke();
-  ctx.fillStyle = '#edf2ff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `700 ${r * .14}px Georgia`;
-  for (let i = 1; i <= 12; i++) {
-    const a = i * TAU / 12;
-    ctx.fillText(i, Math.sin(a) * r * .75, -Math.cos(a) * r * .75);
-  }
-  const minutes = time.getMinutes();
-  const hands = [[(time.getHours() + minutes / 60) / 12, .45, .045], [minutes / 60, .64, .024]];
-  ctx.lineCap = 'round';
-  for (const [fraction, length, weight] of hands) {
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(Math.sin(fraction * TAU) * r * length, -Math.cos(fraction * TAU) * r * length);
-    ctx.lineWidth = r * weight;
-    ctx.stroke();
-  }
+  window.setTimeout(() => play(true), 200);
 }
