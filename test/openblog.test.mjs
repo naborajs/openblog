@@ -585,6 +585,11 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     assert.equal(publicImage.headers.get('content-type'), 'image/webp');
     assert.equal(publicImage.headers.get('cache-control'), 'public, max-age=31536000, immutable');
     assert.equal(publicImage.headers.get('content-security-policy').includes("media-src 'self' https:"), true);
+    const tile = await fetch(base + `/tunnel-cover/${imageDigest}-cover.webp`);
+    assert.equal(tile.status, 200);
+    assert.equal(tile.headers.get('content-type'), 'image/webp');
+    assert((await tile.arrayBuffer()).byteLength < imageBytes.length);
+    assert.equal((await fetch(base + '/tunnel-cover/legacy/invalid-file.txt')).status, 404);
 
     const svgForm = new FormData();
     svgForm.append('file', new Blob(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], { type: 'image/svg+xml' }), 'icon.svg');
