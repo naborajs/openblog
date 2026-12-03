@@ -1,4 +1,4 @@
-import { mountNewsTunnel } from './news-tunnel.js?v=lens-clock';
+import { mountNewsTunnel } from './news-tunnel.js?v=lens-clock-density';
 
 const region = document.querySelector('[data-news-globe]');
 const stage = region.querySelector('[data-news-orbit]');
