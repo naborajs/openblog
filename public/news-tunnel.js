@@ -98,11 +98,11 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
   }
 
   function warmFrame() {
-    const leading = [...textures.values()].slice(0, panelCount * 2);
-    const target = Math.min(panelCount, leading.length);
+    const leading = [...textures.values()];
+    const target = Math.min(8, leading.length);
     if (!target) return Promise.resolve();
     return new Promise((resolve) => {
-      const deadline = setTimeout(resolve, 2300);
+      const deadline = setTimeout(resolve, 3200);
       let ready = 0;
       for (const texture of leading) {
         texture.decoded.then(() => {
@@ -212,14 +212,15 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     activeStories = [];
     appendStories(fullArchive ? readStories() : readIntro());
     if (!activeStories.length) return;
-    prepare(activeStories.slice(0, textureWindow));
+    // Give the outer ring priority before queuing images deeper in the scene.
+    prepare(activeStories.slice(0, panelCount));
     running = true;
     const clockModule = import('./tunnel-clock.js').catch(() => null);
     let readyClock;
     await Promise.all([
       warmFrame(),
       Promise.race([clockModule.then((module) => { readyClock = module; }),
-        new Promise((resolve) => setTimeout(resolve, 2300))]),
+        new Promise((resolve) => setTimeout(resolve, 1200))]),
     ]);
     const readyCovers = [...textures.values()].filter((texture) => Number.isFinite(texture.readyAt)).length;
     if (reduced.matches || document.hidden || (auto && (readyCovers < Math.min(6, textures.size)
