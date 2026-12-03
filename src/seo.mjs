@@ -1,0 +1,86 @@
+const publication = 'OpenBlog';
+const archives = new Set(['/news', '/blogs', '/teaching', '/find-out']);
+const articleTypes = new Set(['Article', 'NewsArticle', 'BlogPosting']);
+const pageTypes = new Map([
+  ['/about', 'AboutPage'],
+  ['/contact', 'ContactPage'],
+]);
+
+function webUrl(value, origin) {
+  if (!value || typeof value !== 'string') return null;
+  try {
+    const url = new URL(value, origin);
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildPageSeo({ origin, path, title, description, image, imageAlt, schema, privatePage, demo }) {
+  const requested = new URL(path, origin);
+  const canonical = new URL(origin);
+  canonical.pathname = requested.pathname;
+  const archive = archives.has(canonical.pathname);
+  const page = archive ? Number(requested.searchParams.get('page')) : 1;
+  const isPaged = Number.isSafeInteger(page) && page > 1 && page <= 10_000;
+  if (isPaged) canonical.searchParams.set('page', String(page));
+  const absolute = canonical.href;
+  const isArticle = articleTypes.has(schema?.['@type']);
+  const siteRoot = new URL('/', origin).href;
+  const defaultImage = absolute === siteRoot ? '/media/openblog-earth-hero.webp' : '/media/connected.webp';
+  const articleImage = webUrl(image, origin);
+  // Share images for articles must represent the article rather than the publication.
+  const displayImage = articleImage || (!isArticle ? webUrl(defaultImage, origin) : null);
+  const pageTitle = isPaged ? `${title} · Page ${page}` : title;
+  const label = absolute === siteRoot && title === publication
+    ? 'OpenBlog | News, practical guides, and connected ideas'
+    : pageTitle === publication ? publication : `${pageTitle} | ${publication}`;
+  const indexable = !privatePage && !demo && requested.origin === canonical.origin;
+  const result = {
+    absolute, label, pageTitle, displayImage, isArticle, indexable,
+    imageAlt: articleImage ? imageAlt : !isArticle ? 'OpenBlog editorial artwork' : '',
+    // A noindex preview may still expose its existing article schema for editors and validators.
+    metadata: isArticle && !indexable ? schema : null,
+  };
+  if (!indexable) return result;
+
+  const publisher = { '@id': siteRoot + '#publisher' };
+  const website = { '@id': siteRoot + '#website' };
+  const pageId = { '@id': absolute + '#webpage' };
+  const graph = [
+    { '@type': 'Organization', ...publisher, name: publication, url: siteRoot },
+    { '@type': 'WebSite', ...website, name: publication, url: siteRoot, inLanguage: 'en', publisher,
+      ...(schema?.['@type'] === 'WebSite' && schema.description ? { description: schema.description } : {}) },
+  ];
+  const current = {
+    '@type': archive ? 'CollectionPage' : pageTypes.get(canonical.pathname) || 'WebPage',
+    ...pageId, url: absolute, name: pageTitle, description, inLanguage: 'en', isPartOf: website,
+  };
+  if (isArticle && articleImage) current.primaryImageOfPage = { '@type': 'ImageObject', url: articleImage };
+  graph.push(current);
+
+  if (isArticle) {
+    const isNews = schema['@type'] === 'NewsArticle';
+    const archivePath = isNews ? '/news' : '/blogs';
+    const id = { '@id': absolute + '#article' };
+    const breadcrumbs = { '@id': absolute + '#breadcrumbs' };
+    const article = { ...schema };
+    delete article['@context'];
+    if (Array.isArray(article.image)) {
+      article.image = article.image.map((url) => webUrl(url, origin)).filter(Boolean);
+      if (!article.image.length) delete article.image;
+    }
+    current.mainEntity = id;
+    current.breadcrumb = breadcrumbs;
+    graph.push(
+      { ...article, ...id, '@type': isNews ? 'NewsArticle' : 'BlogPosting', url: absolute, publisher, mainEntityOfPage: pageId },
+      { '@type': 'BreadcrumbList', ...breadcrumbs, itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Explore', item: siteRoot },
+        { '@type': 'ListItem', position: 2, name: isNews ? 'News' : 'Blogs', item: new URL(archivePath, origin).href },
+        { '@type': 'ListItem', position: 3, name: title, item: absolute },
+      ] },
+    );
+  }
+  result.metadata = { '@context': 'https://schema.org', '@graph': graph };
+  return result;
+}
