@@ -44,8 +44,8 @@ export function layout(ctx, { title, description, content, path, image, schema, 
 <meta property="og:type" content="${isArticle ? 'article' : 'website'}">
 <meta property="og:image" content="${e(displayImage)}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=news-tunnel"><script defer src="/interactions.js?v=editorial-flow-20261203"></script>
-${active === 'home' ? '<script type="module" src="/news-globe.js?v=news-tunnel"></script>' : ''}
+<link rel="stylesheet" href="/styles.css?v=lens-engagement"><script defer src="/interactions.js?v=lens-engagement"></script>
+${active === 'home' ? '<script type="module" src="/news-globe.js?v=lens-engagement"></script>' : ''}
 ${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -280,7 +280,21 @@ function newsGlobe(news) {
   </section>`;
 }
 
-export function home(blogs, news, related = []) {
+function rankedShelf(id, title, articles, count, unit) {
+  if (!articles.length) return '';
+  return `<section class="ranked-shelf reveal" aria-labelledby="${id}"><div class="section-head"><h2 id="${id}">${title}</h2></div>
+    <ol>${articles.map((article) => `<li><a href="${href(article.slug)}">${cover(article, 'ranked-cover')}<span><strong>${e(article.title)}</strong>
+    ${count ? `<small>${Number(article[count]).toLocaleString('en')} ${unit}</small>` : ''}</span></a>${imageCredit(article.cover_credit)}</li>`).join('')}</ol></section>`;
+}
+
+function liveNewsNotice(latest) {
+  return `<aside class="live-news-notice" data-live-news="${e(latest?.slug || '')}" hidden>
+    <p role="status"><strong>New report</strong> <span data-live-headline></span></p>
+    <a data-live-story>Read report</a><a href="/news">See latest news</a>
+  </aside>`;
+}
+
+export function home(blogs, news, related = [], trending = []) {
   const paths = Object.entries(sections).map(([key, section]) => `<a class="path-card reveal ${key === 'news' ? 'path-news' : ''}" href="/${key}">
     <span class="path-symbol" aria-hidden="true">${e(section.symbol)}</span><span class="path-card-copy"><strong>${e(section.title)}</strong><span>${e(section.description)}</span></span>
     <span class="path-arrow" aria-hidden="true">↗</span></a>`).join('');
@@ -289,7 +303,7 @@ export function home(blogs, news, related = []) {
     <span class="path-arrow" aria-hidden="true">↗</span></a>`;
   const leadNews = news[0];
   const latestNews = news.slice(1, 4);
-  const moreNews = news.slice(4).filter((article) => !related.some((item) => item.slug === article.slug));
+  const moreNews = news.slice(4, 10).filter((article) => !related.some((item) => item.slug === article.slug));
   const mediaArticles = [...news, ...blogs];
   const teaching = exploreShelf(blogs, 'teaching', 'Practical guides you can put to work.');
   const findOut = exploreShelf(blogs, 'find-out', 'Start with a question and see where it leads.');
@@ -304,10 +318,11 @@ export function home(blogs, news, related = []) {
       <p class="home-art-note">Conceptual artwork · not a live satellite image</p>
     </section>`;
   return `<div class="explore-page newsroom-edition">
-    <dialog class="news-tunnel" data-news-tunnel aria-label="OpenBlog news tunnel"><canvas aria-hidden="true"></canvas><button type="button" class="button" data-tunnel-skip>Skip intro</button></dialog>
+    <dialog class="news-tunnel" data-news-tunnel aria-label="OpenBlog news tunnel"><canvas aria-hidden="true"></canvas><div data-tunnel-clock class="tunnel-clock"></div><button type="button" class="button" data-tunnel-skip>Skip intro</button></dialog>
     <div class="explore-jump"><nav aria-label="Jump to Explore sections"><a href="#newsroom">Newsroom</a>${teaching ? '<a href="#explore-teaching">Teaching</a>' : ''}${findOut ? '<a href="#explore-find-out">Find out</a>' : ''}<a href="#coverage-map">Story map</a><a href="#discovery-paths">All paths</a></nav></div>
     <section class="home-newsroom reveal" id="newsroom" aria-labelledby="home-newsroom-title">
       <div class="section-head home-section-heading"><h1 id="home-newsroom-title">Latest news</h1><a href="/news">All news <span aria-hidden="true">↗</span></a></div>
+      ${liveNewsNotice(leadNews)}
       <div class="home-news-layout">
         ${leadNews ? homeFeatureCard(leadNews, 'Latest report', 'home-feature-news', 'Read the report') : '<article class="home-feature-empty"><h3>News stories are on the way</h3><p>Published reports will appear here with their sources and image credits.</p><a href="/news">Visit News</a></article>'}
         <aside class="home-latest-rail" aria-labelledby="home-latest-title"><div class="home-rail-heading"><div><h3 id="home-latest-title">Latest updates</h3>${leadNews ? time(leadNews.published_at, 'Updated') : ''}</div>
@@ -315,6 +330,7 @@ export function home(blogs, news, related = []) {
           ${latestNews.length ? latestNews.map(newsBrief).join('') : '<p class="home-rail-empty">New reports will appear here as they are published.</p>'}</aside>
       </div>
     </section>
+    ${rankedShelf('trending-news', 'Trending news', trending)}
     ${teaching}
     ${homeConnections(leadNews, related, news.slice(1, 4).map((article) => article.slug))}
     ${homeMediaSpotlight(mediaArticles)}
@@ -330,14 +346,16 @@ export function home(blogs, news, related = []) {
     ${about}
   </div>`;
 }
-export function blogIndex(articles, pagination) {
+export function blogIndex(articles, pagination, { popular = [], liked = [] } = {}) {
   return `<header class="blog-intro entrance"><div><p class="eyebrow">Guides, lessons, and ideas</p><h1>Blogs</h1><p>In-depth articles for learning how things work and finding the next useful question.</p></div>
       <details class="browse-dropdown"><summary>Browse by section<span class="dropdown-chevron" aria-hidden="true"></span></summary><nav class="browse-dropdown-panel" aria-label="Blog sections">
         <a href="/teaching"><strong>Teaching</strong><span>Practical guides and explainers you can use.</span></a>
         <a href="/find-out"><strong>Find out</strong><span>Follow a question and see where it leads.</span></a>
         <a href="/news"><strong>News</strong><span>Read reporting with sources and context.</span></a>
       </nav></details></header>
-    ${articles.length ? `<section class="blog-archive" data-edition-feed aria-label="Blog posts">
+    ${rankedShelf('popular-blogs', 'Popular blogs', popular, 'views', 'views')}
+    ${rankedShelf('most-liked-blogs', 'Most liked blogs', liked, 'likes', 'likes')}
+    ${articles.length ? `<h2 class="blog-recent-title">Recent blogs</h2><section class="blog-archive" data-edition-feed aria-label="Recent blog posts">
       ${articles.map((article) => `<article class="blog-entry reveal"><a href="${href(article.slug)}" class="blog-entry-link">
         <div class="blog-entry-text"><div class="entry-meta">${time(article.published_at, 'Published')}${article.topic ? `<span>${e(article.topic)}</span>` : ''}</div>
           <h2>${e(article.title)}</h2><p>${e(article.summary)}</p><span class="read-label">Read article</span></div>
@@ -378,6 +396,7 @@ export function newsIndex(articles, pagination) {
       <p>Reporting and context on what’s changing, with sources you can follow.</p></div>
       ${lead ? `<p class="news-updated"><span>Latest story</span>${time(lead.published_at)}</p>` : ''}
     </header>
+    ${liveNewsNotice(lead)}
     ${unique.length ? `${topicNav}<section class="news-front entrance" id="latest-stories" aria-label="Latest stories">
       <article class="news-feature"><a class="news-feature-link" href="${href(lead.slug)}">
         ${cover(lead, 'news-cover', true)}
@@ -486,7 +505,9 @@ export function feedbackForm(articleSlug = '', submitted = false, enabled = true
   </section>`;
 }
 
-export function articleView(article, related, canEdit = false, candidates = [], { feedbackSubmitted = false, feedbackEnabled = true } = {}) {
+export function articleView(article, related, canEdit = false, candidates = [], {
+  feedbackSubmitted = false, feedbackEnabled = true, readership, engagementEnabled = false, signedIn = false,
+} = {}) {
   const { bodyHtml, headings } = markdown(article.body, candidates, article.slug, article.sources ?? []);
   const toc = headings.length ? `<nav class="article-nav" data-reading-outline aria-label="Article outline"><h2>On this page</h2>
     ${outlineList(headings)}</nav>` : '';
@@ -498,6 +519,12 @@ export function articleView(article, related, canEdit = false, candidates = [], 
     <header class="article-header"><div class="entry-meta">${time(article.published_at, 'Published')}${article.topic ? `<span>${e(article.topic)}</span>` : ''}</div>
       <h1>${e(article.title)}</h1><p>${e(article.summary)}</p>
       <div class="byline"><span>By ${e(article.author_name)}</span>${Date.parse(article.updated_at) - Date.parse(article.published_at) > 60_000 ? `<span>${time(article.updated_at, 'Updated')}</span>` : ''}</div></header>
+    ${engagementEnabled && readership ? `<div class="article-readership" data-readership="${e(article.slug)}">
+      <span><strong data-view-count>${Number(readership.views).toLocaleString('en')}</strong> views</span>
+      <span><strong data-like-count>${Number(readership.likes).toLocaleString('en')}</strong> likes</span>
+      ${signedIn ? '<button class="button" type="button" data-like-article>Like article</button>' : '<a class="button" href="/account">Sign in to like</a>'}
+      <span role="status" data-readership-status></span>
+    </div>` : ''}
     ${article.cover_url ? `<div class="article-cover-block">${cover(article, 'article-cover', true)}${imageCredit(article.cover_credit)}</div>` : ''}
     ${toc ? `<div class="mobile-toc">${toc}</div>` : ''}
     <div class="prose">${bodyHtml}</div>
