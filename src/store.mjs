@@ -79,6 +79,30 @@ export function createStore(databaseUrl, existingPool) {
          order by published_at desc, slug limit $4 offset $5`, [section, topic, search, limit, offset, blogOnly]);
       return result.rows;
     },
+    async readership(slug) {
+      if (!pool) return { views: 0, likes: 0 };
+      return (await pool.query('select views, likes from blog.article_readership where slug = $1', [slug])).rows[0];
+    },
+    async recordReadership(slug, viewer, reader) {
+      if (!pool) return false;
+      return (await pool.query('select blog.record_readership($1, $2, $3) as recorded', [slug, viewer, reader])).rows[0].recorded;
+    },
+    async popularArticles(kind) {
+      if (!pool) return [];
+      const order = {
+        trending: '(r.recent_views + 4 * r.recent_likes) / power(1 + extract(epoch from now() - least(p.published_at, now())) / 86400, 0.65)',
+        popular: 'r.views',
+        liked: 'r.likes',
+      }[kind];
+      if (!order) return [];
+      const filter = { trending: "p.section = 'news' and p.published_at >= now() - interval '7 days' and r.recent_views + r.recent_likes > 0",
+        popular: "p.section <> 'news' and r.views > 0", liked: "p.section <> 'news' and r.likes > 0" }[kind];
+      return (await pool.query(`select p.slug, p.title, p.summary, p.section, p.topic, p.cover_url, p.cover_alt, p.cover_credit,
+        p.published_at, r.views, r.likes
+        from blog.posts p join blog.article_readership r using (slug)
+        where p.status = 'published' and ${filter}
+        order by ${order} desc, p.published_at desc, p.slug limit 3`)).rows;
+    },
     async article(slug) {
       if (!pool) return demoArticles.find((article) => article.slug === slug);
       const result = await pool.query(
