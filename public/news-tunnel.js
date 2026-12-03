@@ -1,11 +1,24 @@
 const TAU = Math.PI * 2;
-const panelCount = 6;
+const panelCount = 14;
 const depthWindow = 8;
+const textureWindow = 68;
 const archivePageSize = 30;
+const introTime = 3550;
+const revealTime = 820;
+const paper = ['#f8f6ee', '#e3e8ea', '#11263b', '#ddd1b6', '#fffdf6', '#1c4f66', '#eeeadc'];
 const clamp = (value) => Math.max(0, Math.min(value, 1));
 const ease = (value) => clamp(value) ** 2 * (3 - 2 * clamp(value));
 
-export function mountNewsTunnel(readStories, coverUrl) {
+function imageSource(src) {
+  const url = new URL(src, location.href);
+  if (url.origin !== location.origin) return src;
+  const original = /^\/media\/((?:commons-)?[a-f0-9]{64}-cover\.(?:jpg|jpeg|png|webp))$/.exec(url.pathname);
+  if (original) return '/tunnel-cover/' + original[1];
+  const legacy = /^\/media\/covers\/([a-z0-9-]{1,120}-cover\.jpg)$/.exec(url.pathname);
+  return legacy ? '/tunnel-cover/legacy/' + legacy[1] : src;
+}
+
+export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) {
   const dialog = document.querySelector('[data-news-tunnel]');
   const replay = document.querySelector('[data-tunnel-replay]');
   const archive = document.querySelector('[data-tunnel-archive]');
@@ -14,7 +27,6 @@ export function mountNewsTunnel(readStories, coverUrl) {
   if (!ctx || !dialog.showModal || !replay) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const clock = dialog.querySelector('[data-tunnel-clock]');
-  const headline = dialog.querySelector('[data-tunnel-headline]');
   let unmountClock;
   let activeStories = [];
   const textures = new Map();
@@ -33,6 +45,7 @@ export function mountNewsTunnel(readStories, coverUrl) {
   let returnFocus;
   let width;
   let height;
+  let fullFlight = false;
 
   function appendStories(stories) {
     for (const story of stories) {
@@ -72,13 +85,24 @@ export function mountNewsTunnel(readStories, coverUrl) {
   function prepare(stories) {
     const covers = new Set(stories.map((story) => story.cover).filter(Boolean));
     for (const key of textures.keys()) if (!covers.has(key)) textures.delete(key);
-    for (const src of covers) {
+    for (const [index, src] of [...covers].entries()) {
       if (textures.has(src)) continue;
       const img = new Image();
       img.decoding = 'async';
-      img.src = src;
-      textures.set(src, img);
+      img.fetchPriority = index < panelCount ? 'high' : 'low';
+      img.src = imageSource(src);
+      const texture = { img, readyAt: Infinity, decoded: null };
+      texture.decoded = img.decode().then(() => { texture.readyAt = performance.now(); }, () => {});
+      textures.set(src, texture);
     }
+  }
+
+  function warmFrame() {
+    const leading = [...textures.values()].slice(0, 10);
+    return Promise.race([
+      Promise.all(leading.map((texture) => texture.decoded)),
+      new Promise((resolve) => setTimeout(resolve, 470)),
+    ]);
   }
 
   function fit() {
@@ -90,42 +114,43 @@ export function mountNewsTunnel(readStories, coverUrl) {
   }
 
   function scene(now) {
-    const delta = last ? Math.min(55, now - last) : 0;
+    const delta = last ? now - last : 0;
     last = now;
     elapsed += delta;
     const ringTotal = Math.ceil(activeStories.length / panelCount);
     if (!closing) {
       const end = archiveMore ? Math.max(0, ringTotal - 1.15) : Math.max(0, ringTotal - .85);
-      distance = Math.min(end, distance + delta / 1050);
-      if (!archiveMore && !archiveRequest && elapsed >= 3500 && distance >= end) closing = elapsed;
+      distance = fullFlight ? Math.min(end, distance + Math.min(delta, 75) / 1320)
+        : Math.max(0, ringTotal - 1.9) * ease(elapsed / introTime);
+      if (!archiveMore && !archiveRequest && elapsed >= (fullFlight ? 2200 : introTime) && (!fullFlight || distance >= end)) closing = elapsed;
     }
     const front = Math.floor(distance);
     if (archiveMore && (front + depthWindow + 1) * panelCount >= activeStories.length) loadArchivePage();
     if (front !== preparedRing) {
-      prepare(activeStories.slice(front * panelCount, (front + depthWindow) * panelCount));
-      if (headline) headline.textContent = activeStories[front * panelCount]?.title || '';
+      prepare(activeStories.slice(front * panelCount, front * panelCount + textureWindow));
       preparedRing = front;
     }
-    const finish = closing ? clamp((elapsed - closing) / 1900) : 0;
+    const finish = closing ? clamp((elapsed - closing) / revealTime) : 0;
     const zoom = ease(finish);
     const span = Math.hypot(width, height) * .53;
-    const rotation = (elapsed * .00043) % TAU;
-    ctx.fillStyle = '#080b13';
+    const rotation = (elapsed * .00044 + zoom * .25) % TAU;
+    ctx.fillStyle = '#fff8e7';
     ctx.fillRect(0, 0, width, height);
     ctx.save();
     ctx.translate(width * .5, height * .5);
-    ctx.globalAlpha = 1 - zoom;
+    ctx.globalAlpha = 1 - zoom * .75;
     for (let ring = front + depthWindow - 1; ring >= front; ring--) {
-      const depth = .7 + (ring - distance) * .48;
-      const focal = span * .7 * (1 + zoom * 1.8);
+      const depth = .7 + (ring - distance) * .34;
+      const focal = span * .7 * (1 + zoom * 1.3);
       const outer = focal / depth;
-      const inner = focal / (depth + .48);
+      const inner = focal / (depth + .34);
       if (inner > span * 1.05) continue;
       for (let i = 0; i < panelCount; i++) {
         const angle = i * TAU / panelCount + rotation + ring * .14;
         const end = angle + TAU / panelCount - .009;
         const story = activeStories[ring * panelCount + i];
-        const img = textures.get(story?.cover);
+        const texture = textures.get(story?.cover);
+        const img = texture?.img;
         ctx.save();
         ctx.beginPath();
         ctx.arc(0, 0, outer, angle, end);
@@ -133,58 +158,64 @@ export function mountNewsTunnel(readStories, coverUrl) {
         ctx.closePath();
         ctx.clip();
         ctx.rotate((angle + end) / 2 + Math.PI / 2);
-        const w = outer * 2 * Math.sin(Math.PI / panelCount) + 2;
-        const h = outer - inner * Math.cos(Math.PI / panelCount);
-        ctx.fillStyle = story ? ((ring + i) % 3 ? '#1e3254' : '#522032') : ((ring + i) % 2 ? '#101a2b' : '#142039');
-        ctx.fillRect(-w / 2, -outer, w, h);
-        if (img?.naturalWidth) {
+        const w = outer * 2 * Math.sin(Math.PI / panelCount) + 4;
+        const top = -outer - 2;
+        const h = -inner * Math.cos(Math.PI / panelCount) - top + 2;
+        ctx.fillStyle = paper[(ring * 3 + i * 5) % paper.length];
+        ctx.fillRect(-w / 2, top, w, h);
+        if (img?.naturalWidth && Number.isFinite(texture.readyAt)) {
+          ctx.globalAlpha *= ease((now - texture.readyAt) / 140);
           const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
           const iw = img.naturalWidth * scale;
           const ih = img.naturalHeight * scale;
-          ctx.drawImage(img, -iw / 2, -(outer + inner + ih) / 2, iw, ih);
-        }
-        if (story && h > 38) {
-          ctx.fillStyle = '#080b13e6';
-          ctx.fillRect(-w / 2, -inner - h * .28, w, h * .28);
-          ctx.fillStyle = '#fff';
-          ctx.font = `700 ${Math.max(9, h * .14)}px system-ui`;
-          const titleWidth = w * .86;
-          let title = story.title;
-          if (ctx.measureText(title).width > titleWidth) {
-            const count = Math.floor(title.length * titleWidth / ctx.measureText(title).width) - 2;
-            title = title.slice(0, Math.max(4, count)).trimEnd() + '…';
-          }
-          ctx.fillText(title, -w * .43, -inner - h * .09);
+          ctx.drawImage(img, -iw / 2, top + (h - ih) / 2, iw, ih);
+        } else if (h > 15) {
+          ctx.fillStyle = i % 3 ? '#17678070' : '#e7a63188';
+          ctx.fillRect(-w * .37, top + h * .19, w * .74, h * .34);
+          ctx.fillStyle = '#687a864d';
+          ctx.fillRect(-w * .37, top + h * .63, w * .66, Math.max(1, h * .055));
         }
         ctx.restore();
       }
     }
     ctx.globalAlpha = 1;
+    const radius = Math.min(width, height) * (.17 + zoom * .38);
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+    glow.addColorStop(0, '#fff5b8');
+    glow.addColorStop(.38, '#ffdd70ba');
+    glow.addColorStop(.74, '#ffe9aa48');
+    glow.addColorStop(1, '#fff8e700');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
     ctx.restore();
-    clock.style.scale = String(.4 + zoom * .6);
-    dialog.style.opacity = String(1 - ease((finish - .64) / .36));
+    clock.style.scale = String(.25 + zoom * .75);
+    dialog.style.opacity = String(1 - ease((finish - .3) / .7));
     if (finish < 1) frame = requestAnimationFrame(scene);
     else dialog.close('finished');
   }
 
   async function play(auto, fullArchive = false) {
     if (reduced.matches || document.hidden || running) return;
+    if (auto && (scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]'))) return;
     storyKeys = new Set();
     coverKeys = new Set();
     activeStories = [];
-    appendStories(readStories());
+    appendStories(fullArchive ? readStories() : readIntro());
     if (!activeStories.length) return;
-    prepare(activeStories);
-    if (auto && (scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]'))) return;
+    prepare(activeStories.slice(0, textureWindow));
     running = true;
     let mountClock;
-    try { ({ mountClock } = await import('./tunnel-clock.js')); }
-    catch { running = false; return; }
+    await Promise.all([
+      warmFrame(),
+      Promise.race([import('./tunnel-clock.js').then((module) => { mountClock = module.mountClock; }).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 600))]),
+    ]);
     if (reduced.matches || document.hidden || (auto && (scrollY > 40 || document.activeElement !== document.body))) {
       running = false;
+      textures.clear();
       return;
     }
-    unmountClock = mountClock(clock);
+    unmountClock = mountClock?.(clock);
     returnFocus = auto ? null : fullArchive ? archive : replay;
     dialog.style.opacity = '1';
     dialog.showModal();
@@ -193,6 +224,7 @@ export function mountNewsTunnel(readStories, coverUrl) {
     preparedRing = -1;
     archivePage = 0;
     archiveMore = fullArchive;
+    fullFlight = fullArchive;
     frame = requestAnimationFrame(scene);
   }
 
@@ -204,6 +236,7 @@ export function mountNewsTunnel(readStories, coverUrl) {
     running = false;
     unmountClock?.();
     unmountClock = undefined;
+    textures.clear();
     dialog.style.opacity = '1';
     returnFocus?.focus({ preventScroll: true });
   });
@@ -219,6 +252,5 @@ export function mountNewsTunnel(readStories, coverUrl) {
   archive?.addEventListener('click', () => play(false, true));
   replay.addEventListener('click', () => play(false));
   if (reduced.matches || location.hash) return;
-  prepare(readStories());
-  window.setTimeout(() => play(true), 200);
+  window.setTimeout(() => play(true), 100);
 }
