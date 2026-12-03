@@ -30,7 +30,14 @@ try {
       Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: MockSpeechSynthesisUtterance });
       Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: synth });
     });
-    const navigate = (target) => page.goto(target, { waitUntil: 'domcontentloaded' });
+    const navigate = async (target) => {
+      const response = await page.goto(target, { waitUntil: 'domcontentloaded' });
+      if (new URL(target).pathname === '/' && !new URL(target).hash) {
+        const intro = page.getByRole('button', { name: 'Skip intro' });
+        await intro.click({ timeout: 6000 });
+      }
+      return response;
+    };
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const capture = async (stop, fullPage = false) => {
