@@ -42,7 +42,7 @@ async function render(source, file) {
   return image;
 }
 
-export async function tunnelThumbnail(name, mediaDirectory) {
+export async function tunnelThumbnail(name, mediaDirectory, limitConversion) {
   const source = sourceFile(name, mediaDirectory);
   if (!source) return null;
   const info = await lstat(source).catch(() => null);
@@ -56,6 +56,7 @@ export async function tunnelThumbnail(name, mediaDirectory) {
   }
   if (pending.has(key)) return pending.get(key);
   if (queue.length >= 80) return null;
+  limitConversion?.();
   const job = new Promise((resolveTask, rejectTask) => {
     queue.push({ task: () => render(source, file), resolveTask, rejectTask });
   }).catch(() => null).finally(() => pending.delete(key));
