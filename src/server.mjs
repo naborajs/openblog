@@ -369,7 +369,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       if (path.startsWith('/api/v1/')) {
         res.setHeader('Cache-Control', 'private, no-store');
         const requestedKey = agentKey.exec(request.headers.authorization || '')?.[1];
-        const needsAgentKey = method === 'POST' || method === 'PATCH'
+        const needsAgentKey = method === 'POST' || method === 'PATCH' || path === '/api/v1/agent/capabilities'
           || (method === 'GET' && (path === '/api/v1/stats/tokens' || path === '/api/v1/articles/check'));
         const readMethod = method === 'GET' || method === 'HEAD';
         let apiRateLimitRemaining = null;
@@ -386,6 +386,23 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           }
         } else {
           rateLimit(request, needsAgentKey ? 'agent-auth-fallback' : 'agent-read', needsAgentKey ? 40 : 300);
+        }
+        if (readMethod && path === '/api/v1/agent/capabilities') {
+          await authenticateAgent(request, null, apiKeyAccess);
+          const role = apiKeyAccess.agent_role;
+          return json(res, 200, {
+            role,
+            rate_limit_rpm: 40,
+            rate_limit_remaining: apiRateLimitRemaining,
+            draft: { method: 'POST', path: '/api/v1/drafts', idempotency_header: 'Idempotency-Key' },
+            media: role === 'operator' ? {
+              method: 'POST', path: '/api/v1/media', content_type: 'multipart/form-data',
+              fields: ['file', 'slug', 'cover_alt', 'cover_credit'],
+              allowed_source: 'Wikimedia Commons', max_size_bytes: 5 * 1024 * 1024,
+              target: 'Published article or a draft created by this key',
+            } : null,
+            publication: { path: '/api/v1/drafts/{draftId}/publish', separate_approval_required: true },
+          });
         }
         if (method === 'POST' && path === '/api/v1/media') {
           const { key } = await authenticateAgent(request, 'operator', apiKeyAccess);
@@ -651,7 +668,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       const html = (options) => {
         const privatePage = Boolean(ctx.user || options.privatePage);
         res.setHeader('Cache-Control', privatePage ? 'private, no-store' : 'public, max-age=0, must-revalidate');
-        return send(res, 200, 'text/html; charset=utf-8', layout(ctx, { path: url.pathname + url.search, ...options, privatePage }));
+        return send(res, 200, 'text/html; charset=utf-8', layout(ctx, { path: url.pathname + url.search, ...options }));
       };
       if (path === '/') {
         const [teaching, findOut, news, trending] = await Promise.all([
@@ -677,6 +694,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           !isNews && page === 1 ? store.popularArticles('popular') : [],
           !isNews && page === 1 ? store.popularArticles('liked') : [],
         ]);
+        if (page > 1 && !rows.length) throw new RequestError(404, 'This archive page could not be found.');
         const pagination = { page, more: rows.length > pageSize };
         const renderEdition = isNews ? newsIndex : blogIndex;
         return html({ title: isNews ? 'News' : 'Blogs',
@@ -690,6 +708,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const filters = isSearch ? readFilters(url) : { section: key };
         const page = numberParam(url, 'page', 1, 1, 10000);
         const rows = await store.articles({ ...filters, limit: pageSize + 1, offset: (page - 1) * pageSize });
+        if (page > 1 && !rows.length) throw new RequestError(404, 'This article list could not be found.');
         const title = isSearch ? (filters.topic || 'Search articles') : sections[key].title;
         const subtitle = isSearch ? 'Find articles by title, topic, or keyword.' : sections[key].description;
         const query = page > 1 ? '?page=' + page : '';
@@ -717,7 +736,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         ]);
         return html({
           title: article.title, description: article.summary, path: '/articles/' + article.slug, active: article.section === 'news' ? 'news' : 'blogs',
-          image: article.cover_url, schema: articleSchema(origin, article), content: articleView(article, related, canEdit, candidates,
+          image: article.cover_url, imageAlt: article.cover_alt, schema: articleSchema(origin, article), content: articleView(article, related, canEdit, candidates,
             { feedbackSubmitted: url.searchParams.get('feedback') === 'sent', feedbackEnabled: !store.demo, readership,
               engagementEnabled: !store.demo, signedIn: Boolean(ctx.user) }),
         });
