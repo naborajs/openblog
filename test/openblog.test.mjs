@@ -294,6 +294,7 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
   await db.exec(await readFile(new URL('../supabase/migrations/202611280001_agent_research_api.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611280002_agent_draft_cover_upload.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611300001_verified_story_locations.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612030001_article_engagement.sql', import.meta.url), 'utf8'));
   const invalidStoredLocation = await db.query(
     "select blog.valid_story_locations($1::jsonb, $2::jsonb) as valid",
     [JSON.stringify([{ name: 'Nowhere', latitude: 95, longitude: 0, source_url: sample.sources[0].url, verified: true }]), JSON.stringify(sample.sources)],
@@ -666,6 +667,19 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const published = await form('/account/drafts/' + draft.id + '/publish', sourceArticle, ed);
     assert.equal(published.status, 303);
     assert.equal(published.headers.get('location'), '/articles/' + draft.slug);
+    const engagement = (slug, action, actor, requestOrigin = origin) => fetch(base + `/engagement/${slug}/${action}`, {
+      method: 'POST', headers: { Origin: requestOrigin, ...(actor ? { Cookie: sessionCookie(actor.email) } : {}) },
+    });
+    assert.equal((await engagement(draft.slug, 'view', null, 'https://elsewhere.example')).status, 403);
+    assert.equal((await engagement('missing-story', 'view')).status, 404);
+    assert.equal((await engagement(draft.slug, 'like')).status, 401);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.deepEqual(await (await engagement(draft.slug, 'view')).json(), { views: 1, likes: attempt });
+      assert.deepEqual(await (await engagement(draft.slug, 'like', alice)).json(), { views: 1, likes: 1 });
+    }
+    assert.match(await (await fetch(base + '/blogs')).text(), /Most liked blogs/);
+    assert.match(await (await fetch(base + '/blogs')).text(), /Popular blogs/);
+    await assert.rejects(db.query('select * from blog.article_views'), /permission denied/);
     const feedback = await form('/feedback', {
       article_slug: draft.slug, category: 'correction', message: 'Please verify the linked source for this explanation.'
     });
