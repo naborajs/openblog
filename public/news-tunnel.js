@@ -1,5 +1,6 @@
 const TAU = Math.PI * 2;
 const panelCount = 14;
+const firstFlightPhotos = panelCount * 2;
 const depthWindow = 8;
 const textureWindow = 68;
 const archivePageSize = 30;
@@ -89,7 +90,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
       if (textures.has(src)) continue;
       const img = new Image();
       img.decoding = 'async';
-      img.fetchPriority = index < panelCount ? 'high' : 'low';
+      img.fetchPriority = index < firstFlightPhotos ? 'high' : 'auto';
       img.src = imageSource(src);
       const texture = { img, readyAt: Infinity, decoded: null };
       texture.decoded = img.decode().then(() => { texture.readyAt = performance.now(); }, () => {});
@@ -99,7 +100,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
 
   function warmFrame() {
     const leading = [...textures.values()];
-    const target = Math.min(8, leading.length);
+    const target = Math.min(firstFlightPhotos - 4, leading.length);
     if (!target) return Promise.resolve();
     return new Promise((resolve) => {
       const deadline = setTimeout(resolve, 3200);
@@ -151,7 +152,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     ctx.globalAlpha = 1 - zoom * .75;
     for (let ring = front + depthWindow - 1; ring >= front; ring--) {
       const depth = .7 + (ring - distance) * .34;
-      const focal = span * .7 * (1 + zoom * 1.3);
+      const focal = span * .65 * (1 + zoom * 1.3);
       const outer = focal / depth;
       const inner = focal / (depth + .34);
       if (inner > span * 1.05) continue;
@@ -212,8 +213,8 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     activeStories = [];
     appendStories(fullArchive ? readStories() : readIntro());
     if (!activeStories.length) return;
-    // Give the outer ring priority before queuing images deeper in the scene.
-    prepare(activeStories.slice(0, panelCount));
+    // Paint the first two rings before queuing images deeper in the scene.
+    prepare(activeStories.slice(0, firstFlightPhotos));
     running = true;
     const clockModule = import('./tunnel-clock.js').catch(() => null);
     let readyClock;
