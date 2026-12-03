@@ -1,4 +1,4 @@
-import { mountNewsTunnel } from './news-tunnel.js?v=archive-flight';
+import { mountNewsTunnel } from './news-tunnel.js?v=warm-flight';
 
 const region = document.querySelector('[data-news-globe]');
 const stage = region.querySelector('[data-news-orbit]');
@@ -245,4 +245,15 @@ reduce.addEventListener('change', sync);
 document.addEventListener('visibilitychange', () => { sync(); refresh(); });
 setInterval(refresh, 60000);
 buildOrbit();
-mountNewsTunnel(() => stories.map((story) => ({ ...story, cover: coverUrl(story.cover) })), coverUrl);
+const catalog = [...(document.querySelector('[data-tunnel-covers]')?.content.children ?? [])].map((item) => ({
+  slug: item.dataset.slug, cover: coverUrl(item.dataset.cover), section: item.dataset.section, title: item.textContent,
+}));
+const readNews = () => stories.map((story) => ({ ...story, cover: coverUrl(story.cover) }));
+function readIntro() {
+  const latest = readNews();
+  const guides = catalog.filter((story) => story.section !== 'news');
+  const reports = [...latest, ...catalog.filter((story) => story.section === 'news' && !latest.some((item) => item.slug === story.slug))];
+  return reports.flatMap((story, index) => index % 5 === 0 && guides.length ? [story, guides.shift()] : [story])
+    .concat(guides).slice(0, 68);
+}
+mountNewsTunnel(readNews, coverUrl, readIntro);
