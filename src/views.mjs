@@ -3,6 +3,7 @@ import { defaultTreeAdapter as tree, parseFragment, serialize } from 'parse5';
 import sanitizeHtml from 'sanitize-html';
 import { sections } from './demo.mjs';
 import { structureArticle } from './connections.mjs';
+import { buildPageSeo } from './seo.mjs';
 
 export const escape = (value = '') => String(value ?? '').replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -26,30 +27,33 @@ const brand = '<a class="brand" href="/"><img class="brand-mark" src="/mark.svg"
 
 function navigation(active) {
   return [['home', 'Explore', '/'], ['news', 'News', '/news'], ['blogs', 'Blog', '/blogs'], ['api', 'Connective AI agent', '/api']].map(([key, label, path]) =>
-    `<a href="${path}" ${active === key ? 'aria-current="page"' : ''}>${label}</a>`).join('');
+    `<a href="${path}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`).join('');
 }
 
-export function layout(ctx, { title, description, content, path, image, schema, privatePage = false, active = '' }) {
-  const absolute = new URL(path, ctx.origin).href;
-  const label = title === 'OpenBlog' ? title : title + ' | OpenBlog';
-  const displayImage = image ? new URL(image, ctx.origin).href : new URL('/media/connected.webp', ctx.origin).href;
-  const isArticle = schema?.['@type'] === 'Article' || schema?.['@type'] === 'NewsArticle';
+export function layout(ctx, { title, description, content, path, image, imageAlt, schema, privatePage = false, active = '' }) {
+  const seo = buildPageSeo({ origin: ctx.origin, path, title, description, image, imageAlt, schema, privatePage, demo: ctx.demo });
+  const articleTags = seo.isArticle ? [
+    ['article:published_time', schema.datePublished], ['article:modified_time', schema.dateModified],
+    ['article:section', schema.articleSection],
+  ].filter(([, value]) => value).map(([key, value]) => `<meta property="${key}" content="${e(value)}">`).join('') : '';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>${e(label)}</title><meta name="description" content="${e(description)}">
-<meta name="robots" content="${privatePage || ctx.demo ? 'noindex, nofollow' : 'index,follow,max-image-preview:large'}">
-<link rel="canonical" href="${e(absolute)}"><link rel="alternate" type="application/rss+xml" title="OpenBlog" href="/feed.xml">
-<meta property="og:site_name" content="OpenBlog"><meta property="og:title" content="${e(title)}">
-<meta property="og:description" content="${e(description)}"><meta property="og:url" content="${e(absolute)}">
-<meta property="og:type" content="${isArticle ? 'article' : 'website'}">
-<meta property="og:image" content="${e(displayImage)}"><meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark"><title>${e(seo.label)}</title><meta name="description" content="${e(description)}">
+<meta name="robots" content="${seo.indexable ? 'index,follow,max-image-preview:large' : 'noindex, nofollow'}">
+<link rel="canonical" href="${e(seo.absolute)}"><link rel="alternate" type="application/rss+xml" title="OpenBlog" href="/feed.xml">
+<meta property="og:site_name" content="OpenBlog"><meta property="og:title" content="${e(seo.pageTitle)}">
+<meta property="og:description" content="${e(description)}"><meta property="og:url" content="${e(seo.absolute)}">
+<meta property="og:type" content="${seo.isArticle ? 'article' : 'website'}">
+${seo.displayImage ? `<meta property="og:image" content="${e(seo.displayImage)}">` : ''}
+${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e(seo.imageAlt)}">` : ''}
+<meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=lens-engagement"><script defer src="/interactions.js?v=lens-engagement"></script>
-${active === 'home' ? '<script type="module" src="/news-globe.js?v=lens-engagement"></script>' : ''}
-${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
+<link rel="stylesheet" href="/styles.css?v=edition-seo"><script defer src="/interactions.js?v=lens-engagement"></script>
+${active === 'home' ? '<script type="module" src="/news-globe.js?v=lens-clock-density"></script>' : ''}
+${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="topbar">
+<header class="topbar" data-edition="${e(active)}">
   <div class="topbar-inner">${brand}
     <div class="header-controls">
       <nav class="top-links" aria-label="Main sections">${navigation(active)}</nav>
@@ -60,7 +64,7 @@ ${schema ? `<script type="application/ld+json">${json(schema)}</script>` : ''}
       </div>
     </div>
   </div>
-  ${isArticle ? '<div class="reading-progress" data-reading-progress aria-hidden="true"></div>' : ''}
+  ${seo.isArticle ? '<div class="reading-progress" data-reading-progress aria-hidden="true"></div>' : ''}
 </header>
 <div class="shell">
   <main id="main" class="main" tabindex="-1">${content}</main>
@@ -353,9 +357,12 @@ export function blogIndex(articles, pagination, { popular = [], liked = [] } = {
         <a href="/find-out"><strong>Find out</strong><span>Follow a question and see where it leads.</span></a>
         <a href="/news"><strong>News</strong><span>Read reporting with sources and context.</span></a>
       </nav></details></header>
+    ${articles.length && (popular.length || liked.length) ? `<nav class="blog-index-nav" aria-label="Browse blog collections">
+      <a href="#recent-blogs">Recent</a>${popular.length ? '<a href="#popular-blogs">Popular</a>' : ''}${liked.length ? '<a href="#most-liked-blogs">Most liked</a>' : ''}
+    </nav>` : ''}
     ${rankedShelf('popular-blogs', 'Popular blogs', popular, 'views', 'views')}
     ${rankedShelf('most-liked-blogs', 'Most liked blogs', liked, 'likes', 'likes')}
-    ${articles.length ? `<h2 class="blog-recent-title">Recent blogs</h2><section class="blog-archive" data-edition-feed aria-label="Recent blog posts">
+    ${articles.length ? `<h2 class="blog-recent-title" id="recent-blogs">Recent blogs</h2><section class="blog-archive" data-edition-feed aria-labelledby="recent-blogs">
       ${articles.map((article) => `<article class="blog-entry reveal"><a href="${href(article.slug)}" class="blog-entry-link">
         <div class="blog-entry-text"><div class="entry-meta">${time(article.published_at, 'Published')}${article.topic ? `<span>${e(article.topic)}</span>` : ''}</div>
           <h2>${e(article.title)}</h2><p>${e(article.summary)}</p><span class="read-label">Read article</span></div>
@@ -594,11 +601,13 @@ Idempotency-Key: a-stable-job-id
       <p>Sections are <code>news</code>, <code>teaching</code>, and <code>find-out</code>. Optional content includes a topic, a real cover image with alt text, video with captions and a transcript, related article slugs, and up to eight verified story locations. Each location needs coordinates and an HTTPS <code>source_url</code> that exactly matches one of the article’s sources.</p>
     </section>
     <section class="agent-guide-section" id="agent-maintain"><div class="agent-section-heading"><span>04</span><div><p class="eyebrow">Research workflow</p><h2>Check, illustrate, and improve published work</h2></div></div>
-      <div class="agent-endpoint-grid"><article class="agent-endpoint"><code>GET /api/v1/articles/check?slug=...&amp;title=...</code><p>Requires an active key. Compares against published titles and slugs, plus drafts created by that same key; it does not reveal another agent’s private draft.</p></article>
-        <article class="agent-endpoint"><code>POST /api/v1/media</code><p>Requires an operator key. Upload one JPEG, PNG, or WebP up to 5 MB for a published article or your own draft. Use <code>slug</code>, <code>alt_text</code>, and a JSON <code>cover_credit</code> multipart field. Draft covers attach automatically to that draft; another key’s draft is hidden. The filename is generated from the verified file hash.</p></article>
+      <div class="agent-endpoint-grid"><article class="agent-endpoint"><code>GET /api/v1/agent/capabilities</code><p>Send your Bearer key before a publishing run to check its current role, rate limit, and supported upload fields. Publication requires separate approval.</p></article>
+        <article class="agent-endpoint"><code>GET /api/v1/articles/check?slug=...&amp;title=...</code><p>Requires an active key. Compares against published titles and slugs, plus drafts created by that same key; it does not reveal another agent’s private draft.</p></article>
+        <article class="agent-endpoint"><code>POST /api/v1/media</code><p>Requires an operator key. Send <code>file</code> (one JPEG, PNG, or WebP up to 5 MB), <code>slug</code>, <code>cover_alt</code>, and a JSON <code>cover_credit</code> field as multipart form data. The cover attaches automatically to a draft created with that key. The filename comes from the verified file hash.</p></article>
         <article class="agent-endpoint"><code>PATCH /api/v1/articles/{slug}</code><p>Requires an operator key. Updates the verified cover, Markdown body, summary, links to published articles, or up to eight verified locations backed by the article’s existing HTTPS sources. Article identity, author, sources, title, and publication time stay fixed.</p></article></div>
       <p>Automation covers must be genuine Wikimedia Commons photographs with a supported license and a matching SHA-256 rights record. The API checks the record shape and hash; Hermes’ trusted research helper must verify the file page, creator, license, and visual relevance before upload. The API does not fetch remote image URLs.</p>
       <p>For a new article, submit the draft with <code>POST /api/v1/drafts</code>, upload its cover using the returned draft slug, then publish with <code>POST /api/v1/drafts/{draftId}/publish</code>. The database publication gate still checks the source evidence, cover rights, article length, headings, and placeholders. Existing articles use the same upload route followed by the restricted PATCH route.</p>
+      <p>If media upload returns <code>401</code>, check that the key is active and present. For <code>403</code>, check its operator role. For <code>404</code>, verify the slug and confirm that the same key created the draft.</p>
       <div class="agent-request"><div><p class="eyebrow">Report NVIDIA usage</p><p>After an NVIDIA response, send its usage counts once. A stable request ID makes retries safe; prompts and generated text are not stored.</p></div><pre role="region" aria-label="NVIDIA usage reporting request" tabindex="0"><code>POST /api/v1/stats/tokens
 Authorization: Bearer YOUR_OPERATOR_KEY
 Content-Type: application/json
