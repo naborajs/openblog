@@ -98,11 +98,21 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
   }
 
   function warmFrame() {
-    const leading = [...textures.values()].slice(0, 10);
-    return Promise.race([
-      Promise.all(leading.map((texture) => texture.decoded)),
-      new Promise((resolve) => setTimeout(resolve, 470)),
-    ]);
+    const leading = [...textures.values()].slice(0, panelCount * 2);
+    const target = Math.min(panelCount, leading.length);
+    if (!target) return Promise.resolve();
+    return new Promise((resolve) => {
+      const deadline = setTimeout(resolve, 2300);
+      let ready = 0;
+      for (const texture of leading) {
+        texture.decoded.then(() => {
+          if (Number.isFinite(texture.readyAt) && ++ready === target) {
+            clearTimeout(deadline);
+            resolve();
+          }
+        });
+      }
+    });
   }
 
   function fit() {
@@ -169,7 +179,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
           const iw = img.naturalWidth * scale;
           const ih = img.naturalHeight * scale;
           ctx.drawImage(img, -iw / 2, top + (h - ih) / 2, iw, ih);
-        } else if (h > 15) {
+        } else if (story && h > 15) {
           ctx.fillStyle = i % 3 ? '#17678070' : '#e7a63188';
           ctx.fillRect(-w * .37, top + h * .19, w * .74, h * .34);
           ctx.fillStyle = '#687a864d';
@@ -204,21 +214,30 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     if (!activeStories.length) return;
     prepare(activeStories.slice(0, textureWindow));
     running = true;
-    let mountClock;
+    const clockModule = import('./tunnel-clock.js').catch(() => null);
+    let readyClock;
     await Promise.all([
       warmFrame(),
-      Promise.race([import('./tunnel-clock.js').then((module) => { mountClock = module.mountClock; }).catch(() => {}),
-        new Promise((resolve) => setTimeout(resolve, 600))]),
+      Promise.race([clockModule.then((module) => { readyClock = module; }),
+        new Promise((resolve) => setTimeout(resolve, 2300))]),
     ]);
-    if (reduced.matches || document.hidden || (auto && (scrollY > 40 || document.activeElement !== document.body))) {
+    const readyCovers = [...textures.values()].filter((texture) => Number.isFinite(texture.readyAt)).length;
+    if (reduced.matches || document.hidden || (auto && (readyCovers < Math.min(6, textures.size)
+        || scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]')))) {
       running = false;
       textures.clear();
       return;
     }
-    unmountClock = mountClock?.(clock);
+    unmountClock = readyClock?.mountClock(clock);
     returnFocus = auto ? null : fullArchive ? archive : replay;
     dialog.style.opacity = '1';
     dialog.showModal();
+    if (!readyClock) {
+      const playback = activeStories;
+      clockModule.then((module) => {
+        if (dialog.open && playback === activeStories) unmountClock = module?.mountClock(clock);
+      });
+    }
     fit();
     last = elapsed = distance = closing = 0;
     preparedRing = -1;
