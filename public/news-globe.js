@@ -1,4 +1,4 @@
-import { mountNewsTunnel } from './news-tunnel.js?v=lens-clock-density';
+import { mountNewsTunnel } from './news-tunnel.js?v=archive-flight';
 
 const region = document.querySelector('[data-news-globe]');
 const stage = region.querySelector('[data-news-orbit]');
@@ -245,4 +245,4 @@ reduce.addEventListener('change', sync);
 document.addEventListener('visibilitychange', () => { sync(); refresh(); });
 setInterval(refresh, 60000);
 buildOrbit();
-mountNewsTunnel(() => stories.map((story) => ({ ...story, cover: coverUrl(story.cover) })));
+mountNewsTunnel(() => stories.map((story) => ({ ...story, cover: coverUrl(story.cover) })), coverUrl);
