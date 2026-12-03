@@ -350,8 +350,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       }
       if ((method === 'GET' || method === 'HEAD') && path.startsWith('/tunnel-cover/')) {
         const key = path.slice('/tunnel-cover/'.length);
-        rateLimit(request, 'tunnel-cover', 160);
-        const data = await tunnelThumbnail(key, mediaDirectory);
+        const data = await tunnelThumbnail(key, mediaDirectory, () => rateLimit(request, 'tunnel-cover-render', 80));
         if (!data) return send(res, 404, 'text/plain; charset=utf-8', 'Cover unavailable.');
         res.setHeader('Cache-Control', 'public, max-age=86400');
         res.setHeader('Content-Length', data.length);
