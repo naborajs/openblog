@@ -56,8 +56,8 @@ export function mountNewsTunnel(readStories) {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.globalAlpha = 1 - zoom;
-    const panelCount = 10;
-    const rings = 4;
+    const rings = 3;
+    const panelCount = Math.max(4, Math.ceil(stories.length / rings));
     const shrink = Math.exp(-t * 1.05);
     for (let ring = 0; ring < rings; ring++) {
       const depth = (ring + 1) / rings;
@@ -86,12 +86,18 @@ export function mountNewsTunnel(readStories) {
           const ih = img.naturalHeight * scale;
           ctx.drawImage(img, -iw / 2, -(outer + inner + ih) / 2, iw, ih);
         }
-        if (ring >= 2 && story) {
+        if (ring >= 1 && story) {
           ctx.fillStyle = '#080b13e6';
           ctx.fillRect(-w / 2, -inner - h * .28, w, h * .28);
           ctx.fillStyle = '#fff';
           ctx.font = `700 ${Math.max(9, h * .14)}px system-ui`;
-          ctx.fillText(story.title, -w * .43, -inner - h * .09, w * .86);
+          const titleWidth = w * .86;
+          let title = story.title;
+          if (ctx.measureText(title).width > titleWidth) {
+            const count = Math.floor(title.length * titleWidth / ctx.measureText(title).width) - 2;
+            title = title.slice(0, Math.max(4, count)).trimEnd() + '…';
+          }
+          ctx.fillText(title, -w * .43, -inner - h * .09);
         }
         ctx.restore();
       }
