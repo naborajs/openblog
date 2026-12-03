@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { isIP } from 'node:net';
@@ -144,6 +144,7 @@ function information(path, contactEmail, feedbackSubmitted = false, feedbackEnab
       <h2>Content rights</h2><p>The MIT License applies to website software. Articles, prose, and editorial media retain their stated rights. Redistribution, republication, and model training require permission except where the law or the materials’ own terms allow them.</p>${contact}`],
     '/privacy': ['Privacy notice', 'How OpenBlog handles reader activity and contributor accounts.',
       `<h2>Reading</h2><p>You can read public articles without an account. The website remembers your color theme on your device. Server access logs may record details such as IP addresses and request paths to operate and protect the service.</p>
+      <h2>Views and likes</h2><p>We use an address-derived daily token to estimate unique views of articles. Raw IP addresses are not saved in the readership table. Likes are tied to signed-in account IDs so each reader counts once per article. We display totals and use aggregate activity to rank stories.</p>
       <h2>Reader reports</h2><p>If you submit a correction or issue report, we store its category, message, and related article slug (if supplied) in OpenBlog’s editorial database so an editor can investigate. The form does not ask for your name or email, does not publish reports, and does not store your IP address in the report record. Avoid including private or sensitive information. Reports are kept for editorial review and removed when no longer needed.</p>
       <h2>Accounts and drafts</h2><p>Supabase Auth handles your sign-in email and credentials. OpenBlog stores a user ID, your public byline, your role, and the drafts and posts you create. Session cookies keep you signed in. Agent key secrets are shown once and stored as hashes.</p>
       <h2>Images and video</h2><p>OpenBlog cover photographs are fetched by the server from Wikimedia Commons and then served from OpenBlog. Opening a linked source page or externally hosted video sends an ordinary request to that provider.</p>
@@ -164,6 +165,7 @@ function information(path, contactEmail, feedbackSubmitted = false, feedbackEnab
 
 export function createApp({ store, auth, origin, coverOrigin = origin, contactEmail = '', mediaDirectory }) {
   const limits = new Map();
+  const readershipSalt = randomBytes(32);
   const maximumRateLimitBuckets = 10_000;
   function rateLimit(req, group, limit, identity = clientAddress(req)) {
     const now = Date.now();
@@ -346,6 +348,23 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         throw new RequestError(405, 'Method not allowed.');
       }
       if ((method === 'GET' || method === 'HEAD') && await serveAsset(request, res, path, mediaDirectory)) return;
+
+      const engagement = /^\/engagement\/([a-z0-9-]{1,120})\/(view|like)$/.exec(path);
+      if (method === 'POST' && engagement) {
+        if (request.headers.origin !== origin) throw new RequestError(403, 'Send engagement from OpenBlog.');
+        res.setHeader('Cache-Control', 'private, no-store');
+        const [, slug, kind] = engagement;
+        rateLimit(request, 'engagement-' + kind, kind === 'view' ? 30 : 12);
+        if (store.demo) return json(res, 200, { views: 0, likes: 0 });
+        const user = kind === 'like' ? await auth?.user(request, res) : null;
+        if (kind === 'like' && !user) return json(res, 401, { error: 'Sign in to like articles.' });
+        const viewer = kind === 'view' ? createHmac('sha256', readershipSalt)
+          .update(new Date().toISOString().slice(0, 10) + ':' + clientAddress(request)).digest('hex') : null;
+        if (!(await store.recordReadership(slug, viewer, user?.id ?? null))) {
+          return json(res, 404, { error: 'Published article not found.' });
+        }
+        return json(res, 200, await store.readership(slug));
+      }
 
       if (path.startsWith('/api/v1/')) {
         res.setHeader('Cache-Control', 'private, no-store');
@@ -635,15 +654,16 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         return send(res, 200, 'text/html; charset=utf-8', layout(ctx, { path: url.pathname + url.search, ...options, privatePage }));
       };
       if (path === '/') {
-        const [teaching, findOut, news] = await Promise.all([
+        const [teaching, findOut, news, trending] = await Promise.all([
           store.articles({ section: 'teaching', limit: 3 }),
           store.articles({ section: 'find-out', limit: 3 }),
-          store.articles({ section: 'news', limit: 10 }),
+          store.articles({ section: 'news', limit: 30 }),
+          store.popularArticles('trending'),
         ]);
         const blogs = [...teaching, ...findOut].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
         const connectedNews = news[0] ? await store.related(news[0], 'news') : [];
         return html({
-          title: publication, description, active: 'home', content: home(blogs, news, connectedNews), image: '/media/openblog-earth-hero.webp',
+          title: publication, description, active: 'home', content: home(blogs, news, connectedNews, trending), image: '/media/openblog-earth-hero.webp',
           schema: { '@context': 'https://schema.org', '@type': 'WebSite', name: publication, url: origin, description },
         });
       }
@@ -652,13 +672,17 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const isNews = path === '/news';
         const page = numberParam(url, 'page', 1, 1, 10000);
         const filters = isNews ? { section: 'news' } : { blogOnly: true };
-        const rows = await store.articles({ ...filters, limit: pageSize + 1, offset: (page - 1) * pageSize });
+        const [rows, popular, liked] = await Promise.all([
+          store.articles({ ...filters, limit: pageSize + 1, offset: (page - 1) * pageSize }),
+          !isNews && page === 1 ? store.popularArticles('popular') : [],
+          !isNews && page === 1 ? store.popularArticles('liked') : [],
+        ]);
         const pagination = { page, more: rows.length > pageSize };
         const renderEdition = isNews ? newsIndex : blogIndex;
         return html({ title: isNews ? 'News' : 'Blogs',
           description: isNews ? 'Reporting and context on what is changing.' : 'In-depth articles, practical guides, and ideas worth exploring.',
           active: isNews ? 'news' : 'blogs', path: path + (page > 1 ? '?page=' + page : ''),
-          content: renderEdition(rows.slice(0, pageSize), pagination) });
+          content: renderEdition(rows.slice(0, pageSize), pagination, { popular, liked }) });
       }
       if (path === '/search' || Object.hasOwn(sections, path.slice(1))) {
         const key = path.slice(1);
@@ -688,11 +712,14 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         if (auth) ctx.user = await auth.user(request, res);
         const canEdit = ctx.user && (await store.membership(ctx.user))?.role === 'editor';
         if (ctx.user) res.setHeader('Cache-Control', 'private, no-store');
-        const [related, candidates] = await Promise.all([store.related(article), store.connectionCandidates(article)]);
+        const [related, candidates, readership] = await Promise.all([
+          store.related(article), store.connectionCandidates(article), store.readership(article.slug),
+        ]);
         return html({
           title: article.title, description: article.summary, path: '/articles/' + article.slug, active: article.section === 'news' ? 'news' : 'blogs',
           image: article.cover_url, schema: articleSchema(origin, article), content: articleView(article, related, canEdit, candidates,
-            { feedbackSubmitted: url.searchParams.get('feedback') === 'sent', feedbackEnabled: !store.demo }),
+            { feedbackSubmitted: url.searchParams.get('feedback') === 'sent', feedbackEnabled: !store.demo, readership,
+              engagementEnabled: !store.demo, signedIn: Boolean(ctx.user) }),
         });
       }
       const info = path === '/api' ? {
