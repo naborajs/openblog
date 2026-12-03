@@ -278,6 +278,7 @@ test('demo serves pages, media, and the public API without writing data', async 
     assert.doesNotMatch(query, /What makes a source useful/);
     assert.match(await (await fetch(base + '/robots.txt')).text(), /Disallow: \//);
     assert.equal((await fetch(base + '/articles/unknown')).status, 404);
+    assert.equal((await fetch(base + '/news?page=9999')).status, 404);
   } finally { await close(server); }
 });
 
@@ -372,6 +373,17 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     await assert.rejects(db.query('select auto_publish from blog.api_keys'), /permission denied/);
     await assert.rejects(db.query("update blog.api_keys set agent_role = 'operator'"), /permission denied/);
     await assert.rejects(db.query("update blog.posts set cover_credit = '{}'::jsonb"), /permission denied/);
+    const preflight = (token) => fetch(base + '/api/v1/agent/capabilities', {
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+    });
+    assert.equal((await preflight()).status, 401);
+    const contributorAccess = await (await preflight(key)).json();
+    assert.equal(contributorAccess.role, 'contributor');
+    assert.equal(contributorAccess.media, null);
+    const operatorAccess = await (await preflight(approvedKey)).json();
+    assert.equal(operatorAccess.role, 'operator');
+    assert.equal(operatorAccess.media.path, '/api/v1/media');
+    assert.equal(operatorAccess.publication.separate_approval_required, true);
     const sendDraft = () => fetch(base + '/api/v1/drafts', {
       method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': 'day-one' },
       body: JSON.stringify(sample),
@@ -637,7 +649,12 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const articleHtml = await (await fetch(base + '/articles/' + validAuto.slug)).text();
     const schemaJson = articleHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
     assert(schemaJson, 'article pages include structured data');
-    assert.deepEqual(JSON.parse(schemaJson).contentLocation, [{
+    const schemaGraph = JSON.parse(schemaJson)['@graph'];
+    const indexedArticle = schemaGraph.find((node) => ['NewsArticle', 'BlogPosting'].includes(node['@type']));
+    const breadcrumb = schemaGraph.find((node) => node['@type'] === 'BreadcrumbList');
+    assert.equal(indexedArticle.url, origin + '/articles/' + validAuto.slug);
+    assert.equal(breadcrumb.itemListElement[2].item, indexedArticle.url);
+    assert.deepEqual(indexedArticle.contentLocation, [{
       '@type': 'Place', name: 'London', geo: { '@type': 'GeoCoordinates', latitude: 51.5072, longitude: -0.1276 },
     }]);
     const constraintState = await db.query("select conname, convalidated from pg_catalog.pg_constraint where conrelid = 'blog.posts'::regclass and conname = 'posts_locations_match_sources'");
