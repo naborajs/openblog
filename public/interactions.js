@@ -1,4 +1,59 @@
 const root = document.documentElement;
+const liveNews = document.querySelector('[data-live-news]');
+if (liveNews) {
+  let checking = false;
+  async function checkLatestNews() {
+    if (document.hidden || checking) return;
+    checking = true;
+    try {
+      const response = await fetch('/api/v1/articles?section=news&limit=1', { cache: 'no-cache', signal: AbortSignal.timeout(8000) });
+      if (!response.ok) return;
+      const { articles } = await response.json();
+      const latest = articles?.[0];
+      if (!latest || typeof latest.slug !== 'string' || typeof latest.title !== 'string') return;
+      liveNews.hidden = latest.slug === liveNews.dataset.liveNews;
+      liveNews.querySelector('[data-live-headline]').textContent = latest.title;
+      liveNews.querySelector('[data-live-story]').href = '/articles/' + encodeURIComponent(latest.slug);
+    } catch { /* Readers can keep using the current page. */ }
+    finally { checking = false; }
+  }
+  setInterval(checkLatestNews, 60000);
+  document.addEventListener('visibilitychange', checkLatestNews);
+}
+const readership = document.querySelector('[data-readership]');
+if (readership) {
+  const like = readership.querySelector('[data-like-article]');
+  const status = readership.querySelector('[data-readership-status]');
+  const totals = { views: 0, likes: 0 };
+  const update = async (action) => {
+    const slug = encodeURIComponent(readership.dataset.readership);
+    const response = await fetch(`/engagement/${slug}/${action}`, { method: 'POST', credentials: 'same-origin' });
+    if (!response.ok) throw new Error('Engagement could not be saved');
+    const counts = await response.json();
+    for (const [key, selector] of [['views', '[data-view-count]'], ['likes', '[data-like-count]']]) {
+      totals[key] = Math.max(totals[key], counts[key]);
+      readership.querySelector(selector).textContent = totals[key].toLocaleString('en');
+    }
+  };
+  function recordView() {
+    if (document.visibilityState !== 'visible') return;
+    document.removeEventListener('visibilitychange', recordView);
+    update('view').catch(() => {});
+  }
+  if (document.visibilityState === 'visible') setTimeout(recordView, 1200);
+  document.addEventListener('visibilitychange', recordView);
+  like?.addEventListener('click', async () => {
+    like.disabled = true;
+    try {
+      await update('like');
+      like.textContent = 'Liked';
+      status.textContent = 'Your like is saved.';
+    } catch {
+      like.disabled = false;
+      status.textContent = 'Could not save your like. Try again.';
+    }
+  });
+}
 const lens = document.querySelector('[data-lens-backdrop]');
 if (lens) import('/lens-backdrop.js').then(({ mountLens }) => mountLens(lens));
 
