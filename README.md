@@ -59,6 +59,8 @@ Use authenticated `GET /api/v1/agent/capabilities` to check which profile is con
 
 ### Homepage clock and reader activity
 
+- The tunnel loads small WebP versions of first-party article covers through `/tunnel-cover/`. These are generated and cached on the VPS from existing local image files; the article still uses the original cover.
+
 - The supplied LensClock source is in `src/components/lens-clock.tsx`. Run `npm run build:clock` to rebuild the checked-in browser module after editing the source or wrapper. The VPS serves that module directly.
 - Apply `202612030001_article_engagement.sql` before starting a release with rankings. Views are approximate, with same-day repeat views deduplicated on the running server. Each signed-in account can add one like per article. The Homepage trending list scores recent news on seven days of reads and likes, with a freshness adjustment. Popular and Most liked blogs are ranked by their respective totals.
 
