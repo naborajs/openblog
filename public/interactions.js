@@ -1,4 +1,38 @@
 const root = document.documentElement;
+const exploreSections = document.querySelector('[data-explore-sections]');
+if (exploreSections) {
+  const compact = matchMedia('(max-width: 68rem)');
+  const links = [...exploreSections.querySelectorAll('nav a')];
+  const sections = links.map((link) => document.getElementById(link.hash.slice(1)));
+  let updateScheduled = false;
+  function updateSection() {
+    updateScheduled = false;
+    let current = 0;
+    for (const [index, section] of sections.entries()) {
+      if (section && section.getBoundingClientRect().top <= Math.min(220, innerHeight * .3)) current = index;
+    }
+    links.forEach((link, index) => {
+      if (index === current) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+  function scheduleSectionUpdate() {
+    if (updateScheduled) return;
+    updateScheduled = true;
+    requestAnimationFrame(updateSection);
+  }
+  for (const [index, link] of links.entries()) {
+    sections[index]?.setAttribute('tabindex', '-1');
+    link.addEventListener('click', () => {
+      if (compact.matches) exploreSections.open = false;
+    });
+  }
+  const fitSections = () => { exploreSections.open = !compact.matches; scheduleSectionUpdate(); };
+  fitSections();
+  compact.addEventListener('change', fitSections);
+  addEventListener('scroll', scheduleSectionUpdate, { passive: true });
+  addEventListener('resize', scheduleSectionUpdate);
+}
 const liveNews = document.querySelector('[data-live-news]');
 if (liveNews) {
   let checking = false;
