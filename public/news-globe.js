@@ -1,4 +1,4 @@
-import { mountNewsTunnel } from './news-tunnel.js?v=warm-flight-photos';
+import { mountNewsTunnel } from './news-tunnel.js?v=warm-flight-iris';
 
 const region = document.querySelector('[data-news-globe]');
 const stage = region.querySelector('[data-news-orbit]');
