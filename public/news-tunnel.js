@@ -1,6 +1,10 @@
+import { createTunnel3D } from './news-tunnel-3d.js';
+
 const TAU = Math.PI * 2;
 const panelCount = 14;
 const firstFlightPhotos = panelCount * 2;
+const introDeckLimit = 64;
+const introSoftTarget = 48;
 const depthWindow = 8;
 const textureWindow = 68;
 const archivePageSize = 30;
@@ -22,12 +26,14 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
   const dialog = document.querySelector('[data-news-tunnel]');
   const replay = document.querySelector('[data-tunnel-replay]');
   const archive = document.querySelector('[data-tunnel-archive]');
-  const canvas = dialog?.querySelector('canvas');
-  const ctx = canvas?.getContext('2d', { alpha: false });
-  if (!ctx || !dialog.showModal || !replay) return;
+  let canvas = dialog?.querySelector('canvas');
+  if (!canvas || !dialog?.showModal || !replay) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const clock = dialog.querySelector('[data-tunnel-clock]');
   let unmountClock;
+  let renderer = null;
+  let ctx = null;
+  let webglDisabled = false;
   let activeStories = [];
   const textures = new Map();
   let frame = 0;
@@ -43,8 +49,8 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
   let coverKeys = new Set();
   let running = false;
   let returnFocus;
-  let width;
-  let height;
+  let width = 1;
+  let height = 1;
   let fullFlight = false;
   let introPhotos = [];
 
@@ -83,34 +89,60 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     }
   }
 
-  function prepare(stories) {
+  function prepare(stories, forWebGL = false) {
     const covers = new Set(stories.map((story) => story.cover).filter(Boolean));
     for (const key of textures.keys()) if (!covers.has(key)) textures.delete(key);
     for (const [index, src] of [...covers].entries()) {
       if (textures.has(src)) continue;
       const img = new Image();
+      const resolved = imageSource(src);
+      if (forWebGL && new URL(resolved, location.href).origin !== location.origin) {
+        img.crossOrigin = 'anonymous';
+      }
       img.decoding = 'async';
       img.fetchPriority = index < firstFlightPhotos ? 'high' : 'auto';
-      img.src = imageSource(src);
+      img.src = resolved;
       const texture = { img, readyAt: Infinity, decoded: null };
-      texture.decoded = img.decode().then(() => { texture.readyAt = performance.now(); }, () => {});
+      texture.decoded = img.decode().then(() => {
+        if (img.naturalWidth > 0) texture.readyAt = performance.now();
+      }, () => {});
       textures.set(src, texture);
     }
   }
 
-  function warmFrame(targetCount) {
+  function warmFrame(softTarget, hardTarget = textures.size) {
     const leading = [...textures.values()];
-    const target = Math.min(targetCount, leading.length);
-    if (!target) return Promise.resolve();
+    const hard = Math.min(hardTarget, leading.length);
+    const soft = Math.min(softTarget, hard);
+    if (!hard) return Promise.resolve();
     return new Promise((resolve) => {
-      const deadline = setTimeout(resolve, 3200);
+      let settled = false;
+      let grace = 0;
+      const finishWait = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
+        clearTimeout(grace);
+        resolve();
+      };
+      const deadline = setTimeout(finishWait, 3200);
       let ready = 0;
+      let completed = 0;
       for (const texture of leading) {
         texture.decoded.then(() => {
-          if (Number.isFinite(texture.readyAt) && ++ready === target) {
-            clearTimeout(deadline);
-            resolve();
+          if (settled) return;
+          completed++;
+          if (Number.isFinite(texture.readyAt)) {
+            ready++;
+            if (ready >= hard) {
+              finishWait();
+              return;
+            }
+            if (ready >= soft && !grace) {
+              grace = setTimeout(finishWait, 450);
+            }
           }
+          if (completed >= leading.length) finishWait();
         });
       }
     });
@@ -118,32 +150,49 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
 
   function fit() {
     const dpr = Math.min(devicePixelRatio || 1, 1.35);
-    width = Math.round(canvas.clientWidth * dpr);
-    height = Math.round(canvas.clientHeight * dpr);
+    width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    height = Math.max(1, Math.round(canvas.clientHeight * dpr));
     canvas.width = width;
     canvas.height = height;
+    renderer?.resize(width, height);
   }
 
-  function scene(now) {
-    const delta = last ? now - last : 0;
-    last = now;
-    elapsed += delta;
-    const ringTotal = Math.ceil(activeStories.length / panelCount);
-    if (!closing) {
-      const end = Math.max(0, ringTotal - (archiveMore ? 1.15 : 1.4));
-      distance = fullFlight ? Math.min(end, distance + Math.min(delta, 75) / 1320)
-        : 0;
-      if (!archiveMore && !archiveRequest && elapsed >= (fullFlight ? 2200 : introTime) && (!fullFlight || distance >= end)) closing = elapsed;
+  function replaceCanvas() {
+    const fresh = document.createElement('canvas');
+    fresh.setAttribute('aria-hidden', 'true');
+    canvas.replaceWith(fresh);
+    canvas = fresh;
+  }
+
+  function swapTo2DCanvas() {
+    if (renderer) {
+      renderer.destroy();
+      renderer = null;
     }
-    const front = Math.floor(distance);
-    if (archiveMore && (front + depthWindow + 1) * panelCount >= activeStories.length) loadArchivePage();
-    if (fullFlight && front !== preparedRing) {
-      const start = Math.max(0, front - 1) * panelCount;
-      prepare(activeStories.slice(start, start + textureWindow));
-      preparedRing = front;
+    if (!ctx) {
+      replaceCanvas();
+      ctx = canvas.getContext('2d', { alpha: false });
     }
-    const finish = closing ? clamp((elapsed - closing) / revealTime) : 0;
-    const zoom = ease(finish);
+    if (ctx) fit();
+    return Boolean(ctx);
+  }
+
+  function handleContextLost() {
+    webglDisabled = true;
+    if (!swapTo2DCanvas() && running) {
+      dialog.close('fallback-unavailable');
+    }
+  }
+
+  function archivePhotos(front, ringTotal) {
+    const end = Math.min(front + depthWindow, ringTotal) * panelCount;
+    const ready = (stories) => stories.map(({ cover }) => textures.get(cover))
+      .filter((texture) => texture?.img.naturalWidth && Number.isFinite(texture.readyAt));
+    const photos = ready(activeStories.slice(front * panelCount, end));
+    return photos.length || front === 0 ? photos : ready(activeStories.slice((front - 1) * panelCount, front * panelCount));
+  }
+
+  function render2D(front, ringTotal, progress, finish, zoom) {
     const edgeRadius = Math.hypot(width, height) * .51;
     const centerRadius = Math.min(width, height) * .024;
     const rotation = .13 * (1 - Math.exp(-elapsed / 2400));
@@ -151,7 +200,6 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     // Project fixed depth planes from an advancing camera. Near bands pass
     // beyond the screen while the far bands still converge at the clock.
     const bandCount = Math.min(7, Math.max(1, Math.floor(photos.length / 3)));
-    const progress = clamp(elapsed / introTime);
     const flight = fullFlight ? 1 - Math.exp(-distance) : progress ** 1.22;
     const camera = flight * 4.5 + finish * (.87 + .73 * finish);
     const farDepth = edgeRadius / centerRadius;
@@ -173,14 +221,14 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
       for (const [i, { img }] of band.entries()) {
         const panelAngle = TAU / band.length;
         const angle = i * panelAngle;
-        const end = angle + panelAngle - .003;
+        const endAngle = angle + panelAngle - .003;
         ctx.save();
         ctx.beginPath();
-        ctx.arc(0, 0, outer, angle, end);
-        ctx.arc(0, 0, inner, end, angle, true);
+        ctx.arc(0, 0, outer, angle, endAngle);
+        ctx.arc(0, 0, inner, endAngle, angle, true);
         ctx.closePath();
         ctx.clip();
-        ctx.rotate((angle + end) / 2 + Math.PI / 2);
+        ctx.rotate((angle + endAngle) / 2 + Math.PI / 2);
         const w = outer * 2 * Math.sin(Math.min(Math.PI / 2, panelAngle / 2)) + 4;
         const top = -outer - 2;
         const h = (band.length === 1 ? outer : -inner * Math.cos(panelAngle / 2)) - top + 2;
@@ -210,20 +258,62 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     ctx.fillStyle = glow;
     ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
     ctx.restore();
+  }
+
+  function scene(now) {
+    const delta = last ? now - last : 0;
+    last = now;
+    elapsed += delta;
+    const ringTotal = Math.ceil(activeStories.length / panelCount);
+    if (!closing) {
+      const end = Math.max(0, ringTotal - (archiveMore ? 1.15 : 1.4));
+      distance = fullFlight ? Math.min(end, distance + Math.min(delta, 75) / 1320)
+        : 0;
+      if (!archiveMore && !archiveRequest && elapsed >= (fullFlight ? 2200 : introTime) && (!fullFlight || distance >= end)) closing = elapsed;
+    }
+    const front = Math.floor(distance);
+    if (fullFlight && archiveMore && (front + depthWindow + 1) * panelCount >= activeStories.length) loadArchivePage();
+    if (fullFlight && front !== preparedRing) {
+      const start = Math.max(0, front - 1) * panelCount;
+      prepare(activeStories.slice(start, start + textureWindow));
+      preparedRing = front;
+    }
+    const finish = closing ? clamp((elapsed - closing) / revealTime) : 0;
+    const zoom = ease(finish);
+    const progress = clamp(elapsed / introTime);
+    if (renderer && !fullFlight) {
+      renderer.render({ elapsed, progress, zoom });
+    } else if (ctx) {
+      render2D(front, ringTotal, progress, finish, zoom);
+    }
     const approach = fullFlight ? zoom : ease((progress - .62 + finish * .38) / .76);
-    clock.style.scale = String(.055 + approach * .65);
-    clock.style.opacity = String(1 - ease((finish - .25) / .55));
+    if (clock) {
+      clock.style.scale = String(.055 + approach * .65);
+      clock.style.opacity = String(1 - ease((finish - .25) / .55));
+    }
     dialog.style.opacity = String(1 - ease((finish - .68) / .32));
     if (finish < 1) frame = requestAnimationFrame(scene);
     else dialog.close('finished');
   }
 
-  function archivePhotos(front, ringTotal) {
-    const end = Math.min(front + depthWindow, ringTotal) * panelCount;
-    const ready = (stories) => stories.map(({ cover }) => textures.get(cover))
-      .filter((texture) => texture?.img.naturalWidth && Number.isFinite(texture.readyAt));
-    const photos = ready(activeStories.slice(front * panelCount, end));
-    return photos.length || front === 0 ? photos : ready(activeStories.slice((front - 1) * panelCount, front * panelCount));
+  function setupRenderer(fullArchive, decoded) {
+    if (fullArchive || webglDisabled) {
+      return swapTo2DCanvas();
+    }
+    if (ctx) {
+      ctx = null;
+      replaceCanvas();
+      fit();
+    }
+    if (!renderer) {
+      renderer = createTunnel3D(canvas, handleContextLost);
+    }
+    if (renderer) {
+      renderer.resize(width, height);
+      if (renderer.beginIntro(decoded)) return true;
+    }
+    webglDisabled = true;
+    return swapTo2DCanvas();
   }
 
   async function play(auto, fullArchive = false) {
@@ -234,17 +324,19 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     activeStories = [];
     appendStories(fullArchive ? readStories() : readIntro());
     if (!activeStories.length) return;
-    prepare(activeStories.slice(0, fullArchive ? firstFlightPhotos : 42));
+    prepare(activeStories.slice(0, fullArchive ? firstFlightPhotos : introDeckLimit), !fullArchive && !webglDisabled);
     running = true;
     const clockModule = import('./tunnel-clock.js').catch(() => null);
     let readyClock;
     await Promise.all([
-      warmFrame(fullArchive ? 24 : 32),
+      warmFrame(fullArchive ? 24 : introSoftTarget, fullArchive ? firstFlightPhotos : introDeckLimit),
       Promise.race([clockModule.then((module) => { readyClock = module; }),
         new Promise((resolve) => setTimeout(resolve, 1200))]),
     ]);
-    // Freeze the intro deck before playback so a late decode cannot move a tile.
-    const decoded = [...textures.values()].filter((texture) => Number.isFinite(texture.readyAt));
+    // Freeze the intro deck before playback so a late decode cannot move or repeat a tile.
+    const decoded = [...textures.values()]
+      .filter((texture) => texture.img.naturalWidth > 0 && Number.isFinite(texture.readyAt))
+      .slice(0, introDeckLimit);
     if (!decoded.length || reduced.matches || document.hidden || (auto && (decoded.length < Math.min(10, textures.size)
         || scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]')))) {
       running = false;
@@ -253,8 +345,10 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     }
     unmountClock = readyClock?.mountClock(clock);
     introPhotos = fullArchive ? [] : decoded;
-    clock.style.scale = '.055';
-    clock.style.opacity = '1';
+    if (clock) {
+      clock.style.scale = '.055';
+      clock.style.opacity = '1';
+    }
     returnFocus = auto ? null : fullArchive ? archive : replay;
     dialog.style.opacity = '1';
     dialog.showModal();
@@ -270,10 +364,14 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     archivePage = 0;
     archiveMore = fullArchive;
     fullFlight = fullArchive;
+    if (!setupRenderer(fullArchive, decoded)) {
+      dialog.close('unavailable');
+      return;
+    }
     frame = requestAnimationFrame(scene);
   }
 
-  dialog.querySelector('[data-tunnel-skip]').addEventListener('click', () => dialog.close('skipped'));
+  dialog.querySelector('[data-tunnel-skip]')?.addEventListener('click', () => dialog.close('skipped'));
   dialog.addEventListener('close', () => {
     cancelAnimationFrame(frame);
     archiveRequest?.abort();
@@ -281,6 +379,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     running = false;
     unmountClock?.();
     unmountClock = undefined;
+    renderer?.dispose();
     textures.clear();
     introPhotos = [];
     dialog.style.opacity = '1';
