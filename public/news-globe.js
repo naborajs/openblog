@@ -1,4 +1,4 @@
-import { mountNewsTunnel } from './news-tunnel.js?v=cylinder-flight';
+import { mountNewsTunnel } from './news-tunnel.js?v=vanishing-wall';
 
 const region = document.querySelector('[data-news-globe]');
 const stage = region.querySelector('[data-news-orbit]');
@@ -253,7 +253,7 @@ function readIntro() {
   const latest = readNews();
   const guides = catalog.filter((story) => story.section !== 'news');
   const reports = [...latest, ...catalog.filter((story) => story.section === 'news' && !latest.some((item) => item.slug === story.slug))];
-  return reports.flatMap((story, index) => index % 5 === 0 && guides.length ? [story, guides.shift()] : [story])
+  return reports.flatMap((story, index) => index % 4 === 0 && guides.length ? [story, guides.shift()] : [story])
     .concat(guides).slice(0, 68);
 }
 mountNewsTunnel(readNews, coverUrl, readIntro);
