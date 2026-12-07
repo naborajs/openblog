@@ -42,8 +42,9 @@ void main() {
   float nearFade = smoothstep(0.05, 0.20, vDepth);
   float depthFog = exp(-max(0.0, vDepth - 4.5) * 0.045);
   vec3 fogColor = mix(vec3(0.075, 0.082, 0.115), vec3(0.99, 0.96, 0.87), uReveal * 0.72);
-  vec3 lit = mix(fogColor, tex.rgb * shade, clamp(depthFog, 0.58, 1.0));
-  lit = mix(lit, vec3(1.0, 0.973, 0.89), uReveal * 0.52);
+  vec3 photo = tex.rgb * (1.0 - 0.15 * smoothstep(0.52, 1.0, max(max(tex.r, tex.g), tex.b)));
+  vec3 lit = mix(fogColor, photo * shade, clamp(depthFog, 0.58, 1.0));
+  lit = mix(lit, vec3(1.0, 0.973, 0.89), uReveal * uReveal * 0.32);
   gl_FragColor = vec4(lit, nearFade);
 }
 `;
@@ -199,7 +200,7 @@ function drawCoverCell(ctx, img, dx, dy, dw, dh, targetAspect) {
 }
 
 function distributeRings(count) {
-  const ringCount = Math.min(9, Math.max(1, Math.round(count / 9)));
+  const ringCount = Math.min(11, Math.max(1, Math.round(count / 9)));
   const base = Math.floor(count / ringCount);
   const extra = count % ringCount;
   const sizes = [];
@@ -468,7 +469,7 @@ export function createTunnel3D(canvas, onContextLost) {
   function beginIntro(photos) {
     disposeBatches();
     if (!photos.length || contextLost) return false;
-    const capped = photos.slice(0, 64);
+    const capped = photos;
     const ringSizes = distributeRings(capped.length);
     totalIntroRings = ringSizes.length;
 
@@ -482,8 +483,9 @@ export function createTunnel3D(canvas, onContextLost) {
     const useLargeAtlas = maxTexSize >= 2048 && capped.length > 16;
     if (useLargeAtlas) {
       const cols = 8;
-      const rows = capped.length <= 32 ? 4 : 8;
-      const slots = paintAtlas(capped, cols, rows, 256, aspects);
+      const rows = 2 ** Math.ceil(Math.log2(Math.ceil(capped.length / cols)));
+      const cellSize = Math.min(256, maxTexSize / Math.max(cols, rows));
+      const slots = paintAtlas(capped, cols, rows, cellSize, aspects);
       const allVertices = [];
       const allIndices = [];
       let vertexBase = 0;
@@ -557,19 +559,19 @@ export function createTunnel3D(canvas, onContextLost) {
     const rings = Math.max(1, totalIntroRings);
     const tunnelDepth = (rings - 1) * RING_STEP + TILE_DEPTH;
     const startZ = -.08;
-    const minVisibleWall = Math.min(tunnelDepth * 0.72, 4.6 * RING_STEP);
+    const minVisibleWall = Math.min(tunnelDepth * 0.68, 3.9 * RING_STEP);
     const introEndZ = Math.min(startZ - 0.55, -tunnelDepth + minVisibleWall);
     const remainingAhead = tunnelDepth + introEndZ;
     const keepAtReveal = Math.min(remainingAhead * 0.65, 2.6 * RING_STEP);
     const maxRevealTravel = Math.max(0.25, Math.min(1.55, remainingAhead - keepAtReveal));
-    const flight = Math.pow(progress, 1.08);
+    const flight = Math.pow(progress, 1.04);
     const camZ = startZ + (introEndZ - startZ) * flight - zoom * maxRevealTravel;
 
     const damp = 1 - zoom * 0.85;
     const swayX = 0.045 * Math.sin(elapsed * 0.00088) * damp;
     const swayY = -.24 * Math.exp(-elapsed / 2100) + 0.032 * Math.sin(elapsed * 0.00068) * damp;
     const roll = (0.062 * Math.sin(elapsed * 0.00072) + 0.022 * Math.sin(elapsed * 0.00135)) * (1 - 0.65 * zoom);
-    setLookAtRoll(viewMatrix, swayX, swayY, camZ, swayX * 0.2, swayY * 0.2, camZ - 3.0, roll);
+    setLookAtRoll(viewMatrix, swayX, swayY, camZ, 0, 0, -tunnelDepth, roll);
 
     gl.clearColor(0.039, 0.047, 0.075, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -627,12 +629,13 @@ export function createTunnel3D(canvas, onContextLost) {
     gl.uniform1f(glowLoc.uAspect, aspect);
     gl.uniform1f(glowLoc.uRadius, baseRadius + maxGlowRadius * zoom * 1.35);
     gl.uniform1f(glowLoc.uAlpha, zoom);
-    gl.uniform2f(glowLoc.uCenter, -swayX * 0.06, -swayY * 0.06);
+    gl.uniform2f(glowLoc.uCenter, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, glowVbo);
     gl.enableVertexAttribArray(glowLoc.aPos);
     gl.vertexAttribPointer(glowLoc.aPos, 2, gl.FLOAT, false, 0, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.disableVertexAttribArray(glowLoc.aPos);
+    return .055 * (tunnelDepth + startZ) / Math.max(.25, Math.hypot(swayX, swayY, tunnelDepth + camZ));
   }
 
   function dispose() {
