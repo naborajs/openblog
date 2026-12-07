@@ -1,4 +1,4 @@
-import { mountNewsTunnel } from './news-tunnel.js?v=forward-flight';
+import { mountNewsTunnel } from './news-tunnel.js?v=continuous-flight';
 
 const region = document.querySelector('[data-news-globe]');
 const stage = region.querySelector('[data-news-orbit]');
