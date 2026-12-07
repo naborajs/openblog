@@ -145,7 +145,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     const zoom = ease(finish);
     const edgeRadius = Math.hypot(width, height) * .51;
     const centerRadius = Math.min(width, height) * .024;
-    const rotation = (elapsed * .00044 + zoom * .25) % TAU;
+    const rotation = .13 * (1 - Math.exp(-elapsed / 2400));
     let photos = [];
     for (let ring = front; ring < Math.min(front + depthWindow, ringTotal); ring++) {
       photos.push(...activeStories.slice(ring * panelCount, (ring + 1) * panelCount)
@@ -157,19 +157,26 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
         .map(({ cover }) => textures.get(cover))
         .filter((texture) => texture?.img.naturalWidth && Number.isFinite(texture.readyAt));
     }
-    // Keep the vanishing point fixed as the camera expands the foreground bands.
+    // Project fixed depth planes from an advancing camera. Near bands pass
+    // beyond the screen while the far bands still converge at the clock.
     const bandCount = Math.min(7, Math.max(1, Math.floor(photos.length / 3)));
-    const flight = fullFlight ? 1 - Math.exp(-distance) : distance;
-    const perspective = 1.05 + flight * .46 + zoom * .72;
-    const radiusAt = (index) => edgeRadius * (centerRadius / edgeRadius) ** ((index / bandCount) ** perspective);
+    const progress = clamp(elapsed / introTime);
+    const flight = fullFlight ? 1 - Math.exp(-distance) : progress ** 1.45;
+    const camera = flight * 4.5 + zoom * 2;
+    const farDepth = edgeRadius / centerRadius;
+    const radiusAt = (index) => {
+      const depth = farDepth ** (index / bandCount);
+      return edgeRadius / Math.max(.45, depth - camera);
+    };
     ctx.fillStyle = '#0a0b10';
     ctx.fillRect(0, 0, width, height);
     ctx.save();
     ctx.translate(width * .5, height * .5);
     for (let ring = 0; ring < bandCount && photos.length; ring++) {
-      const band = photos.slice(Math.floor(ring * photos.length / bandCount), Math.floor((ring + 1) * photos.length / bandCount));
-      const outer = radiusAt(ring);
       const inner = radiusAt(ring + 1);
+      if (inner >= edgeRadius) continue;
+      const outer = radiusAt(ring);
+      const band = photos.slice(Math.floor(ring * photos.length / bandCount), Math.floor((ring + 1) * photos.length / bandCount));
       ctx.save();
       ctx.rotate(rotation + (front + ring) * .14);
       for (const [i, { img }] of band.entries()) {
