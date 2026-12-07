@@ -1,10 +1,10 @@
-import { createTunnel3D } from './news-tunnel-3d.js?v=vanishing-wall';
+import { createTunnel3D } from './news-tunnel-3d.js?v=local-clock-flight';
 
 const TAU = Math.PI * 2;
 const panelCount = 14;
 const firstFlightPhotos = panelCount * 2;
-const introDeckLimit = 64;
-const introSoftTarget = 48;
+const introDeckLimit = 88;
+const introSoftTarget = 64;
 const depthWindow = 8;
 const textureWindow = 68;
 const archivePageSize = 30;
@@ -100,7 +100,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
         img.crossOrigin = 'anonymous';
       }
       img.decoding = 'async';
-      img.fetchPriority = index < firstFlightPhotos ? 'high' : 'auto';
+      img.fetchPriority = index < firstFlightPhotos + panelCount ? 'high' : 'auto';
       img.src = resolved;
       const texture = { img, readyAt: Infinity, decoded: null };
       texture.decoded = img.decode().then(() => {
@@ -125,7 +125,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
         clearTimeout(grace);
         resolve();
       };
-      const deadline = setTimeout(finishWait, 3200);
+      const deadline = setTimeout(finishWait, 3800);
       let ready = 0;
       let completed = 0;
       for (const texture of leading) {
@@ -139,7 +139,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
               return;
             }
             if (ready >= soft && !grace) {
-              grace = setTimeout(finishWait, 450);
+              grace = setTimeout(finishWait, 600);
             }
           }
           if (completed >= leading.length) finishWait();
@@ -281,14 +281,15 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     const finish = closing ? clamp((elapsed - closing) / revealTime) : 0;
     const zoom = ease(finish);
     const progress = clamp(elapsed / introTime);
+    let projectedClockScale;
     if (renderer && !fullFlight) {
-      renderer.render({ elapsed, progress, zoom });
+      projectedClockScale = renderer.render({ elapsed, progress, zoom });
     } else if (ctx) {
       render2D(front, ringTotal, progress, finish, zoom);
     }
     const approach = fullFlight ? zoom : ease((progress - .62 + finish * .38) / .76);
     if (clock) {
-      clock.style.scale = String(.055 + approach * .65);
+      clock.style.scale = String(projectedClockScale ?? (.055 + approach * .65));
       clock.style.opacity = String(1 - ease((finish - .25) / .55));
     }
     dialog.style.opacity = String(1 - ease((finish - .68) / .32));
