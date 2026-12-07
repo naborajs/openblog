@@ -1,11 +1,11 @@
 const TAU = Math.PI * 2;
-const CYLINDER_RADIUS = 1.0;
-const ANGULAR_FILL = 0.98;
+const CYLINDER_RADIUS = 1.16;
+const ANGULAR_FILL = 0.992;
 const RING_STEP = 1.45;
-const TILE_DEPTH = RING_STEP * 0.975;
-const ARC_SEGMENTS = 5;
+const TILE_DEPTH = RING_STEP * 0.994;
+const ARC_SEGMENTS = 8;
 const FLOATS_PER_VERTEX = 7; // x, y, z, u, v, tileU, tileV
-const SHELL_RADIUS = 1.015;
+const SHELL_RADIUS = CYLINDER_RADIUS + .015;
 const SHELL_RINGS = 32;
 const SHELL_SLICES = 28;
 
@@ -199,7 +199,7 @@ function drawCoverCell(ctx, img, dx, dy, dw, dh, targetAspect) {
 }
 
 function distributeRings(count) {
-  const ringCount = Math.min(9, Math.max(1, Math.round(count / 7)));
+  const ringCount = Math.min(9, Math.max(1, Math.round(count / 9)));
   const base = Math.floor(count / ringCount);
   const extra = count % ringCount;
   const sizes = [];
@@ -239,11 +239,20 @@ function buildShellGeometry() {
   };
 }
 
-function buildRingMesh(ringIndex, count, slots) {
+function wallRadius(boundary, ringCount) {
+  // The far wall closes around the vanishing point instead of exposing a cap.
+  const taper = Math.min(3, ringCount);
+  const remaining = Math.max(0, Math.min(1, (ringCount - boundary) / taper));
+  return CYLINDER_RADIUS * Math.max(.008, remaining ** .8);
+}
+
+function buildRingMesh(ringIndex, count, slots, ringCount) {
   const vertices = new Float32Array(count * (ARC_SEGMENTS + 1) * 2 * FLOATS_PER_VERTEX);
   const indices = new Uint16Array(count * ARC_SEGMENTS * 6);
   const zNear = -ringIndex * RING_STEP;
   const zFar = zNear - TILE_DEPTH;
+  const nearRadius = wallRadius(ringIndex, ringCount);
+  const farRadius = wallRadius(ringIndex + 1, ringCount);
   const spacing = TAU / count;
   const stagger = (ringIndex % 2) * spacing * 0.5;
   const halfArc = spacing * ANGULAR_FILL * 0.5;
@@ -261,13 +270,13 @@ function buildRingMesh(ringIndex, count, slots) {
     for (let s = 0; s <= ARC_SEGMENTS; s++) {
       const t = s / ARC_SEGMENTS;
       const theta = thetaStart + (thetaEnd - thetaStart) * t;
-      const x = CYLINDER_RADIUS * Math.cos(theta);
-      const y = CYLINDER_RADIUS * Math.sin(theta);
+      const x = Math.cos(theta);
+      const y = Math.sin(theta);
       const u = slot.u0 + (slot.u1 - slot.u0) * t;
 
       // Near edge (top of photo)
-      vertices[vOffset++] = x;
-      vertices[vOffset++] = y;
+      vertices[vOffset++] = nearRadius * x;
+      vertices[vOffset++] = nearRadius * y;
       vertices[vOffset++] = zNear;
       vertices[vOffset++] = u;
       vertices[vOffset++] = slot.v0;
@@ -275,8 +284,8 @@ function buildRingMesh(ringIndex, count, slots) {
       vertices[vOffset++] = 0;
 
       // Far edge (bottom of photo)
-      vertices[vOffset++] = x;
-      vertices[vOffset++] = y;
+      vertices[vOffset++] = farRadius * x;
+      vertices[vOffset++] = farRadius * y;
       vertices[vOffset++] = zFar;
       vertices[vOffset++] = u;
       vertices[vOffset++] = slot.v1;
@@ -464,8 +473,9 @@ export function createTunnel3D(canvas, onContextLost) {
     totalIntroRings = ringSizes.length;
 
     const aspects = [];
-    for (const count of ringSizes) {
-      const tileAspect = ((TAU / count) * ANGULAR_FILL) / TILE_DEPTH;
+    for (const [ring, count] of ringSizes.entries()) {
+      const radius = (wallRadius(ring, ringSizes.length) + wallRadius(ring + 1, ringSizes.length)) / 2;
+      const tileAspect = ((TAU / count) * radius * ANGULAR_FILL) / TILE_DEPTH;
       for (let i = 0; i < count; i++) aspects.push(tileAspect);
     }
 
@@ -480,7 +490,7 @@ export function createTunnel3D(canvas, onContextLost) {
       let offset = 0;
       for (let r = 0; r < ringSizes.length; r++) {
         const count = ringSizes[r];
-        const mesh = buildRingMesh(r, count, slots.slice(offset, offset + count));
+        const mesh = buildRingMesh(r, count, slots.slice(offset, offset + count), ringSizes.length);
         for (let i = 0; i < mesh.vertices.length; i++) allVertices.push(mesh.vertices[i]);
         for (let i = 0; i < mesh.indices.length; i++) allIndices.push(mesh.indices[i] + vertexBase);
         vertexBase += mesh.vertices.length / FLOATS_PER_VERTEX;
@@ -505,7 +515,7 @@ export function createTunnel3D(canvas, onContextLost) {
       const slice = capped.slice(offset, offset + count);
       const sliceAspects = aspects.slice(offset, offset + count);
       const slots = paintAtlas(slice, 4, 4, cellSize, sliceAspects);
-      const batch = uploadBatch(buildRingMesh(r, count, slots));
+      const batch = uploadBatch(buildRingMesh(r, count, slots, ringSizes.length));
       if (!batch) {
         disposeBatches();
         return false;
@@ -546,7 +556,7 @@ export function createTunnel3D(canvas, onContextLost) {
 
     const rings = Math.max(1, totalIntroRings);
     const tunnelDepth = (rings - 1) * RING_STEP + TILE_DEPTH;
-    const startZ = rings === 1 ? 1.45 : rings === 2 ? 1.35 : 1.25;
+    const startZ = -.08;
     const minVisibleWall = Math.min(tunnelDepth * 0.72, 4.6 * RING_STEP);
     const introEndZ = Math.min(startZ - 0.55, -tunnelDepth + minVisibleWall);
     const remainingAhead = tunnelDepth + introEndZ;
@@ -557,7 +567,7 @@ export function createTunnel3D(canvas, onContextLost) {
 
     const damp = 1 - zoom * 0.85;
     const swayX = 0.045 * Math.sin(elapsed * 0.00088) * damp;
-    const swayY = 0.032 * Math.cos(elapsed * 0.00068) * damp;
+    const swayY = -.24 * Math.exp(-elapsed / 2100) + 0.032 * Math.sin(elapsed * 0.00068) * damp;
     const roll = (0.062 * Math.sin(elapsed * 0.00072) + 0.022 * Math.sin(elapsed * 0.00135)) * (1 - 0.65 * zoom);
     setLookAtRoll(viewMatrix, swayX, swayY, camZ, swayX * 0.2, swayY * 0.2, camZ - 3.0, roll);
 
@@ -613,10 +623,10 @@ export function createTunnel3D(canvas, onContextLost) {
     gl.disable(gl.DEPTH_TEST);
     gl.useProgram(glowProg);
     const maxGlowRadius = Math.hypot(aspect, 1) * 1.48;
-    const baseRadius = 0.085;
+    const baseRadius = 0.005;
     gl.uniform1f(glowLoc.uAspect, aspect);
     gl.uniform1f(glowLoc.uRadius, baseRadius + maxGlowRadius * zoom * 1.35);
-    gl.uniform1f(glowLoc.uAlpha, 0.36 + 0.64 * zoom);
+    gl.uniform1f(glowLoc.uAlpha, zoom);
     gl.uniform2f(glowLoc.uCenter, -swayX * 0.06, -swayY * 0.06);
     gl.bindBuffer(gl.ARRAY_BUFFER, glowVbo);
     gl.enableVertexAttribArray(glowLoc.aPos);
