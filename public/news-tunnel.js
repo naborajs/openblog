@@ -4,8 +4,8 @@ const firstFlightPhotos = panelCount * 2;
 const depthWindow = 8;
 const textureWindow = 68;
 const archivePageSize = 30;
-const introTime = 3550;
-const revealTime = 820;
+const introTime = 5700;
+const revealTime = 900;
 const clamp = (value) => Math.max(0, Math.min(value, 1));
 const ease = (value) => clamp(value) ** 2 * (3 - 2 * clamp(value));
 
@@ -46,6 +46,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
   let width;
   let height;
   let fullFlight = false;
+  let introPhotos = [];
 
   function appendStories(stories) {
     for (const story of stories) {
@@ -97,9 +98,9 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     }
   }
 
-  function warmFrame() {
+  function warmFrame(targetCount) {
     const leading = [...textures.values()];
-    const target = Math.min(firstFlightPhotos - 4, leading.length);
+    const target = Math.min(targetCount, leading.length);
     if (!target) return Promise.resolve();
     return new Promise((resolve) => {
       const deadline = setTimeout(resolve, 3200);
@@ -131,12 +132,12 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     if (!closing) {
       const end = Math.max(0, ringTotal - (archiveMore ? 1.15 : 1.4));
       distance = fullFlight ? Math.min(end, distance + Math.min(delta, 75) / 1320)
-        : .85 * ease(elapsed / introTime);
+        : 0;
       if (!archiveMore && !archiveRequest && elapsed >= (fullFlight ? 2200 : introTime) && (!fullFlight || distance >= end)) closing = elapsed;
     }
     const front = Math.floor(distance);
     if (archiveMore && (front + depthWindow + 1) * panelCount >= activeStories.length) loadArchivePage();
-    if (front !== preparedRing) {
+    if (fullFlight && front !== preparedRing) {
       const start = Math.max(0, front - 1) * panelCount;
       prepare(activeStories.slice(start, start + textureWindow));
       preparedRing = front;
@@ -146,23 +147,13 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     const edgeRadius = Math.hypot(width, height) * .51;
     const centerRadius = Math.min(width, height) * .024;
     const rotation = .13 * (1 - Math.exp(-elapsed / 2400));
-    let photos = [];
-    for (let ring = front; ring < Math.min(front + depthWindow, ringTotal); ring++) {
-      photos.push(...activeStories.slice(ring * panelCount, (ring + 1) * panelCount)
-        .map(({ cover }) => textures.get(cover))
-        .filter((texture) => texture?.img.naturalWidth && Number.isFinite(texture.readyAt)));
-    }
-    if (!photos.length && front > 0) {
-      photos = activeStories.slice((front - 1) * panelCount, front * panelCount)
-        .map(({ cover }) => textures.get(cover))
-        .filter((texture) => texture?.img.naturalWidth && Number.isFinite(texture.readyAt));
-    }
+    const photos = fullFlight ? archivePhotos(front, ringTotal) : introPhotos;
     // Project fixed depth planes from an advancing camera. Near bands pass
     // beyond the screen while the far bands still converge at the clock.
     const bandCount = Math.min(7, Math.max(1, Math.floor(photos.length / 3)));
     const progress = clamp(elapsed / introTime);
-    const flight = fullFlight ? 1 - Math.exp(-distance) : progress ** 1.45;
-    const camera = flight * 4.5 + zoom * 2;
+    const flight = fullFlight ? 1 - Math.exp(-distance) : progress ** 1.22;
+    const camera = flight * 4.5 + finish * (.87 + .73 * finish);
     const farDepth = edgeRadius / centerRadius;
     const radiusAt = (index) => {
       const depth = farDepth ** (index / bandCount);
@@ -219,10 +210,20 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     ctx.fillStyle = glow;
     ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
     ctx.restore();
-    clock.style.opacity = String(1 - ease(finish / .6));
+    const approach = fullFlight ? zoom : ease((progress - .62 + finish * .38) / .76);
+    clock.style.scale = String(.055 + approach * .65);
+    clock.style.opacity = String(1 - ease((finish - .25) / .55));
     dialog.style.opacity = String(1 - ease((finish - .68) / .32));
     if (finish < 1) frame = requestAnimationFrame(scene);
     else dialog.close('finished');
+  }
+
+  function archivePhotos(front, ringTotal) {
+    const end = Math.min(front + depthWindow, ringTotal) * panelCount;
+    const ready = (stories) => stories.map(({ cover }) => textures.get(cover))
+      .filter((texture) => texture?.img.naturalWidth && Number.isFinite(texture.readyAt));
+    const photos = ready(activeStories.slice(front * panelCount, end));
+    return photos.length || front === 0 ? photos : ready(activeStories.slice((front - 1) * panelCount, front * panelCount));
   }
 
   async function play(auto, fullArchive = false) {
@@ -233,25 +234,26 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     activeStories = [];
     appendStories(fullArchive ? readStories() : readIntro());
     if (!activeStories.length) return;
-    // Paint the first two rings before queuing images deeper in the scene.
-    prepare(activeStories.slice(0, firstFlightPhotos));
+    prepare(activeStories.slice(0, fullArchive ? firstFlightPhotos : 42));
     running = true;
     const clockModule = import('./tunnel-clock.js').catch(() => null);
     let readyClock;
     await Promise.all([
-      warmFrame(),
+      warmFrame(fullArchive ? 24 : 32),
       Promise.race([clockModule.then((module) => { readyClock = module; }),
         new Promise((resolve) => setTimeout(resolve, 1200))]),
     ]);
-    const readyCovers = [...textures.values()].filter((texture) => Number.isFinite(texture.readyAt)).length;
-    if (reduced.matches || document.hidden || (auto && (readyCovers < Math.min(6, textures.size)
+    // Freeze the intro deck before playback so a late decode cannot move a tile.
+    const decoded = [...textures.values()].filter((texture) => Number.isFinite(texture.readyAt));
+    if (!decoded.length || reduced.matches || document.hidden || (auto && (decoded.length < Math.min(10, textures.size)
         || scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]')))) {
       running = false;
       textures.clear();
       return;
     }
     unmountClock = readyClock?.mountClock(clock);
-    clock.style.scale = '.13';
+    introPhotos = fullArchive ? [] : decoded;
+    clock.style.scale = '.055';
     clock.style.opacity = '1';
     returnFocus = auto ? null : fullArchive ? archive : replay;
     dialog.style.opacity = '1';
@@ -280,6 +282,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     unmountClock?.();
     unmountClock = undefined;
     textures.clear();
+    introPhotos = [];
     dialog.style.opacity = '1';
     returnFocus?.focus({ preventScroll: true });
   });
