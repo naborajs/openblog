@@ -49,7 +49,7 @@ ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
 <link rel="stylesheet" href="/styles.css?v=warm-flight-iris"><script defer src="/interactions.js?v=archive-flight"></script>
-${active === 'home' ? '<link rel="modulepreload" href="/tunnel-clock.js"><script type="module" src="/news-globe.js?v=vanishing-wall"></script>' : ''}
+${active === 'home' ? '<link rel="modulepreload" href="/tunnel-clock.js"><script type="module" src="/news-globe.js?v=local-clock-flight"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
