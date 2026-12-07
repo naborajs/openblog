@@ -683,7 +683,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const [teaching, findOut, news, trending] = await Promise.all([
           store.articles({ section: 'teaching', limit: 3 }),
           store.articles({ section: 'find-out', limit: 3 }),
-          store.articles({ section: 'news', limit: 62 }),
+          store.articles({ section: 'news', limit: 82 }),
           store.popularArticles('trending'),
         ]);
         const blogs = [...teaching, ...findOut].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
