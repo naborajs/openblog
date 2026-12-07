@@ -143,42 +143,39 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     }
     const finish = closing ? clamp((elapsed - closing) / revealTime) : 0;
     const zoom = ease(finish);
-    const span = Math.hypot(width, height) * .53;
+    const edgeRadius = Math.hypot(width, height) * .51;
+    const centerRadius = Math.min(width, height) * .024;
     const rotation = (elapsed * .00044 + zoom * .25) % TAU;
-    const rings = [];
+    let photos = [];
     for (let ring = front; ring < Math.min(front + depthWindow, ringTotal); ring++) {
-      const photos = activeStories.slice(ring * panelCount, (ring + 1) * panelCount)
+      photos.push(...activeStories.slice(ring * panelCount, (ring + 1) * panelCount)
+        .map(({ cover }) => textures.get(cover))
+        .filter((texture) => texture?.img.naturalWidth && Number.isFinite(texture.readyAt)));
+    }
+    if (!photos.length && front > 0) {
+      photos = activeStories.slice((front - 1) * panelCount, front * panelCount)
         .map(({ cover }) => textures.get(cover))
         .filter((texture) => texture?.img.naturalWidth && Number.isFinite(texture.readyAt));
-      if (photos.length) rings.push(photos);
     }
-    if (!rings.length && front > 0) {
-      const previous = activeStories.slice((front - 1) * panelCount, front * panelCount)
-        .map(({ cover }) => textures.get(cover))
-        .filter((texture) => texture?.img.naturalWidth && Number.isFinite(texture.readyAt));
-      if (previous.length) rings.push(previous);
-    }
-    const firstDepth = .7 - (distance - front) * .34;
-    const lastDepth = firstDepth + Math.max(1, rings.length) * .34;
-    const focal = Math.min(span * .65 * (1 + zoom * .84), Math.min(width, height) * .38 * lastDepth);
-    const irisRadius = focal / lastDepth;
-    ctx.fillStyle = '#18130f';
+    // Keep the vanishing point fixed as the camera expands the foreground bands.
+    const bandCount = Math.min(7, Math.max(1, Math.floor(photos.length / 3)));
+    const flight = fullFlight ? 1 - Math.exp(-distance) : distance;
+    const perspective = 1.05 + flight * .46 + zoom * .72;
+    const radiusAt = (index) => edgeRadius * (centerRadius / edgeRadius) ** ((index / bandCount) ** perspective);
+    ctx.fillStyle = '#0a0b10';
     ctx.fillRect(0, 0, width, height);
     ctx.save();
     ctx.translate(width * .5, height * .5);
-    ctx.globalAlpha = 1 - zoom * .75;
-    for (let ring = rings.length - 1; ring >= 0; ring--) {
-      const photos = rings[ring];
-      const depth = firstDepth + ring * .34;
-      const outer = focal / depth;
-      const inner = focal / (depth + .34);
-      if (inner > span * 1.05) continue;
+    for (let ring = 0; ring < bandCount && photos.length; ring++) {
+      const band = photos.slice(Math.floor(ring * photos.length / bandCount), Math.floor((ring + 1) * photos.length / bandCount));
+      const outer = radiusAt(ring);
+      const inner = radiusAt(ring + 1);
       ctx.save();
       ctx.rotate(rotation + (front + ring) * .14);
-      for (const [i, { img }] of photos.entries()) {
-        const panelAngle = TAU / photos.length;
+      for (const [i, { img }] of band.entries()) {
+        const panelAngle = TAU / band.length;
         const angle = i * panelAngle;
-        const end = angle + panelAngle - .008;
+        const end = angle + panelAngle - .003;
         ctx.save();
         ctx.beginPath();
         ctx.arc(0, 0, outer, angle, end);
@@ -188,7 +185,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
         ctx.rotate((angle + end) / 2 + Math.PI / 2);
         const w = outer * 2 * Math.sin(Math.min(Math.PI / 2, panelAngle / 2)) + 4;
         const top = -outer - 2;
-        const h = (photos.length === 1 ? outer : -inner * Math.cos(panelAngle / 2)) - top + 2;
+        const h = (band.length === 1 ? outer : -inner * Math.cos(panelAngle / 2)) - top + 2;
         const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
         const iw = img.naturalWidth * scale;
         const ih = img.naturalHeight * scale;
@@ -196,10 +193,9 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
         ctx.restore();
       }
       const shade = ctx.createRadialGradient(0, 0, inner, 0, 0, outer);
-      shade.addColorStop(0, '#110b09a8');
-      shade.addColorStop(.22, '#28180824');
-      shade.addColorStop(.92, '#ffffff00');
-      shade.addColorStop(1, '#eac47a48');
+      shade.addColorStop(0, '#090d1980');
+      shade.addColorStop(.24, '#090d191a');
+      shade.addColorStop(1, '#090d1900');
       ctx.fillStyle = shade;
       ctx.beginPath();
       ctx.arc(0, 0, outer, 0, TAU);
@@ -207,28 +203,17 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
       ctx.fill();
       ctx.restore();
     }
-    ctx.globalAlpha = 1;
-    const core = ctx.createRadialGradient(-irisRadius * .18, -irisRadius * .23, 0, 0, 0, irisRadius);
-    core.addColorStop(0, '#ffe39d');
-    core.addColorStop(.32, '#ad733b');
-    core.addColorStop(.76, '#3d271d');
-    core.addColorStop(.95, '#1e1513');
-    core.addColorStop(1, '#b18753');
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.arc(0, 0, irisRadius, 0, TAU);
-    ctx.fill();
-    const radius = irisRadius + Math.min(width, height) * zoom * .38;
+    const radius = centerRadius + edgeRadius * zoom * 1.9;
     const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-    glow.addColorStop(0, '#fff7c9');
-    glow.addColorStop(.35, '#ffe6a0d0');
-    glow.addColorStop(1, '#fff8e700');
-    ctx.globalAlpha = zoom;
+    glow.addColorStop(0, '#fffdf3');
+    glow.addColorStop(.5, '#fff5d6');
+    glow.addColorStop(1, '#fff5d600');
+    ctx.globalAlpha = .65 + .35 * zoom;
     ctx.fillStyle = glow;
     ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
     ctx.restore();
-    clock.style.scale = String(.25 + zoom * .75);
-    dialog.style.opacity = String(1 - ease((finish - .3) / .7));
+    clock.style.opacity = String(1 - ease(finish / .6));
+    dialog.style.opacity = String(1 - ease((finish - .68) / .32));
     if (finish < 1) frame = requestAnimationFrame(scene);
     else dialog.close('finished');
   }
@@ -259,6 +244,8 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
       return;
     }
     unmountClock = readyClock?.mountClock(clock);
+    clock.style.scale = '.13';
+    clock.style.opacity = '1';
     returnFocus = auto ? null : fullArchive ? archive : replay;
     dialog.style.opacity = '1';
     dialog.showModal();
