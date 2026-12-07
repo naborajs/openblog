@@ -1,4 +1,4 @@
-import { createTunnel3D } from './news-tunnel-3d.js';
+import { createTunnel3D } from './news-tunnel-3d.js?v=vanishing-wall';
 
 const TAU = Math.PI * 2;
 const panelCount = 14;
