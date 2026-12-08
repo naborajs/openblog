@@ -38,6 +38,8 @@ For news, verify a recent discrete event from original publishers, agencies, or 
 
 For teaching and explainers, lead with a useful answer, explain assumptions, include tested examples where relevant, and cite official documentation or other primary sources. Do not invent first-person experience, quotations, statistics, charts, or sources. Include a chart only when the cited data supports it. Keep the user's existing byline and article facts intact.
 
+For a geographic news event, identify where it happened or who was affected rather than using a publisher dateline or headquarters. Record a canonical name such as `City, Region, Country`, coordinates verified with a reliable geographic reference, and a `source_url` that exactly matches an article source supporting the location. If needed, include the geographic reference among the sources. Use approximate settlement-center coordinates for broad events; use precise incident coordinates only when a cited primary source establishes them and publishing that precision is appropriate. The API accepts up to eight verified locations, and place filters match the full canonical name or one comma-separated hierarchy part. Omit uncertain locations instead of guessing. Add a concise source-backed explanation of the local context, then verify the published API record and city/region/country filters.
+
 Publishing gates currently require a substantial article body (250+ words and two headings for news; 650+ words and three headings for other sections), three to twelve unique HTTPS sources across two or more hosts, a topic-relevant cover photo, attribution in the article, and no unresolved placeholders. These are minimum gates, not targets for filler. If any gate fails, do not publish.
 
 ## Photographs and rights
