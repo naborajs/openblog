@@ -1,14 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-labelledby="title">
-  <title id="title">OpenBlog connected world mark</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" role="img" aria-labelledby="openblog-mark-title">
+  <title id="openblog-mark-title">OpenBlog connected knowledge mark</title>
   <rect width="48" height="48" rx="12" fill="#050506"/>
-  <text x="24" y="29" text-anchor="middle" font-family="Georgia,serif" font-size="17" font-weight="700" letter-spacing="-1" fill="#fff" opacity=".3">NS</text>
-  <g fill="none" stroke="#fff" stroke-width="1.35">
-    <circle cx="24" cy="24" r="17"/>
-    <ellipse cx="24" cy="24" rx="8" ry="17"/>
-    <path d="M8 19c9 3.3 23 3.3 32 0M8 29c9-3.3 23-3.3 32 0"/>
+  <g fill="none" stroke="#fff" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8.5 12.5C14 11 20 13 24 17c4-4 10-6 15.5-4.5v23C34 34 28 33 24 29c-4 4-10 5-15.5 6.5z"/>
+    <path d="M14 29V19h3l14 11V19h3"/>
+    <path d="M14 24h7m6 0h7" stroke-width="1.7"/>
   </g>
-  <path d="M36 11.5 40 8" stroke="#1745aa" stroke-width="1.5"/>
-  <circle cx="40" cy="8" r="2.5" fill="#1745aa"/>
-  <path d="M11 36.5 7 40" stroke="#b51228" stroke-width="1.5"/>
-  <circle cx="7" cy="40" r="2.5" fill="#b51228"/>
+  <circle cx="8.5" cy="12.5" r="2.8" fill="#ff5964"/>
+  <circle cx="39.5" cy="12.5" r="2.8" fill="#8eafff"/>
+  <circle cx="24" cy="25" r="2.1" fill="#fff"/>
 </svg>
