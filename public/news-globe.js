@@ -10,6 +10,7 @@ const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 let stories = [...headlines.querySelectorAll('a')].map((link) => ({
   slug: link.dataset.slug, title: link.textContent, cover: link.dataset.cover, topic: link.dataset.topic,
   summary: link.dataset.summary, alt: link.dataset.alt, credit: JSON.parse(link.dataset.credit || 'null'),
+  locations: safeLocations(link.dataset.locations), published: link.dataset.published || '',
 }));
 let tiles = [];
 let inView = false;
@@ -32,6 +33,19 @@ function coverUrl(value) {
         url.protocol === location.protocol && url.port === location.port) return location.origin + url.pathname + url.search;
     return url.origin === location.origin || url.protocol === 'https:' ? url.href : '';
   } catch { return ''; }
+}
+
+function safeLocations(value) {
+  try {
+    const items = typeof value === 'string' ? JSON.parse(value || '[]') : value;
+    if (!Array.isArray(items)) return [];
+    return items.filter((item) => item?.verified === true && typeof item.name === 'string' &&
+      item.name.trim().length > 0 && item.name.trim().length <= 120 &&
+      Number.isFinite(item.latitude) && item.latitude >= -90 && item.latitude <= 90 &&
+      Number.isFinite(item.longitude) && item.longitude >= -180 && item.longitude <= 180 &&
+      typeof item.source_url === 'string' && /^https:\/\//i.test(item.source_url))
+      .map(({ name, source_url }) => ({ name: name.trim(), source_url }));
+  } catch { return []; }
 }
 
 function showCredit(caption, credit) {
@@ -64,6 +78,25 @@ function openStory(story, trigger) {
   dialog.querySelector('h3').textContent = story.title;
   dialog.querySelector('[data-news-topic]').textContent = story.topic || 'News';
   dialog.querySelector('[data-news-summary]').textContent = story.summary || '';
+  const published = dialog.querySelector('[data-news-published]');
+  const publishedAt = Date.parse(story.published || '');
+  published.textContent = Number.isFinite(publishedAt)
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(publishedAt)
+    : '';
+  const placeLine = dialog.querySelector('[data-news-place]');
+  placeLine.replaceChildren();
+  const locations = safeLocations(story.locations);
+  placeLine.hidden = locations.length === 0;
+  if (locations.length) {
+    placeLine.append('Reported in ');
+    locations.forEach((place, index) => {
+      if (index) placeLine.append(', ');
+      const link = document.createElement('a');
+      link.href = '/news?place=' + encodeURIComponent(place.name);
+      link.textContent = place.name;
+      placeLine.append(link);
+    });
+  }
   dialog.querySelector('[data-news-story]').href = '/articles/' + encodeURIComponent(story.slug);
   const photo = dialog.querySelector('figure');
   const img = photo.querySelector('img');
@@ -217,7 +250,8 @@ async function refresh() {
       seen.add(item.slug);
       return true;
     }).slice(0, 30).map((item) => ({ slug: item.slug, title: item.title, cover: item.cover_url || '', topic: item.topic || 'News',
-      summary: item.summary || '', alt: item.cover_alt || '', credit: item.cover_credit || null }));
+      summary: item.summary || '', alt: item.cover_alt || '', credit: item.cover_credit || null,
+      locations: safeLocations(item.locations), published: item.published_at || '' }));
     if (JSON.stringify(stories) === JSON.stringify(next)) return;
     stories = next;
     headlines.replaceChildren(...stories.map((story) => {
@@ -249,11 +283,72 @@ const catalog = [...(document.querySelector('[data-tunnel-covers]')?.content.chi
   slug: item.dataset.slug, cover: coverUrl(item.dataset.cover), section: item.dataset.section, title: item.textContent,
 }));
 const readNews = () => stories.map((story) => ({ ...story, cover: coverUrl(story.cover) }));
-function readIntro() {
+function readFallbackIntro() {
   const latest = readNews();
   const guides = catalog.filter((story) => story.section !== 'news');
   const reports = [...latest, ...catalog.filter((story) => story.section === 'news' && !latest.some((item) => item.slug === story.slug))];
   return reports.flatMap((story, index) => index % 4 === 0 && guides.length ? [story, guides.shift()] : [story])
     .concat(guides);
 }
-mountNewsTunnel(readNews, coverUrl, readIntro);
+
+async function articlesForTunnel(section) {
+  const articles = [];
+  // Older pages supply fresh unique covers when recent stories reuse an image.
+  // The 160-photo deck is selected from the combined, date-sorted feed.
+  for (let page = 1; page <= 5; page++) {
+    let response;
+    try {
+      response = await fetch(`/api/v1/articles?section=${encodeURIComponent(section)}&limit=100&page=${page}`, {
+        cache: 'no-store', signal: AbortSignal.timeout(1800),
+      });
+    } catch (error) {
+      if (page === 1) throw error;
+      break;
+    }
+    if (!response.ok) {
+      if (page === 1) throw new Error('The current story archive is unavailable.');
+      break;
+    }
+    const payload = await response.json();
+    if (!Array.isArray(payload.articles)) {
+      if (page === 1) throw new Error('The current story archive is unavailable.');
+      break;
+    }
+    articles.push(...payload.articles.filter((article) => article?.section === section && article.cover_url));
+    if (payload.has_more !== true) break;
+  }
+  return articles.map((article) => ({
+    slug: article.slug, title: article.title, cover: coverUrl(article.cover_url),
+    section: article.section, published: article.published_at || '',
+  }));
+}
+
+async function readIntro() {
+  try {
+    const [newsArchive, teaching, findOut] = await Promise.all([
+      articlesForTunnel('news'), articlesForTunnel('teaching'), articlesForTunnel('find-out'),
+    ]);
+    const newsBySlug = new Map(newsArchive.map((story) => [story.slug, story]));
+    for (const story of readNews()) {
+      if (!newsBySlug.has(story.slug) && story.cover) newsBySlug.set(story.slug, { ...story, section: 'news' });
+    }
+    const newsArchiveStories = [...newsBySlug.values()]
+      .sort((a, b) => (Date.parse(b.published || '') || 0) - (Date.parse(a.published || '') || 0));
+    const blogArchiveStories = [...teaching, ...findOut]
+      .sort((a, b) => (Date.parse(b.published || '') || 0) - (Date.parse(a.published || '') || 0));
+    const mixed = [];
+    let newsIndex = 0;
+    let blogIndex = 0;
+    while (newsIndex < newsArchiveStories.length || blogIndex < blogArchiveStories.length) {
+      for (let count = 0; count < 3 && newsIndex < newsArchiveStories.length; count++) {
+        mixed.push(newsArchiveStories[newsIndex++]);
+      }
+      if (blogIndex < blogArchiveStories.length) mixed.push(blogArchiveStories[blogIndex++]);
+    }
+    return mixed.concat(readFallbackIntro());
+  } catch {
+    return readFallbackIntro();
+  }
+}
+
+mountNewsTunnel(readNews, coverUrl, readIntro, readFallbackIntro);
