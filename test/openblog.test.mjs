@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import sharp from 'sharp';
 import { createAuth } from '../src/auth.mjs';
 import { definitionTopic, topicMatches } from '../src/connections.mjs';
 import { agentCoverInput, agentArticlePatchInput, articleInput } from '../src/content.mjs';
@@ -71,6 +72,15 @@ test('news tunnel rings carry every cover with consistent density and room for a
     assert.ok(rings.every((size) => size >= 1 && size <= 9));
   }
   assert.equal(distributeRings(160).length, 20);
+});
+
+test('the homepage lead image is eager and uses responsive first-party cover variants', () => {
+  const hash = 'b'.repeat(64);
+  const lead = { ...editorialFixture('lead-news', `https://blog.naborajs.me/media/${hash}-cover.jpg`), section: 'news' };
+  const page = home([], [lead]);
+  assert.match(page, /class="cover home-feature-cover"><img[^>]*loading="eager" fetchpriority="high"/);
+  assert.match(page, new RegExp(`srcset="\\/cover-variant\\/360\\/${hash}-cover\\.jpg 360w, \\/cover-variant\\/720\\/${hash}-cover\\.jpg 720w, \\/cover-variant\\/1200\\/${hash}-cover\\.jpg 1200w"`));
+  assert.match(page, /sizes="\(max-width: 45rem\) calc\(100vw - 2rem\), \(max-width: 68rem\) 52vw, 42rem"/);
 });
 
 test('editorial feature banners use credited unique covers and keep the article list complete', () => {
@@ -726,6 +736,18 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     assert.equal(tile.status, 200);
     assert.equal(tile.headers.get('content-type'), 'image/webp');
     assert((await tile.arrayBuffer()).byteLength < imageBytes.length);
+    for (const width of [360, 720, 1200]) {
+      const variant = await fetch(base + `/cover-variant/${width}/${imageDigest}-cover.webp`);
+      assert.equal(variant.status, 200);
+      assert.equal(variant.headers.get('content-type'), 'image/webp');
+      assert.equal(variant.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+      const bytes = Buffer.from(await variant.arrayBuffer());
+      const metadata = await sharp(bytes).metadata();
+      assert.equal(metadata.width, width);
+      assert(bytes.length < imageBytes.length);
+    }
+    assert.equal((await fetch(base + `/cover-variant/999/${imageDigest}-cover.webp`)).status, 404);
+    assert.equal((await fetch(base + '/cover-variant/360/../../server.mjs')).status, 404);
     assert.equal((await fetch(base + '/tunnel-cover/legacy/invalid-file.txt')).status, 404);
 
     const svgForm = new FormData();
