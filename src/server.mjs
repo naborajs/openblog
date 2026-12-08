@@ -411,7 +411,15 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
             role,
             rate_limit_rpm: 40,
             rate_limit_remaining: apiRateLimitRemaining,
-            draft: { method: 'POST', path: '/api/v1/drafts', idempotency_header: 'Idempotency-Key' },
+            draft: {
+              method: 'POST', path: '/api/v1/drafts', idempotency_header: 'Idempotency-Key',
+              fields: ['section', 'title', 'topic', 'summary', 'body', 'cover_url', 'cover_alt',
+                'video_url', 'video_captions', 'transcript', 'sources', 'locations', 'related_slugs'],
+            },
+            article_update: role === 'operator' ? {
+              method: 'PATCH', path: '/api/v1/articles/{slug}',
+              fields: ['cover_url', 'cover_alt', 'cover_credit', 'body', 'summary', 'related_slugs', 'locations'],
+            } : null,
             media: role === 'operator' ? {
               method: 'POST', path: '/api/v1/media', content_type: 'multipart/form-data',
               fields: ['file', 'slug', 'cover_alt', 'cover_credit'],
