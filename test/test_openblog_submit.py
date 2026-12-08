@@ -90,6 +90,12 @@ class OpenBlogSubmitTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 submit.validate_story_locations([invalid], sources)
 
+    def test_news_drafts_require_an_explicit_location_decision(self):
+        with self.assertRaisesRegex(ValueError, "news drafts must explicitly include a locations array"):
+            submit.validate_publication({"section": "news"}, "")
+        with self.assertRaisesRegex(ValueError, "article body is missing"):
+            submit.validate_publication({"section": "news", "locations": []}, "")
+
     def test_media_upload_uses_expected_multipart_fields_and_auth(self):
         data = b"verified JPEG test bytes"
         digest = hashlib.sha256(data).hexdigest()
