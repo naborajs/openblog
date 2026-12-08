@@ -83,6 +83,10 @@ test('editorial feature banners use credited unique covers and keep the article 
   const sectionPage = listing('Teaching', 'Practical guides.', rows, {
     section: 'teaching', path: '/teaching', pagination: { page: 1, more: false },
   });
+  assert.match(sectionPage, /class="section-banner section-banner-teaching"/);
+  assert.match(sectionPage, /teaching-banner-640\.webp 640w, \/images\/sections\/teaching-banner-1200\.webp 1200w/);
+  assert.match(sectionPage, /alt="Hands assembling a small circuit beside a notebook and tools\."/);
+  assert.match(sectionPage, /Illustrative section artwork/);
   assert.match(sectionPage, /class="editorial-banner/);
   assert.equal((sectionPage.match(/href="\/articles\/feature-story"/g) ?? []).length, 1);
   assert.match(sectionPage, /href="\/articles\/supporting-story"/);
@@ -98,6 +102,7 @@ test('editorial feature banners use credited unique covers and keep the article 
   assert.doesNotMatch(singleFeatureListing, /No articles found/);
 
   const archive = blogIndex(rows, { page: 1, more: false });
+  assert.match(archive, /class="section-banner section-banner-blogs"/);
   assert.match(archive, /class="editorial-banner/);
   assert.equal((archive.match(/href="\/articles\/feature-story"/g) ?? []).length, 1);
   assert.match(archive, /href="\/articles\/duplicate-photo-story"/);
@@ -312,6 +317,8 @@ test('demo serves pages, media, and the public API without writing data', async 
     const blogs = await blogResponse.text();
     const explore = await (await fetch(base + '/')).text();
     const news = await (await fetch(base + '/news')).text();
+    const teaching = await (await fetch(base + '/teaching')).text();
+    const findOut = await (await fetch(base + '/find-out')).text();
     const agentGuide = await (await fetch(base + '/api')).text();
     assert.match(explore, /<h2 id="home-title">About OpenBlog<\/h2>/);
     assert.match(explore, /class="home-hero"/);
@@ -333,13 +340,19 @@ test('demo serves pages, media, and the public API without writing data', async 
     assert.match(explore, /aria-label="Explore article sections and agent access"/);
     for (const path of ['/news', '/teaching', '/find-out', '/api']) assert.match(explore, new RegExp(`href="${path}"`));
     assert.match(blogs, /class="blog-archive"/);
+    assert.match(blogs, /class="section-banner section-banner-blogs"/);
     assert.match(blogs, /<details class="browse-dropdown">/);
     assert.match(blogs, /href="\/teaching"/);
     assert.match(blogs, /href="\/find-out"/);
     assert.doesNotMatch(blogs, /How to read a technology release/);
     assert.match(news, /class="news-headlines"/);
+    assert.match(news, /class="section-banner section-banner-news"/);
+    assert.match(news, /Latest report ·/);
+    assert.match(teaching, /class="section-banner section-banner-teaching"/);
+    assert.match(findOut, /class="section-banner section-banner-find-out"/);
     assert.doesNotMatch(news, /What happens when you open a website/);
     assert.match(agentGuide, /class="agent-guide"/);
+    assert.match(agentGuide, /class="section-banner section-banner-agents"/);
     assert.match(agentGuide, /Discover connected reading/);
     assert.match(agentGuide, /Publishing stays separately controlled/);
     assert.match((await fetch(base + '/mark.svg')).headers.get('content-type'), /image\/svg/);
@@ -349,6 +362,10 @@ test('demo serves pages, media, and the public API without writing data', async 
         assert.equal(image.status, 200, `${section} ${width}px section image`);
         assert.match(image.headers.get('content-type'), /image\/webp/);
         assert.ok(Number(image.headers.get('content-length')) > 0);
+        const banner = await fetch(base + `/images/sections/${section}-banner-${width}.webp`);
+        assert.equal(banner.status, 200, `${section} ${width}px banner image`);
+        assert.match(banner.headers.get('content-type'), /image\/webp/);
+        assert.ok(Number(banner.headers.get('content-length')) > 0);
       }
     }
     const encodedTraversal = await fetch(base + '/images/sections/%2e%2e%2fmark.svg');
