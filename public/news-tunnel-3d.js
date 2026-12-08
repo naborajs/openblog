@@ -42,7 +42,8 @@ void main() {
   float nearFade = smoothstep(0.05, 0.20, vDepth);
   float depthFog = exp(-max(0.0, vDepth - 4.5) * 0.045);
   vec3 fogColor = mix(vec3(0.075, 0.082, 0.115), vec3(0.99, 0.96, 0.87), uReveal * 0.72);
-  vec3 photo = tex.rgb * (1.0 - 0.15 * smoothstep(0.52, 1.0, max(max(tex.r, tex.g), tex.b)));
+  float highlight = smoothstep(0.52, 1.0, max(max(tex.r, tex.g), tex.b));
+  vec3 photo = tex.rgb * (0.84 - 0.08 * highlight);
   vec3 lit = mix(fogColor, photo * shade, clamp(depthFog, 0.58, 1.0));
   lit = mix(lit, vec3(1.0, 0.973, 0.89), uReveal * uReveal * 0.32);
   gl_FragColor = vec4(lit, nearFade);
@@ -199,8 +200,8 @@ function drawCoverCell(ctx, img, dx, dy, dw, dh, targetAspect) {
   ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
-function distributeRings(count) {
-  const ringCount = Math.min(11, Math.max(1, Math.round(count / 9)));
+export function distributeRings(count) {
+  const ringCount = Math.min(32, Math.max(1, Math.round(count / 8)));
   const base = Math.floor(count / ringCount);
   const extra = count % ringCount;
   const sizes = [];
@@ -212,7 +213,7 @@ function distributeRings(count) {
 
 function buildShellGeometry() {
   const zStart = 2.5;
-  const zLength = RING_STEP * 18;
+  const zLength = RING_STEP * 32;
   const zStep = zLength / SHELL_RINGS;
   const vertices = [];
   const indices = [];
@@ -536,7 +537,7 @@ export function createTunnel3D(canvas, onContextLost) {
     gl.viewport(0, 0, viewportWidth, viewportHeight);
   }
 
-  function render({ elapsed, progress, zoom }) {
+  function render({ progress, zoom }) {
     if (contextLost || gl.isContextLost()) {
       if (!contextLost) {
         contextLost = true;
@@ -567,10 +568,9 @@ export function createTunnel3D(canvas, onContextLost) {
     const flight = Math.pow(progress, 1.04);
     const camZ = startZ + (introEndZ - startZ) * flight - zoom * maxRevealTravel;
 
-    const damp = 1 - zoom * 0.85;
-    const swayX = 0.045 * Math.sin(elapsed * 0.00088) * damp;
-    const swayY = -.24 * Math.exp(-elapsed / 2100) + 0.032 * Math.sin(elapsed * 0.00068) * damp;
-    const roll = (0.062 * Math.sin(elapsed * 0.00072) + 0.022 * Math.sin(elapsed * 0.00135)) * (1 - 0.65 * zoom);
+    const swayX = 0;
+    const swayY = 0;
+    const roll = 0;
     setLookAtRoll(viewMatrix, swayX, swayY, camZ, 0, 0, -tunnelDepth, roll);
 
     gl.clearColor(0.039, 0.047, 0.075, 1.0);
@@ -635,7 +635,6 @@ export function createTunnel3D(canvas, onContextLost) {
     gl.vertexAttribPointer(glowLoc.aPos, 2, gl.FLOAT, false, 0, 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.disableVertexAttribArray(glowLoc.aPos);
-    return .055 * (tunnelDepth + startZ) / Math.max(.25, Math.hypot(swayX, swayY, tunnelDepth + camZ));
   }
 
   function dispose() {
