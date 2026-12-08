@@ -694,8 +694,8 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       };
       if (path === '/') {
         const [teaching, findOut, news, trending] = await Promise.all([
-          store.articles({ section: 'teaching', limit: 3 }),
-          store.articles({ section: 'find-out', limit: 3 }),
+          store.articles({ section: 'teaching', limit: 12 }),
+          store.articles({ section: 'find-out', limit: 12 }),
           store.articles({ section: 'news', limit: 100 }),
           store.popularArticles('trending'),
         ]);
@@ -737,7 +737,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const query = page > 1 ? '?page=' + page : '';
         return html({ title, description: subtitle, active: isSearch ? '' : 'blogs', privatePage: isSearch,
           path: path + (isSearch ? '' : query), content: listing(title, subtitle, rows.slice(0, pageSize),
-            { ...(isSearch ? { search: filters.search, topic: filters.topic } : {}), path, pagination: { page, more: rows.length > pageSize } }) });
+            { ...(isSearch ? { search: filters.search, topic: filters.topic } : { section: key }), path, pagination: { page, more: rows.length > pageSize } }) });
       }
       const post = postRoute.exec(path);
       if (post && isSlug(post[1])) {
