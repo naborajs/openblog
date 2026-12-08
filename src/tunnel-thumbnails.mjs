@@ -55,7 +55,7 @@ export async function tunnelThumbnail(name, mediaDirectory, limitConversion) {
     if (cached) return cached;
   }
   if (pending.has(key)) return pending.get(key);
-  if (queue.length >= 80) return null;
+  if (queue.length >= 160) return null;
   limitConversion?.();
   const job = new Promise((resolveTask, rejectTask) => {
     queue.push({ task: () => render(source, file), resolveTask, rejectTask });
