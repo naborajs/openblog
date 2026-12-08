@@ -64,7 +64,7 @@ async function readBody(request, expected) {
 }
 
 async function serveAsset(request, response, path, mediaDirectory) {
-  if (!/^\/(?:(?:media\/)?[a-z0-9][a-z0-9_.-]*|media\/covers\/[a-z0-9][a-z0-9_.-]*)$/i.test(path) || path.includes('..')) return false;
+  if (!/^\/(?:(?:media\/)?[a-z0-9][a-z0-9_.-]*|media\/covers\/[a-z0-9][a-z0-9_.-]*|images\/sections\/[a-z0-9-]+-(?:640|1200)\.webp)$/i.test(path) || path.includes('..')) return false;
   const type = staticTypes[extname(path)];
   if (!type) return false;
   const file = mediaDirectory && path.startsWith('/media/')
