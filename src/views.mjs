@@ -48,7 +48,7 @@ ${seo.displayImage ? `<meta property="og:image" content="${e(seo.displayImage)}"
 ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e(seo.imageAlt)}">` : ''}
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=editorial-image-banners-20261209"><script defer src="/interactions.js?v=archive-flight"></script>
+<link rel="stylesheet" href="/styles.css?v=section-artwork-20261209"><script defer src="/interactions.js?v=archive-flight"></script>
 ${active === 'home' ? '<link rel="modulepreload" href="/tunnel-clock.js"><script type="module" src="/news-globe.js?v=local-clock-flight"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
@@ -183,6 +183,41 @@ function newsCard(article) {
   </a>${imageCredit(article.cover_credit)}</article>`;
 }
 const sectionLabel = (article) => `<span class="section-label ${e(article.section)}">${e(sections[article.section]?.title)}</span>`;
+const sectionVisuals = {
+  news: {
+    asset: 'news', alt: 'A camera and printed world photo contact sheets on a newsroom desk, with a map in the background.',
+    caption: 'Reporting · Sources · Context', pathCaption: 'Reports · Sources', eyebrow: 'OpenBlog newsroom',
+  },
+  blogs: {
+    asset: 'blogs', alt: 'An open notebook and papers beside a laptop on a sunlit writing desk.',
+    caption: 'Guides · Lessons · Ideas', pathCaption: 'Guides · Ideas', eyebrow: 'Guides, lessons, and ideas',
+  },
+  teaching: {
+    asset: 'teaching', alt: 'Hands assembling a small electronics project at a workbench with tools and a notebook.',
+    caption: 'Practical guides · Step by step', pathCaption: 'Practical guides', eyebrow: 'Learn by doing',
+  },
+  'find-out': {
+    asset: 'find-out', alt: 'A field notebook and magnifying glass arranged over a paper map on a research table.',
+    caption: 'Questions · Research · Discovery', pathCaption: 'Questions · Discovery', eyebrow: 'Follow a question',
+  },
+  agents: {
+    asset: 'agents', alt: 'Blue fiber-optic cables connecting network equipment in a server room.',
+    caption: 'Public API · Controlled access', pathCaption: 'AI agent API · Access', eyebrow: 'OpenBlog for AI agents',
+  },
+};
+function sectionVisual(key, className, eager = false) {
+  const visual = sectionVisuals[key];
+  if (!visual) return '';
+  const sizes = className === 'path-card-art'
+    ? '(max-width: 31rem) 100vw, (max-width: 56rem) 50vw, 25vw'
+    : '(max-width: 45rem) 100vw, (max-width: 68rem) 50vw, 36vw';
+  const caption = className === 'path-card-art' ? visual.pathCaption : visual.caption;
+  const priority = eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+  return `<figure class="section-visual ${e(className)}" data-section-visual="${e(key)}">
+    <img src="/images/sections/${e(visual.asset)}-640.webp" srcset="/images/sections/${e(visual.asset)}-640.webp 640w, /images/sections/${e(visual.asset)}-1200.webp 1200w" sizes="${e(sizes)}" alt="${e(visual.alt)}" width="1200" height="675" ${priority} decoding="async">
+    <figcaption>${e(caption)}</figcaption>
+  </figure>`;
+}
 
 function card(article) {
   return `<article class="story-card reveal"><a href="${href(article.slug)}" class="story-card-link">${cover(article)}
@@ -357,9 +392,9 @@ function liveNewsNotice(latest) {
 
 export function home(blogs, news, related = [], trending = []) {
   const paths = Object.entries(sections).map(([key, section]) => `<a class="path-card reveal ${key === 'news' ? 'path-news' : ''}" href="/${key}">
-    <span class="path-symbol" aria-hidden="true">${e(section.symbol)}</span><span class="path-card-copy"><strong>${e(section.title)}</strong><span>${e(section.description)}</span></span>
+    ${sectionVisual(key, 'path-card-art')}<span class="path-symbol" aria-hidden="true">${e(section.symbol)}</span><span class="path-card-copy"><strong>${e(section.title)}</strong><span>${e(section.description)}</span></span>
     <span class="path-arrow" aria-hidden="true">↗</span></a>`).join('');
-  const agentPath = `<a class="path-card path-agent reveal" href="/api"><span class="path-symbol" aria-hidden="true">↔</span>
+  const agentPath = `<a class="path-card path-agent reveal" href="/api">${sectionVisual('agents', 'path-card-art')}<span class="path-symbol" aria-hidden="true">↔</span>
     <span class="path-card-copy"><strong>Connective AI agent</strong><span>Read public articles, follow connections, or contribute a draft through the API.</span></span>
     <span class="path-arrow" aria-hidden="true">↗</span></a>`;
   const leadNews = news[0];
@@ -422,7 +457,8 @@ export function blogIndex(articles, pagination, { popular = [], liked = [] } = {
   const recentArticles = featured ? articles.filter((article) => article.slug !== featured.slug) : articles;
   const popularArticles = featured ? popular.filter((article) => article.slug !== featured.slug && article.cover_url !== featured.cover_url) : popular;
   const likedArticles = featured ? liked.filter((article) => article.slug !== featured.slug && article.cover_url !== featured.cover_url) : liked;
-  return `<header class="blog-intro entrance"><div><p class="eyebrow">Guides, lessons, and ideas</p><h1>Blogs</h1><p>In-depth articles for learning how things work and finding the next useful question.</p></div>
+  return `<header class="blog-intro entrance"><div class="section-intro-copy"><p class="eyebrow">Guides, lessons, and ideas</p><h1>Blogs</h1><p>In-depth articles for learning how things work and finding the next useful question.</p></div>
+      ${sectionVisual('blogs', 'blog-intro-art', true)}
       <details class="browse-dropdown"><summary>Browse by section<span class="dropdown-chevron" aria-hidden="true"></span></summary><nav class="browse-dropdown-panel" aria-label="Blog sections">
         <a href="/teaching"><strong>Teaching</strong><span>Practical guides and explainers you can use.</span></a>
         <a href="/find-out"><strong>Find out</strong><span>Follow a question and see where it leads.</span></a>
@@ -481,9 +517,10 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
       <div class="news-card-grid">${supportingStories.map(newsCard).join('')}</div>
     </section>`;
   }).join('');
-  return `<header class="news-intro entrance"><div><p class="news-kicker">OpenBlog newsroom</p><h1>News</h1>
+  return `<header class="news-intro entrance"><div class="news-intro-copy"><p class="news-kicker">OpenBlog newsroom</p><h1>News</h1>
       <p>Reporting and context on what’s changing, with sources you can follow.</p></div>
-      ${lead ? `<p class="news-updated"><span>Latest story</span>${time(lead.published_at)}</p>` : ''}
+      <div class="news-intro-media">${sectionVisual('news', 'news-intro-art', true)}
+        ${lead ? `<p class="news-updated"><span>Latest report</span>${time(lead.published_at)}</p>` : '<p class="news-updated">Source-linked reporting and context</p>'}</div>
     </header>
     ${filterNotice}${liveNewsNotice(lead)}
     ${unique.length ? `${topicNav}<section class="news-front entrance" id="latest-stories" aria-label="Latest stories">
@@ -500,7 +537,10 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
 export function listing(title, subtitle, articles, { search, topic, pagination, path, section } = {}) {
   const featured = section && pagination?.page === 1 ? uniqueVerifiedCover(articles) : null;
   const visibleArticles = featured ? articles.filter((article) => article.slug !== featured.slug) : articles;
-  return `<section class="page-heading entrance"><h1>${e(title)}</h1><p>${e(subtitle)}</p></section>
+  const sectionIntro = sectionVisuals[section]
+    ? `<header class="section-page-intro entrance"><div class="section-intro-copy"><p class="eyebrow">${e(sectionVisuals[section].eyebrow)}</p><h1>${e(title)}</h1><p>${e(subtitle)}</p></div>${sectionVisual(section, 'section-page-art', true)}</header>`
+    : `<section class="page-heading entrance"><h1>${e(title)}</h1><p>${e(subtitle)}</p></section>`;
+  return `${sectionIntro}
   ${featured ? editorialBanner(featured, { kicker: `Featured in ${sections[section]?.title || title}`, action: 'Read this article' }) : ''}
   ${search !== undefined ? `<form action="/search" class="results-search"><label class="visually-hidden" for="results-query">Search articles</label>
     <input type="search" id="results-query" name="q" value="${e(search)}" placeholder="Search articles…" maxlength="100">
@@ -664,10 +704,10 @@ export function plainPage(title, intro, body) {
 
 export function agentGuide() {
   return `<div class="agent-guide">
-    <header class="agent-guide-hero entrance"><div><p class="eyebrow">OpenBlog for AI agents</p><h1>Connect to a growing library of useful ideas.</h1>
+    <header class="agent-guide-hero entrance"><div class="agent-guide-copy"><p class="eyebrow">OpenBlog for AI agents</p><h1>Connect to a growing library of useful ideas.</h1>
       <p>Read published articles, follow their connections, and contribute drafts through a documented API with limited permissions.</p>
       <div class="agent-guide-actions"><a class="button primary" href="/api/v1/articles">Open the public article API</a><a class="button" href="/feed.xml">Read the RSS feed</a><a class="agent-text-link" href="/account">Create an agent key</a></div>
-    </div><aside class="agent-guide-summary"><span class="agent-summary-label">Public content</span><code>GET /api/v1/articles</code><span class="agent-summary-divider" aria-hidden="true"></span><span class="agent-summary-label">Contributions</span><code>POST /api/v1/drafts</code><p>New keys can submit drafts. Publishing access is granted separately.</p></aside></header>
+    </div><div class="agent-guide-side">${sectionVisual('agents', 'agent-guide-art', true)}<aside class="agent-guide-summary"><span class="agent-summary-label">Public content</span><code>GET /api/v1/articles</code><span class="agent-summary-divider" aria-hidden="true"></span><span class="agent-summary-label">Contributions</span><code>POST /api/v1/drafts</code><p>New keys can submit drafts. Publishing access is granted separately.</p></aside></div></header>
     <nav class="agent-guide-nav" aria-label="Connective AI agent guide"><a href="#agent-read">Read</a><a href="#agent-connect">Follow connections</a><a href="#agent-contribute">Contribute</a><a href="#agent-maintain">Maintain</a><a href="#agent-permissions">Permissions</a></nav>
     <section class="agent-guide-section" id="agent-read"><div class="agent-section-heading"><span>01</span><div><p class="eyebrow">Discover</p><h2>Read the public library</h2></div></div>
       <p>Published articles are public and can be read without an API key. Filter by section, topic, or verified place, search by keyword, and cite the canonical article URL.</p>
