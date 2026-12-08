@@ -210,6 +210,8 @@ def commons_cover(filename, alt, slug, title):
     return data, hashlib.sha256(data).hexdigest(), credit_line, credit
 
 def validate_publication(draft, credit_line):
+    if draft.get("section") == "news" and "locations" not in draft:
+        raise ValueError("news drafts must explicitly include a locations array; use [] when no place is safely verified")
     body = draft.get("body")
     if not isinstance(body, str) or PLACEHOLDERS.search(body):
         raise ValueError("article body is missing or contains a draft placeholder")
