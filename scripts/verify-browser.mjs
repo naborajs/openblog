@@ -7,8 +7,8 @@ const url = process.env.PREVIEW_URL || 'http://127.0.0.1:3100';
 const screenshots = process.env.SCREENSHOT_DIR;
 if (screenshots) await mkdir(screenshots, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN });
-const desktopStops = new Set(['home', 'api', 'blogs', 'news', 'search-dialog', 'search-results', 'article-top', 'article-section', 'article-nested', 'article-feedback', 'article-dark', 'about', 'policy', 'privacy']);
-const compactStops = new Set(['home', 'api', 'blogs', 'news', 'search-results', 'article-top', 'article-nested', 'article-feedback', 'article-dark']);
+const desktopStops = new Set(['home', 'api', 'blogs', 'teaching', 'find-out', 'news', 'search-dialog', 'search-results', 'article-top', 'article-section', 'article-nested', 'article-feedback', 'article-dark', 'about', 'policy', 'privacy']);
+const compactStops = new Set(['home', 'api', 'blogs', 'teaching', 'find-out', 'news', 'search-results', 'article-top', 'article-nested', 'article-feedback', 'article-dark']);
 
 try {
   for (const [name, width, height] of [['desktop', 1440, 1000], ['tablet', 820, 1180], ['mobile', 390, 844]]) {
@@ -49,6 +49,9 @@ try {
           await page.locator('.home-hero-art img').evaluate((img) => img.decode());
           await page.locator('.home-feature-card .cover img').evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
         }
+        if (stop === 'teaching' || stop === 'find-out') {
+          await page.locator('.editorial-banner-cover img').evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
+        }
         if (fullPage) await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         const activeTheme = await page.evaluate(() => document.documentElement.dataset.theme ||
           (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
@@ -77,7 +80,8 @@ try {
     }));
     const earthArt = page.locator('.home-hero-art img');
     assert.equal(await earthArt.getAttribute('alt'), '');
-    assert.equal(await earthArt.getAttribute('loading'), 'lazy');
+    assert.equal(await earthArt.getAttribute('loading'), 'eager');
+    assert.equal(await earthArt.getAttribute('fetchpriority'), 'high');
     await earthArt.scrollIntoViewIfNeeded();
     await earthArt.evaluate((img) => img.decode());
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
@@ -104,6 +108,12 @@ try {
     assert(await page.locator('.home-agent-link').getAttribute('href') === '/api');
     assert.match(await page.locator('.home-freshness').textContent(), /Latest story|latest news will appear|latest story will appear/i);
     for (const image of await page.locator('.home-feature-card .cover img').all()) {
+      await image.evaluate((element) => element.decode());
+      assert(await image.evaluate((element) => element.naturalWidth > 0));
+      assert((await image.getAttribute('alt'))?.length > 0);
+    }
+    assert.equal(await page.locator('.explore-shelf .editorial-banner').count(), 2);
+    for (const image of await page.locator('.explore-shelf .editorial-banner-cover img').all()) {
       await image.evaluate((element) => element.decode());
       assert(await image.evaluate((element) => element.naturalWidth > 0));
       assert((await image.getAttribute('alt'))?.length > 0);
@@ -142,6 +152,8 @@ try {
     await page.waitForURL('**/blogs');
     await page.locator('.blog-archive').waitFor();
     assert.equal(await page.locator('h1').textContent(), 'Blogs');
+    assert.equal(await page.locator('.editorial-banner').count(), 1, 'the blog archive should show a credited feature banner');
+    assert.equal(await page.locator('.editorial-banner .image-credit').count(), 1, 'the feature photo must show its attribution');
     for (const image of (await page.locator('.blog-archive img').all()).slice(0, 3)) {
       await image.scrollIntoViewIfNeeded();
       await image.evaluate((element) => element.decode());
@@ -170,6 +182,16 @@ try {
     }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await capture('blogs');
+    assert.equal((await navigate(url + '/teaching')).status(), 200);
+    assert.equal(await page.locator('h1').textContent(), 'Teaching');
+    assert.equal(await page.locator('.editorial-banner').count(), 1);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await capture('teaching');
+    assert.equal((await navigate(url + '/find-out')).status(), 200);
+    assert.equal(await page.locator('h1').textContent(), 'Find out');
+    assert.equal(await page.locator('.editorial-banner').count(), 1);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await capture('find-out');
     await page.locator('.top-links').getByRole('link', { name: 'News', exact: true }).click();
     await page.waitForURL('**/news');
     await page.locator('.news-feature').waitFor();
@@ -283,6 +305,15 @@ try {
       await navigate(url);
       await page.locator('.home-hero').waitFor();
       await capture('home', true);
+      await navigate(url + '/blogs');
+      await page.locator('.editorial-banner').waitFor();
+      await capture('blogs');
+      await navigate(url + '/teaching');
+      await page.locator('.editorial-banner').waitFor();
+      await capture('teaching');
+      await navigate(url + '/find-out');
+      await page.locator('.editorial-banner').waitFor();
+      await capture('find-out');
       await navigate(url + '/api');
       await page.locator('.agent-guide').waitFor();
       await capture('api', true);
