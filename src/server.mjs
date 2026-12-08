@@ -11,7 +11,7 @@ import { sections } from './demo.mjs';
 import { uploadCoverImage } from './media.mjs';
 import { createStore } from './store.mjs';
 import { buildNewsSitemap } from './seo.mjs';
-import { tunnelThumbnail } from './tunnel-thumbnails.mjs';
+import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage } from './views.mjs';
 
 const publication = 'OpenBlog';
@@ -355,6 +355,16 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       if (method === 'PATCH' && !path.startsWith('/api/v1/')) {
         res.setHeader('Allow', 'GET, HEAD, POST');
         throw new RequestError(405, 'Method not allowed.');
+      }
+      const coverVariant = /^\/cover-variant\/(360|720|1200)\/((?:commons-)?[a-f0-9]{64}-cover\.(?:jpe?g|png|webp))$/i.exec(path);
+      if ((method === 'GET' || method === 'HEAD') && coverVariant) {
+        const [, width, name] = coverVariant;
+        const data = await coverVariantImage(name, Number(width), mediaDirectory,
+          () => rateLimit(request, 'cover-variant-render', 160));
+        if (!data) return send(res, 404, 'text/plain; charset=utf-8', 'Cover unavailable.');
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        res.setHeader('Content-Length', data.length);
+        return send(res, 200, 'image/webp', method === 'HEAD' ? undefined : data);
       }
       if ((method === 'GET' || method === 'HEAD') && path.startsWith('/tunnel-cover/')) {
         const key = path.slice('/tunnel-cover/'.length);
