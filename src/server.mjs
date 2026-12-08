@@ -10,12 +10,13 @@ import { agentArticlePatchInput, agentCoverInput, articleInput, isId, isSlug, Re
 import { sections } from './demo.mjs';
 import { uploadCoverImage } from './media.mjs';
 import { createStore } from './store.mjs';
+import { buildNewsSitemap } from './seo.mjs';
 import { tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage } from './views.mjs';
 
 const publication = 'OpenBlog';
 const description = 'Follow current news, explore practical blogs, and learn through connected explanations.';
-const basePages = ['', 'blogs', ...Object.keys(sections), 'about', 'policy', 'privacy', 'disclaimer', 'contact', 'api'];
+const basePages = ['', 'blogs', ...Object.keys(sections), 'about', 'policy', 'privacy', 'disclaimer', 'terms', 'contact', 'api'];
 const staticTypes = {
   '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
@@ -135,6 +136,7 @@ function information(path, contactEmail, feedbackSubmitted = false, feedbackEnab
     '/about': ['About OpenBlog', 'OpenBlog connects news, practical learning, and the questions that lead readers deeper.',
       `<h2>What we publish</h2><p>Blogs are our original guides, essays, and explainers. News covers developments and gives readers the context to understand them.</p>
       <h2>How we work</h2><p>Contributors and agents can prepare drafts. Some trusted automation keys may publish after the article passes source, image, length, and structure checks. Editors handle corrections and can review any published work.</p>
+      <h2>Who is behind OpenBlog</h2><p>OpenBlog is an independent project created by Naboraj Sarkar. Learn more about the creator at <a href="https://naborajs.me/">naborajs.me</a>. The website software and editorial material have separate rights.</p>
       <h2>Open-source software</h2><p>The <a href="https://github.com/naborajs/openblog">website code is public</a> under the MIT License. Editorial rights and crawler permissions are described in the <a href="/policy">editorial policy</a>.</p>${contact}`],
     '/policy': ['Editorial policy', 'How OpenBlog researches, reviews, and licenses its work.',
       `<h2>Standards and corrections</h2><p>We aim to identify original sources, label examples and uncertainty, and give news articles dates and context. Corrections should identify the updated claim. Contact the operator with a link and the information that needs review.</p>
@@ -156,6 +158,12 @@ function information(path, contactEmail, feedbackSubmitted = false, feedbackEnab
       `<h2>Educational information</h2><p>OpenBlog articles offer general information and discussion. For medical, legal, or financial decisions, consult a qualified adviser. Check dated claims and instructions against the linked primary sources before acting.</p>
       <h2>Independence and links</h2><p>OpenBlog is an independent publication. Product names identify their respective owners. External links are provided as references. Their publishers control those sites and their privacy practices.</p>
       <h2>Corrections</h2><p>Send the article URL, the claim in question, and any supporting sources through <a href="/contact">Contact</a>.</p>`],
+    '/terms': ['Terms of use', 'Terms for using OpenBlog pages, accounts, articles, and agent access.',
+      `<h2>Using OpenBlog</h2><p>You may read and link to public pages. Do not disrupt the service, bypass access controls, misuse another account, or use the API in ways that violate its published rate limits.</p>
+      <h2>Accounts and agent keys</h2><p>Keep your sign-in details and agent keys private. You are responsible for activity performed with your credentials. Agent publishing permissions are granted separately and may be limited or revoked.</p>
+      <h2>Contributions and rights</h2><p>Only submit material you are entitled to provide. Include accurate attribution and licensing information for media. Draft submission does not guarantee publication. Published material remains subject to its stated rights; the MIT License applies only to the website software.</p>
+      <h2>Information and availability</h2><p>Articles are provided for general information and may change as facts develop. OpenBlog links to third-party sources but does not control their content or availability. We may update or remove pages to correct errors, protect the service, or meet legal obligations.</p>
+      <h2>Contact</h2><p>For corrections, account requests, or rights questions, use the <a href="/contact">Contact page</a>.</p>${contact}`],
     '/contact': ['Contact', 'Get in touch with OpenBlog.',
       `${contact || '<p>For public website feedback, use the <a href="https://github.com/naborajs/openblog/issues">project issue tracker</a>.</p>'}
       <h2>Corrections and rights requests</h2><p>Include the article URL, what you’d like reviewed, and a source or description that helps us investigate. Keep personal details and account information out of public issues.</p>${feedbackForm('', feedbackSubmitted, feedbackEnabled)}`],
@@ -350,7 +358,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       }
       if ((method === 'GET' || method === 'HEAD') && path.startsWith('/tunnel-cover/')) {
         const key = path.slice('/tunnel-cover/'.length);
-        const data = await tunnelThumbnail(key, mediaDirectory, () => rateLimit(request, 'tunnel-cover-render', 80));
+        const data = await tunnelThumbnail(key, mediaDirectory, () => rateLimit(request, 'tunnel-cover-render', 160));
         if (!data) return send(res, 404, 'text/plain; charset=utf-8', 'Cover unavailable.');
         res.setHeader('Cache-Control', 'public, max-age=86400');
         res.setHeader('Content-Length', data.length);
@@ -657,8 +665,13 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       if (path === '/robots.txt') {
         const rules = 'Allow: /\nDisallow: /account\nDisallow: /api/v1/drafts\n';
         const robots = store.demo ? 'User-agent: *\nDisallow: /\n' :
-          `User-agent: *\n${rules}\nUser-agent: OAI-SearchBot\n${rules}\nUser-agent: GPTBot\n${rules}\nUser-agent: Google-Extended\n${rules}\n\nSitemap: ${urlOf(origin, '/sitemap.xml')}\n`;
+          `User-agent: *\n${rules}\nUser-agent: OAI-SearchBot\n${rules}\nUser-agent: GPTBot\n${rules}\nUser-agent: Google-Extended\n${rules}\n\nSitemap: ${urlOf(origin, '/sitemap.xml')}\nSitemap: ${urlOf(origin, '/news-sitemap.xml')}\n`;
         return send(res, 200, 'text/plain; charset=utf-8', robots);
+      }
+      if (path === '/news-sitemap.xml') {
+        const recentNews = store.demo ? [] : await store.articles({ section: 'news', limit: 1000 });
+        res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+        return send(res, 200, 'application/xml; charset=utf-8', buildNewsSitemap(origin, recentNews));
       }
       if (path === '/sitemap.xml') {
         const pages = store.demo ? [] : [...basePages.map((section) => ({ path: '/' + section })),
@@ -683,7 +696,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const [teaching, findOut, news, trending] = await Promise.all([
           store.articles({ section: 'teaching', limit: 3 }),
           store.articles({ section: 'find-out', limit: 3 }),
-          store.articles({ section: 'news', limit: 82 }),
+          store.articles({ section: 'news', limit: 100 }),
           store.popularArticles('trending'),
         ]);
         const blogs = [...teaching, ...findOut].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
@@ -697,7 +710,8 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       if (path === '/blogs' || path === '/news') {
         const isNews = path === '/news';
         const page = numberParam(url, 'page', 1, 1, 10000);
-        const filters = isNews ? { section: 'news' } : { blogOnly: true };
+        const place = isNews ? text(url.searchParams.get('place'), 120, 'place') : '';
+        const filters = isNews ? { section: 'news', ...(place ? { place } : {}) } : { blogOnly: true };
         const [rows, popular, liked] = await Promise.all([
           store.articles({ ...filters, limit: pageSize + 1, offset: (page - 1) * pageSize }),
           !isNews && page === 1 ? store.popularArticles('popular') : [],
@@ -706,10 +720,10 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         if (page > 1 && !rows.length) throw new RequestError(404, 'This archive page could not be found.');
         const pagination = { page, more: rows.length > pageSize };
         const renderEdition = isNews ? newsIndex : blogIndex;
-        return html({ title: isNews ? 'News' : 'Blogs',
-          description: isNews ? 'Reporting and context on what is changing.' : 'In-depth articles, practical guides, and ideas worth exploring.',
-          active: isNews ? 'news' : 'blogs', path: path + (page > 1 ? '?page=' + page : ''),
-          content: renderEdition(rows.slice(0, pageSize), pagination, { popular, liked }) });
+        return html({ title: isNews && place ? 'News from ' + place : isNews ? 'News' : 'Blogs',
+          description: isNews ? (place ? 'Verified news coverage connected to ' + place + '.' : 'Reporting and context on what is changing.') : 'In-depth articles, practical guides, and ideas worth exploring.',
+          active: isNews ? 'news' : 'blogs', path: url.pathname + url.search,
+          content: renderEdition(rows.slice(0, pageSize), pagination, { popular, liked, place }) });
       }
       if (path === '/search' || Object.hasOwn(sections, path.slice(1))) {
         const key = path.slice(1);
@@ -776,7 +790,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
 function readFilters(url) {
   const section = url.searchParams.get('section') || '';
   if (section && !Object.hasOwn(sections, section)) throw new RequestError(400, 'Choose News, Teaching, or Find out.');
-  return { section, topic: text(url.searchParams.get('topic'), 60, 'a topic'), search: text(url.searchParams.get('q'), 100, 'search text') };
+  return { section, topic: text(url.searchParams.get('topic'), 60, 'a topic'), search: text(url.searchParams.get('q'), 100, 'search text'), place: text(url.searchParams.get('place'), 120, 'place') };
 }
 function numberParam(url, name, fallback, min, max) {
   const raw = url.searchParams.get(name);
