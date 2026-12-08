@@ -62,11 +62,12 @@ export function createStore(databaseUrl, existingPool) {
   return {
     demo: !pool,
     async close() { await pool?.end(); },
-    async articles({ section = '', topic = '', search = '', limit = 24, offset = 0, blogOnly = false } = {}) {
+    async articles({ section = '', topic = '', search = '', place = '', limit = 24, offset = 0, blogOnly = false } = {}) {
       if (!pool) {
         const query = search.toLowerCase();
         return demoArticles.filter((article) =>
           (!section || article.section === section) && (!topic || article.topic === topic) && (!blogOnly || article.section !== 'news')
+          && (!place || article.locations?.some((location) => location?.verified === true && location.name.toLocaleLowerCase('en') === place.toLocaleLowerCase('en')))
           && (!query || [article.title, article.summary, article.topic].some((value) => value.toLowerCase().includes(query))))
           .slice(offset, offset + limit);
       }
@@ -76,7 +77,11 @@ export function createStore(databaseUrl, existingPool) {
            and ($1 = '' or section = $1) and ($2 = '' or topic = $2)
            and ($3 = '' or strpos(lower(concat_ws(' ', title, summary, topic)), lower($3)) > 0)
            and (not $6::boolean or section <> 'news')
-         order by published_at desc, slug limit $4 offset $5`, [section, topic, search, limit, offset, blogOnly]);
+           and ($7 = '' or exists (
+             select 1 from jsonb_array_elements(locations) as place_item(value)
+              where lower(place_item.value ->> 'name') = lower($7)
+           ))
+         order by published_at desc, slug limit $4 offset $5`, [section, topic, search, limit, offset, blogOnly, place]);
       return result.rows;
     },
     async readership(slug) {
