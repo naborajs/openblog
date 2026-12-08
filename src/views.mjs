@@ -48,7 +48,7 @@ ${seo.displayImage ? `<meta property="og:image" content="${e(seo.displayImage)}"
 ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e(seo.imageAlt)}">` : ''}
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=section-banners-20261209"><script defer src="/interactions.js?v=archive-flight"></script>
+<link rel="stylesheet" href="/styles.css?v=section-detail-art-20261209"><script defer src="/interactions.js?v=archive-flight"></script>
 ${active === 'home' ? '<link rel="modulepreload" href="/tunnel-clock.js"><script type="module" src="/news-globe.js?v=local-clock-flight"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
@@ -187,26 +187,31 @@ const sectionVisuals = {
   news: {
     asset: 'news', alt: 'A camera and printed world photo contact sheets on a newsroom desk, with a map in the background.',
     bannerAlt: 'A newsroom camera, notebook, and world map on a reporting desk.',
+    detailAsset: 'section-detail-news', detailAlt: 'Illustrative camera and field notebook overlooking a city at dusk; not a specific news event.',
     caption: 'Reporting · Sources · Context', pathCaption: 'Reports · Sources', eyebrow: 'OpenBlog newsroom',
   },
   blogs: {
     asset: 'blogs', alt: 'An open notebook and papers beside a laptop on a sunlit writing desk.',
     bannerAlt: 'An open notebook and pen on a writing desk beside a laptop.',
+    detailAsset: 'section-detail-blogs', detailAlt: 'Illustrative hands writing in an open notebook beside a laptop in a reading room.',
     caption: 'Guides · Lessons · Ideas', pathCaption: 'Guides · Ideas', eyebrow: 'Guides, lessons, and ideas',
   },
   teaching: {
     asset: 'teaching', alt: 'Hands assembling a small electronics project at a workbench with tools and a notebook.',
     bannerAlt: 'Hands assembling a small circuit beside a notebook and tools.',
+    detailAsset: 'section-detail-teaching', detailAlt: 'Illustrative hands testing a small circuit on a breadboard at a workbench.',
     caption: 'Practical guides · Step by step', pathCaption: 'Practical guides', eyebrow: 'Learn by doing',
   },
   'find-out': {
     asset: 'find-out', alt: 'A field notebook and magnifying glass arranged over a paper map on a research table.',
     bannerAlt: 'A field notebook, map, pencil, and magnifying glass on an outdoor research table.',
+    detailAsset: 'section-detail-find-out', detailAlt: 'Illustrative researcher examining a colorful leaf with a hand lens outdoors.',
     caption: 'Questions · Research · Discovery', pathCaption: 'Questions · Discovery', eyebrow: 'Follow a question',
   },
   agents: {
     asset: 'agents', alt: 'Blue fiber-optic cables connecting network equipment in a server room.',
     bannerAlt: 'Fiber connections joining network switches in a modern server room.',
+    detailAsset: 'section-detail-agents', detailAlt: 'Illustrative developer viewing abstract connected nodes on a laptop; not a live system.',
     caption: 'Public API · Controlled access', pathCaption: 'AI agent API · Access', eyebrow: 'OpenBlog for AI agents',
   },
 };
@@ -219,7 +224,10 @@ function sectionBanner(key, title, subtitle, meta = '') {
     <div class="section-banner-shade" aria-hidden="true"></div>
     <div class="section-banner-copy"><p class="eyebrow">${e(visual.eyebrow)}</p><h1 id="${e(titleId)}">${e(title)}</h1><p class="section-banner-description">${e(subtitle)}</p>
       <span class="section-banner-tag">${e(visual.caption)}</span>${meta ? `<p class="section-banner-meta">${e(meta)}</p>` : ''}</div>
-    <span class="section-banner-note">Illustrative section artwork</span>
+    <figure class="section-banner-detail">
+      <img src="/images/sections/${e(visual.detailAsset)}-640.webp" srcset="/images/sections/${e(visual.detailAsset)}-640.webp 640w, /images/sections/${e(visual.detailAsset)}-1200.webp 1200w" sizes="(max-width: 45rem) 12rem, 18rem" alt="${e(visual.detailAlt)}" width="640" height="360" loading="lazy" decoding="async">
+      <figcaption>Illustrative section artwork · AI-generated, not story evidence</figcaption>
+    </figure>
   </section>`;
 }
 function sectionVisual(key, className, eager = false) {
