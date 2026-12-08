@@ -10,9 +10,11 @@ import { PGlite } from '@electric-sql/pglite';
 import { createAuth } from '../src/auth.mjs';
 import { definitionTopic, topicMatches } from '../src/connections.mjs';
 import { agentCoverInput, agentArticlePatchInput, articleInput } from '../src/content.mjs';
+import { buildNewsSitemap } from '../src/seo.mjs';
 import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
 import { articleView, home, markdown, newsIndex } from '../src/views.mjs';
+import { distributeRings } from '../public/news-tunnel-3d.js';
 
 const alice = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', email: 'alice@example.test' };
 const ed = { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email: 'editor@example.test' };
@@ -54,6 +56,16 @@ function close(server) {
   return new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
 const sessionCookie = (email) => 'ob_access=' + actors.find((user) => user.email === email).id;
+
+test('news tunnel rings carry every cover with consistent density and room for a long flight', () => {
+  for (const count of [80, 120, 160, 276]) {
+    const rings = distributeRings(count);
+    assert.equal(rings.reduce((total, size) => total + size, 0), count);
+    assert.ok(rings.length >= Math.round(count / 8) || rings.length === 32);
+    assert.ok(rings.every((size) => size >= 1 && size <= 9));
+  }
+  assert.equal(distributeRings(160).length, 20);
+});
 
 test('article validation and HTML rendering reject unsafe input', () => {
   for (const source of ['javascript:alert(1)', '//untrusted.example/article', 'https://user:pass@example.org/']) {
@@ -119,9 +131,16 @@ test('article validation and HTML rendering reject unsafe input', () => {
   assert.throws(() => agentArticlePatchInput({ locations: [{
     name: 'Unverified', latitude: 51, longitude: 0, source_url: 'https://example.org/', verified: false,
   }] }, 'https://blog.naborajs.me', sample.sources), /explicitly verified/);
-  const mappedPage = home([], [{ ...located, slug: 'mapped-story', published_at: '2026-11-30T10:00:00Z' }]);
+  const mappedPage = home([], [{ ...located, section: 'news', slug: 'mapped-story', published_at: '2026-11-30T10:00:00Z' }]);
   assert.match(mappedPage, /class="home-map-pin" href="\/articles\/mapped-story"[^>]*aria-label="London: How publishing works"/);
   assert.match(mappedPage, /href="https:\/\/example\.org\/" target="_blank" rel="noopener noreferrer">Location source/);
+  const locationArticle = articleView({ ...located, slug: 'mapped-story', published_at: '2026-11-30T10:00:00Z' }, []);
+  assert.match(locationArticle, /class="article-location-context"/);
+  assert.match(locationArticle, /href="\/news\?place=London"/);
+  const mismatchedLocationArticle = articleView({ ...located, slug: 'unmapped-story', published_at: '2026-11-30T10:00:00Z', locations: [{
+    ...located.locations[0], source_url: 'https://unrelated.example/',
+  }] }, []);
+  assert.doesNotMatch(mismatchedLocationArticle, /article-location-context/);
   const linked = articleInput({ ...sample, body: '[Related lesson](/articles/related-lesson#heading-start)' });
   assert.deepEqual(linked.related_slugs, ['related-lesson']);
   const html = markdown('## First answer\n\n<script>alert(1)</script>\n\n[x](javascript:alert(1))\n\n## First answer');
@@ -200,13 +219,35 @@ test('news front page groups topical stories, credits photos, and suppresses exa
   assert.equal((healthHtml.match(/Public health agency reports an outbreak update/g) ?? []).length, 1);
   assert.match(healthHtml, /<span>Health<\/span>/);
   assert.doesNotMatch(healthHtml, /href="#news-topic-health"/);
+  const londonNews = { ...lead, slug: 'london-news', locations: [{ name: 'London', latitude: 51.5072,
+    longitude: -0.1276, source_url: 'https://publisher.example/report', verified: true }],
+    sources: [{ title: 'Report', url: 'https://publisher.example/report' }] };
+  const londonHtml = newsIndex([londonNews], { page: 1, more: false }, { place: 'London' });
+  assert.match(londonHtml, /Showing news linked to <strong>London<\/strong>/);
+  assert.match(londonHtml, /Clear place filter/);
+  const londonPageTwo = newsIndex([londonNews], { page: 2, more: true }, { place: 'London' });
+  assert.match(londonPageTwo, /href="\/news\?place=London&amp;page=3"/);
+});
+
+test('news sitemap contains only current news and safely escapes text', () => {
+  const now = Date.parse('2026-12-08T12:00:00.000Z');
+  const xml = buildNewsSitemap('https://blog.naborajs.me', [
+    { section: 'news', slug: 'current-report', title: 'A & B <report>', published_at: '2026-12-08T11:00:00Z' },
+    { section: 'news', slug: 'old-report', title: 'Too old', published_at: '2026-12-06T10:00:00Z' },
+    { section: 'news', slug: 'future-report', title: 'Not published yet', published_at: '2026-12-08T13:00:00Z' },
+    { section: 'teaching', slug: 'current-guide', title: 'A guide', published_at: '2026-12-08T11:30:00Z' },
+  ], now);
+  assert.match(xml, /<loc>https:\/\/blog\.naborajs\.me\/articles\/current-report<\/loc>/);
+  assert.match(xml, /A &amp; B &lt;report&gt;/);
+  assert.equal((xml.match(/<news:news>/g) ?? []).length, 1);
+  assert.doesNotMatch(xml, /old-report|future-report|current-guide/);
 });
 
 test('demo serves pages, media, and the public API without writing data', async () => {
   const server = createApp({ store: createStore(), auth: null, origin: 'http://localhost:3100' });
   const base = await listen(server);
   try {
-    for (const path of ['/', '/blogs', '/news', '/teaching', '/find-out', '/about', '/privacy', '/policy', '/disclaimer', '/contact', '/api', '/account', '/feed.xml', '/sitemap.xml']) {
+    for (const path of ['/', '/blogs', '/news', '/teaching', '/find-out', '/about', '/privacy', '/policy', '/disclaimer', '/terms', '/contact', '/api', '/account', '/feed.xml', '/sitemap.xml', '/news-sitemap.xml']) {
       const response = await fetch(base + path);
       assert.equal(response.status, 200, path);
     }
@@ -221,6 +262,8 @@ test('demo serves pages, media, and the public API without writing data', async 
     assert.match(explore, /class="home-hero"/);
     assert.match(explore, /openblog-earth-hero\.webp/);
     assert.match(explore, /data-live-clock/);
+    assert.match(await (await fetch(base + '/terms')).text(), /Terms of use/);
+    assert.match(await (await fetch(base + '/news-sitemap.xml')).text(), /xmlns:news="http:\/\/www\.google\.com\/schemas\/sitemap-news\/0\.9"/);
     assert.match(explore, /<h1 id="home-newsroom-title">Latest news<\/h1>/);
     assert.match(explore, /Connective news/);
     assert.match(explore, /No verified places in this feed yet/);
@@ -651,6 +694,10 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     assert.deepEqual(afterAgentPatch.related_slugs, []);
     assert.deepEqual(afterAgentPatch.locations, [{ name: 'London', latitude: 51.5072, longitude: -0.1276,
       source_url: strictSample.sources[0].url, verified: true }]);
+    const londonArticles = await (await fetch(base + '/api/v1/articles?place=London&limit=5')).json();
+    assert.ok(londonArticles.articles.some((item) => item.slug === validAuto.slug));
+    const parisArticles = await (await fetch(base + '/api/v1/articles?place=Paris&limit=5')).json();
+    assert.equal(parisArticles.articles.some((item) => item.slug === validAuto.slug), false);
     const articleHtml = await (await fetch(base + '/articles/' + validAuto.slug)).text();
     const schemaJson = articleHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
     assert(schemaJson, 'article pages include structured data');
