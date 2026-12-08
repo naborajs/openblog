@@ -79,9 +79,37 @@ ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</scri
 </body></html>`;
 }
 
+function coverVariantSources(article) {
+  if (!article.cover_url) return '';
+  const raw = String(article.cover_url);
+  let url;
+  try { url = new URL(raw, 'https://blog.naborajs.me'); } catch { return ''; }
+  const rootRelative = raw.startsWith('/') && !raw.startsWith('//');
+  const firstParty = url.protocol === 'https:' && url.hostname === 'blog.naborajs.me';
+  const localPreview = ['localhost', '127.0.0.1'].includes(url.hostname);
+  if (!rootRelative && !firstParty && !localPreview) return '';
+  const match = /^\/media\/(?:covers\/)?((?:commons-)?[a-f0-9]{64}-cover\.(?:jpe?g|png|webp))$/i.exec(url.pathname);
+  if (!match) return '';
+  const name = encodeURIComponent(match[1]);
+  return [360, 720, 1200].map((width) => `/cover-variant/${width}/${name} ${width}w`).join(', ');
+}
+
+function coverSizes(className) {
+  if (className.includes('article-cover')) return '(max-width: 45rem) calc(100vw - 2rem), 45rem';
+  if (className.includes('home-feature-cover') || className.includes('news-cover')) {
+    return '(max-width: 45rem) calc(100vw - 2rem), (max-width: 68rem) 52vw, 42rem';
+  }
+  if (className.includes('editorial-banner-cover')) return '(max-width: 45rem) calc(100vw - 2rem), 50vw';
+  if (className.includes('news-brief-cover')) return '(max-width: 45rem) 34vw, 10rem';
+  if (className.includes('connection-cover') || className.includes('ranked-cover')) return '(max-width: 45rem) 5rem, 6rem';
+  if (className.includes('blog-entry-cover')) return '(max-width: 45rem) 7rem, 12rem';
+  return '(max-width: 31rem) calc(100vw - 2rem), (max-width: 56rem) 45vw, 22rem';
+}
+
 function cover(article, className = '', eager = false) {
+  const sources = coverVariantSources(article);
   const media = article.cover_url
-    ? `<img src="${e(article.cover_url)}" alt="${e(article.cover_alt)}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`
+    ? `<img src="${e(article.cover_url)}"${sources ? ` srcset="${e(sources)}" sizes="${e(coverSizes(className))}"` : ''} alt="${e(article.cover_alt)}" ${eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" width="1200" height="675">`
     : '<div class="cover-placeholder"><span>Photo unavailable</span></div>';
   return `<div class="cover ${className}">${media}</div>`;
 }
@@ -125,7 +153,7 @@ function editorialBanner(article, { kicker, action = 'Read story', headingTag = 
   const sectionClass = article.section === 'news' ? ' editorial-banner-news' : '';
   const titleId = `editorial-feature-${article.slug}`;
   return `<article class="editorial-banner${sectionClass} reveal"><a class="editorial-banner-link" href="${href(article.slug)}" aria-labelledby="${e(titleId)}">
-    ${cover(article, 'editorial-banner-cover')}<div class="editorial-banner-copy"><p class="eyebrow">${e(kicker || 'Featured story')}</p>
+    ${cover(article, 'editorial-banner-cover', true)}<div class="editorial-banner-copy"><p class="eyebrow">${e(kicker || 'Featured story')}</p>
       <div class="story-meta">${sectionLabel(article)}${article.topic ? `<span>${e(article.topic)}</span>` : ''}${time(article.published_at)}</div>
       <${safeHeadingTag} id="${e(titleId)}">${e(article.title)}</${safeHeadingTag}><p>${e(article.summary)}</p><span class="read-label">${e(action)} <span aria-hidden="true">↗</span></span>
     </div></a>${imageCredit(article.cover_credit)}</article>`;
@@ -267,7 +295,7 @@ const emptyArticles = '<div class="empty"><h2>Articles are on the way</h2><p>Pub
 
 function homeFeatureCard(article, label, className, action) {
   return `<article class="home-feature-card ${className} reveal"><a href="${href(article.slug)}" class="home-feature-link">
-    ${cover(article, 'home-feature-cover')}<div class="home-feature-copy"><p class="eyebrow">${e(label)}</p>
+    ${cover(article, 'home-feature-cover', true)}<div class="home-feature-copy"><p class="eyebrow">${e(label)}</p>
       <div class="story-meta">${sectionLabel(article)}${article.topic ? `<span>${e(article.topic)}</span>` : ''}${time(article.published_at, 'Published')}</div>
       <h2>${e(article.title)}</h2><p>${e(article.summary)}</p><span class="read-label">${e(action)}</span>
     </div></a>${imageCredit(article.cover_credit)}</article>`;
