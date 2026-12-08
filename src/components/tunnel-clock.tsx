@@ -4,6 +4,8 @@ import LensClock from './lens-clock';
 
 export function mountClock(element: HTMLElement) {
   const root = createRoot(element);
-  root.render(<LensClock size={260} interactive={false} sweep showDate={false} />);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  root.render(<LensClock size={260} timeZone={timeZone} interactive={false} sweep showDate={false}
+    label={`Live clock showing local time in ${timeZone || 'your time zone'}`} />);
   return () => root.unmount();
 }
