@@ -6,6 +6,24 @@ const pageTypes = new Map([
   ['/contact', 'ContactPage'],
 ]);
 
+export function buildNewsSitemap(origin, articles, now = Date.now()) {
+  const currentTime = now instanceof Date ? now.getTime() : Number(now);
+  const cutoff = currentTime - 48 * 60 * 60 * 1000;
+  const escapeXml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
+  })[char]);
+  const entries = articles.filter((article) => {
+    const published = Date.parse(article.published_at);
+    return article.section === 'news' && article.slug && article.title &&
+      Number.isFinite(published) && published >= cutoff && published <= currentTime;
+  }).slice(0, 1000).map((article) => {
+    const location = new URL('/articles/' + encodeURIComponent(article.slug), origin).href;
+    const published = new Date(article.published_at).toISOString();
+    return `<url><loc>${escapeXml(location)}</loc><news:news><news:publication><news:name>OpenBlog</news:name><news:language>en</news:language></news:publication><news:publication_date>${published}</news:publication_date><news:title>${escapeXml(article.title)}</news:title></news:news></url>`;
+  }).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">${entries}</urlset>`;
+}
+
 function webUrl(value, origin) {
   if (!value || typeof value !== 'string') return null;
   try {
