@@ -343,6 +343,23 @@ test('demo serves pages, media, and the public API without writing data', async 
     assert.match(agentGuide, /Discover connected reading/);
     assert.match(agentGuide, /Publishing stays separately controlled/);
     assert.match((await fetch(base + '/mark.svg')).headers.get('content-type'), /image\/svg/);
+    for (const section of ['news', 'blogs', 'teaching', 'find-out', 'agents']) {
+      for (const width of [640, 1200]) {
+        const image = await fetch(base + `/images/sections/${section}-${width}.webp`);
+        assert.equal(image.status, 200, `${section} ${width}px section image`);
+        assert.match(image.headers.get('content-type'), /image\/webp/);
+        assert.ok(Number(image.headers.get('content-length')) > 0);
+      }
+    }
+    const encodedTraversal = await fetch(base + '/images/sections/%2e%2e%2fmark.svg');
+    assert.equal(encodedTraversal.status, 404);
+    assert.match(explore, /data-section-visual="news"/);
+    assert.match(explore, /data-section-visual="teaching"/);
+    assert.match(explore, /data-section-visual="find-out"/);
+    assert.match(explore, /data-section-visual="agents"/);
+    assert.match(blogs, /data-section-visual="blogs"/);
+    assert.match(news, /Reporting · Sources · Context/);
+    assert.match(agentGuide, /Public API · Controlled access/);
     const article = await (await fetch(base + '/articles/what-happens-when-you-open-a-website')).text();
     assert.match(article, /VideoObject/);
     assert.match(article, /Related reading/);
