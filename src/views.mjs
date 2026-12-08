@@ -121,11 +121,13 @@ function distinctCoverStories(articles, limit, excluded = []) {
 }
 function editorialBanner(article, { kicker, action = 'Read story', headingTag = 'h2' } = {}) {
   if (!hasVerifiedCover(article)) return '';
+  const safeHeadingTag = ['h2', 'h3'].includes(headingTag) ? headingTag : 'h2';
+  const sectionClass = article.section === 'news' ? ' editorial-banner-news' : '';
   const titleId = `editorial-feature-${article.slug}`;
-  return `<article class="editorial-banner reveal"><a class="editorial-banner-link" href="${href(article.slug)}" aria-labelledby="${e(titleId)}">
+  return `<article class="editorial-banner${sectionClass} reveal"><a class="editorial-banner-link" href="${href(article.slug)}" aria-labelledby="${e(titleId)}">
     ${cover(article, 'editorial-banner-cover')}<div class="editorial-banner-copy"><p class="eyebrow">${e(kicker || 'Featured story')}</p>
       <div class="story-meta">${sectionLabel(article)}${article.topic ? `<span>${e(article.topic)}</span>` : ''}${time(article.published_at)}</div>
-      <${headingTag} id="${e(titleId)}">${e(article.title)}</${headingTag}><p>${e(article.summary)}</p><span class="read-label">${e(action)} <span aria-hidden="true">↗</span></span>
+      <${safeHeadingTag} id="${e(titleId)}">${e(article.title)}</${safeHeadingTag}><p>${e(article.summary)}</p><span class="read-label">${e(action)} <span aria-hidden="true">↗</span></span>
     </div></a>${imageCredit(article.cover_credit)}</article>`;
 }
 function newsTopic(article) {
@@ -467,10 +469,18 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
   const topicNav = topics.length ? `<nav class="news-topic-nav" aria-label="News topics"><a href="#latest-stories">Latest</a>
     ${topics.map((topic) => `<a href="#${e(newsTopicId(topic))}">${e(topic)}</a>`).join('')}</nav>`
     : '<nav class="news-topic-nav" aria-label="News topics"><a href="#latest-stories">Latest</a></nav>';
-  const shelves = topics.map((topic) => `<section class="news-topic-shelf" id="${e(newsTopicId(topic))}" aria-labelledby="${e(newsTopicId(topic))}-title">
-    <div class="section-head"><h2 id="${e(newsTopicId(topic))}-title">${e(topic)}</h2><span>${groups.get(topic).length} ${groups.get(topic).length === 1 ? 'story' : 'stories'}</span></div>
-    <div class="news-card-grid">${groups.get(topic).map(newsCard).join('')}</div>
-  </section>`).join('');
+  const shelves = topics.map((topic) => {
+    const stories = groups.get(topic);
+    const storySlugs = new Set(stories.map((article) => article.slug));
+    const otherStories = unique.filter((article) => !storySlugs.has(article.slug));
+    const featured = uniqueVerifiedCover(stories, otherStories);
+    const supportingStories = featured ? stories.filter((article) => article.slug !== featured.slug) : stories;
+    return `<section class="news-topic-shelf" id="${e(newsTopicId(topic))}" aria-labelledby="${e(newsTopicId(topic))}-title">
+      <div class="section-head"><h2 id="${e(newsTopicId(topic))}-title">${e(topic)}</h2><span>${stories.length} ${stories.length === 1 ? 'story' : 'stories'}</span></div>
+      ${featured ? editorialBanner(featured, { kicker: `Featured report · ${topic}`, action: 'Read report', headingTag: 'h3' }) : ''}
+      <div class="news-card-grid">${supportingStories.map(newsCard).join('')}</div>
+    </section>`;
+  }).join('');
   return `<header class="news-intro entrance"><div><p class="news-kicker">OpenBlog newsroom</p><h1>News</h1>
       <p>Reporting and context on what’s changing, with sources you can follow.</p></div>
       ${lead ? `<p class="news-updated"><span>Latest story</span>${time(lead.published_at)}</p>` : ''}
