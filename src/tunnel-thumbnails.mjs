@@ -27,10 +27,11 @@ function pump() {
   }
 }
 
-async function render(source, file) {
+async function render(source, file, { width, height, quality, withoutEnlargement }) {
+  const resize = { width, fit: 'inside', withoutEnlargement };
+  if (height) resize.height = height;
   const image = await sharp(await readFile(source), { limitInputPixels: 40_000_000 })
-    .rotate().resize({ width: 420, height: 360, fit: 'inside', withoutEnlargement: true })
-    .webp({ quality: 72 }).toBuffer();
+    .rotate().resize(resize).webp({ quality }).toBuffer();
   const temporary = file + '.' + randomUUID();
   try {
     await mkdir(cacheRoot, { recursive: true, mode: 0o700 });
@@ -42,25 +43,41 @@ async function render(source, file) {
   return image;
 }
 
-export async function tunnelThumbnail(name, mediaDirectory, limitConversion) {
+async function renderVariant(name, mediaDirectory, variant, limitConversion) {
   const source = sourceFile(name, mediaDirectory);
   if (!source) return null;
   const info = await lstat(source).catch(() => null);
   if (!info?.isFile() || info.size > 16 * 1024 * 1024) return null;
   const key = createHash('sha256').update(source).digest('hex');
-  const file = join(cacheRoot, key + '.webp');
+  const file = join(cacheRoot, key + (variant.cacheSuffix ? '-' + variant.cacheSuffix : '') + '.webp');
   const thumbnail = await lstat(file).catch(() => null);
   if (thumbnail?.isFile() && thumbnail.mtimeMs >= info.mtimeMs) {
     const cached = await readFile(file).catch(() => null);
     if (cached) return cached;
   }
-  if (pending.has(key)) return pending.get(key);
+  const pendingKey = key + ':' + (variant.cacheSuffix || 'tunnel');
+  if (pending.has(pendingKey)) return pending.get(pendingKey);
   if (queue.length >= 160) return null;
   limitConversion?.();
   const job = new Promise((resolveTask, rejectTask) => {
-    queue.push({ task: () => render(source, file), resolveTask, rejectTask });
-  }).catch(() => null).finally(() => pending.delete(key));
-  pending.set(key, job);
+    queue.push({ task: () => render(source, file, variant), resolveTask, rejectTask });
+  }).catch(() => null).finally(() => pending.delete(pendingKey));
+  pending.set(pendingKey, job);
   pump();
   return job;
+}
+
+export async function tunnelThumbnail(name, mediaDirectory, limitConversion) {
+  return renderVariant(name, mediaDirectory, {
+    width: 420, height: 360, quality: 72, withoutEnlargement: true,
+  }, limitConversion);
+}
+
+const coverWidths = new Set([360, 720, 1200]);
+
+export async function coverVariantImage(name, width, mediaDirectory, limitConversion) {
+  if (!coverWidths.has(width)) return null;
+  return renderVariant(name, mediaDirectory, {
+    width, quality: 76, withoutEnlargement: false, cacheSuffix: `cover-${width}`,
+  }, limitConversion);
 }
