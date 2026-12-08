@@ -29,6 +29,15 @@ OpenBlog news workflow. Run on the existing six-check-per-day Asia/Kolkata sched
 - Write original reporting with a direct lead, useful topic-specific headings, exact timing, context, and explicit uncertainty. Do not copy article text or summaries, invent quotes, firsthand experience, numbers, or certainty, or use boilerplate. Preserve the established byline. The publishing gate requires at least 250 words, two useful headings, three linked sources, and a verified cover; this is a floor, not a reason to pad.
 - Clearly distinguish announcement, incident, and rollout dates. Use the publisher's stated timezone and also provide the local display time where useful. Do not imply that a story is live or breaking unless it is being continuously updated.
 
+### Verified places and geographic context
+
+- For a genuinely geographic event, record the place where it happened or where people were affected. Do not use a reporter's dateline, publisher headquarters, or an official's office as the event location.
+- Use a canonical, unambiguous hierarchy such as `City, Region, Country`; use a country alone for a country-wide event. The public place filter recognizes the full name and its comma-separated city, region, and country parts.
+- Add up to eight locations only when the article sources establish them. Each item must contain `name`, `latitude`, `longitude`, `source_url`, and `verified: true`; `source_url` must exactly match one of the draft's HTTPS source URLs and support the location. If a coordinate needs independent confirmation, include a reliable geographic reference in `sources` and use that exact URL. Do not guess incident coordinates or add a place only to populate the map.
+- Use a verified city or settlement center for a broad event location. Use precise incident coordinates only when a cited primary source establishes them and the precision is appropriate to publish. Omit locations when the place or coordinate cannot be verified.
+- Explain in one concise, source-backed passage where the event occurred and why the local or regional context matters. Avoid speculation about people or places that the sources do not identify.
+- After publication, fetch the exact article from the public API, confirm its `locations`, and test `GET /api/v1/articles?section=news&place=<city>`, plus the region or country when supplied. Report locations added and locations omitted with a short reason.
+
 ### Photograph and rights
 
 - Use a relevant, real Wikimedia Commons photograph. Never generate, draw, composite, code-render, use a stock illustration, chart, map, logo, screenshot, publisher hotlink, or unrelated server-rack filler as a news cover.
