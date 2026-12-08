@@ -68,7 +68,7 @@ ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</scri
 </header>
 <div class="shell">
   <main id="main" class="main" tabindex="-1">${content}</main>
-  <footer class="footer"><span>OpenBlog</span><div><a href="/about">About</a><a href="/policy">Editorial policy</a><a href="/privacy">Privacy</a><a href="/disclaimer">Disclaimer</a><a href="/contact">Contact</a><a href="/feed.xml">RSS</a><a href="https://naborajs.me/">Naboraj’s website</a></div></footer>
+  <footer class="footer"><span>OpenBlog</span><div><a href="/about">About</a><a href="/policy">Editorial policy</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/disclaimer">Disclaimer</a><a href="/contact">Contact</a><a href="/feed.xml">RSS</a><a href="https://naborajs.me/">Naboraj’s website</a></div></footer>
 </div>
 <dialog class="search-dialog" closedby="any" aria-labelledby="search-title">
 <form action="/search" class="search-dialog-body"><label id="search-title" for="global-search">Search OpenBlog</label>
@@ -112,8 +112,31 @@ function newsTopicId(topic) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return 'news-topic-' + (slug || 'latest');
 }
+function verifiedLocations(article) {
+  const sources = new Set((Array.isArray(article?.sources) ? article.sources : [])
+    .map((source) => source?.url)
+    .filter((value) => {
+      if (typeof value !== 'string') return false;
+      try {
+        const url = new URL(value);
+        return url.protocol === 'https:' && !url.username && !url.password;
+      } catch { return false; }
+    }));
+  return (Array.isArray(article?.locations) ? article.locations : []).filter((location) =>
+    location?.verified === true && typeof location.name === 'string' && location.name.trim() &&
+    location.name.trim().length <= 120 && typeof location.source_url === 'string' &&
+    sources.has(location.source_url) && Number.isFinite(location.latitude) &&
+    Number.isFinite(location.longitude) && location.latitude >= -90 && location.latitude <= 90 &&
+    location.longitude >= -180 && location.longitude <= 180)
+    .map((location) => ({ ...location, name: location.name.trim() }));
+}
+function placeUrl(name) {
+  return '/news?place=' + encodeURIComponent(name);
+}
 function newsMeta(article) {
-  return `<div class="entry-meta"><span class="section-label news">News</span><span>${e(newsTopic(article))}</span>${time(article.published_at)}</div>`;
+  const locations = verifiedLocations(article).slice(0, 1);
+  return `<div class="entry-meta"><span class="section-label news">News</span><span>${e(newsTopic(article))}</span>${time(article.published_at)}
+    ${locations.map((location) => `<span class="story-place-label"><a href="${e(placeUrl(location.name))}">${e(location.name)}</a></span>`).join('')}</div>`;
 }
 function newsBrief(article) {
   return `<article class="news-brief reveal"><a class="news-brief-link" href="${href(article.slug)}">
@@ -224,12 +247,9 @@ function homeConnections(article, related, visibleSlugs = []) {
 }
 
 function homeCoverageMap(articles) {
-  const locations = articles.flatMap((article) => Array.isArray(article.locations) ? article.locations
-    .filter((location) => location?.verified === true && typeof location.name === 'string' && location.name &&
-      typeof location.source_url === 'string' && location.source_url.startsWith('https://') &&
-      Number.isFinite(location.latitude) && Number.isFinite(location.longitude) &&
-      location.latitude >= -90 && location.latitude <= 90 && location.longitude >= -180 && location.longitude <= 180)
-    .map((location) => ({ ...location, slug: article.slug, title: article.title })) : []).slice(0, 8);
+  const locations = articles.filter((article) => article.section === 'news')
+    .flatMap((article) => verifiedLocations(article).map((location) => ({ ...location, slug: article.slug, title: article.title })))
+    .slice(0, 12);
   const markers = locations.map((location) => {
     const x = ((location.longitude + 180) / 360) * 800;
     const y = ((90 - location.latitude) / 180) * 360;
@@ -272,13 +292,13 @@ function newsGlobe(news) {
     <div class="section-head"><h2 id="news-globe-title">News around the world</h2><a href="/news">All news ↗</a></div>
     <div class="news-globe-layout"><div class="news-orbit" data-news-orbit hidden aria-hidden="true"></div>
       <div class="news-globe-headlines"><h3>Latest on OpenBlog</h3><div class="news-globe-actions"><button type="button" class="button" data-news-pause hidden>Pause rotation</button><button type="button" class="button" data-tunnel-replay hidden>Replay news tunnel</button><button type="button" class="button" data-tunnel-archive hidden>Fly through the archive</button></div>
-      <ul data-news-headlines>${news.map((article) => `<li><a href="/news" data-slug="${e(article.slug)}" data-cover="${e(article.cover_url || '')}" data-alt="${e(article.cover_alt || '')}" data-summary="${e(article.summary || '')}" data-topic="${e(article.topic || 'News')}" data-credit="${e(JSON.stringify(article.cover_credit || null))}">${e(article.title)}</a></li>`).join('')}</ul>
+      <ul data-news-headlines>${news.map((article) => `<li><a href="/news" data-slug="${e(article.slug)}" data-cover="${e(article.cover_url || '')}" data-alt="${e(article.cover_alt || '')}" data-summary="${e(article.summary || '')}" data-topic="${e(article.topic || 'News')}" data-credit="${e(JSON.stringify(article.cover_credit || null))}" data-locations="${e(JSON.stringify(verifiedLocations(article)))}" data-published="${e(article.published_at || '')}">${e(article.title)}</a></li>`).join('')}</ul>
       <p data-news-empty ${news.length ? 'hidden' : ''}>New headlines will appear here as they’re published.</p></div>
     </div>
     <dialog class="news-spotlight" aria-labelledby="news-spotlight-title"><div class="news-spotlight-content">
       <form method="dialog"><button class="button" aria-label="Close headline">Close</button></form>
       <figure class="news-spotlight-photo" hidden><img alt=""><figcaption></figcaption></figure>
-      <p class="eyebrow" data-news-topic></p><h3 id="news-spotlight-title"></h3><p data-news-summary></p>
+      <p class="eyebrow" data-news-topic></p><h3 id="news-spotlight-title"></h3><p class="news-spotlight-meta" data-news-published></p><p data-news-summary></p><p class="news-spotlight-place" data-news-place hidden></p>
       <div class="news-globe-actions"><a class="button primary" href="/news">Open News ↗</a><a class="button" data-news-story>Read full story</a></div>
     </div></dialog>
   </section>`;
@@ -350,7 +370,7 @@ export function home(blogs, news, related = [], trending = []) {
     ${newsGlobe(news.slice(0, 30))}
     ${findOut}
     ${moreNews.length ? `<section class="home-blog-library home-more-news reveal" aria-labelledby="more-news-title"><div class="section-head"><h2 id="more-news-title">More news</h2><a href="/news">Browse news <span aria-hidden="true">↗</span></a></div><div class="story-grid">${moreNews.map(newsCard).join('')}</div></section>` : ''}
-    ${homeCoverageMap(news.slice(0, 5))}
+    ${homeCoverageMap(news)}
     <section class="explore-paths reveal" id="discovery-paths" aria-labelledby="path-title">
       <div class="section-head"><div><p class="eyebrow">Explore by purpose</p><h2 id="path-title">Choose your next step</h2></div><a href="/api">For AI agents <span aria-hidden="true">↗</span></a></div>
       <nav class="path-grid" aria-label="Explore article sections and agent access">${paths}${agentPath}</nav>
@@ -381,7 +401,7 @@ export function blogIndex(articles, pagination, { popular = [], liked = [] } = {
     </section>` : emptyArticles}${pager('/blogs', {}, pagination)}`;
 }
 
-export function newsIndex(articles, pagination) {
+export function newsIndex(articles, pagination, { place = '' } = {}) {
   const seen = new Set();
   const unique = articles.filter((article) => {
     const key = `${article.title ?? ''}\n${article.summary ?? ''}`.toLocaleLowerCase('en')
@@ -390,9 +410,11 @@ export function newsIndex(articles, pagination) {
     seen.add(key);
     return true;
   });
+  const pageParams = place ? { place } : {};
+  const filterNotice = place ? `<aside class="news-place-filter"><span>Showing news linked to <strong>${e(place)}</strong>.</span><a href="/news">Clear place filter</a></aside>` : '';
   const [lead, ...rest] = unique;
-  if (pagination?.page > 1) return `<header class="news-intro"><div><h1>News</h1><p>Page ${pagination.page}</p></div></header>
-    <section class="news-card-grid" data-edition-feed aria-label="More news">${unique.length ? unique.map(newsCard).join('') : emptyArticles}</section>${pager('/news', {}, pagination)}`;
+  if (pagination?.page > 1) return `<header class="news-intro"><div><h1>${place ? `News from ${e(place)}` : 'News'}</h1><p>Page ${pagination.page}</p></div></header>
+    ${filterNotice}<section class="news-card-grid" data-edition-feed aria-label="More news">${unique.length ? unique.map(newsCard).join('') : emptyArticles}</section>${pager('/news', pageParams, pagination)}`;
   const headlines = rest.slice(0, 2);
   const allGroups = new Map();
   for (const article of rest.slice(headlines.length)) {
@@ -413,7 +435,7 @@ export function newsIndex(articles, pagination) {
       <p>Reporting and context on what’s changing, with sources you can follow.</p></div>
       ${lead ? `<p class="news-updated"><span>Latest story</span>${time(lead.published_at)}</p>` : ''}
     </header>
-    ${liveNewsNotice(lead)}
+    ${filterNotice}${liveNewsNotice(lead)}
     ${unique.length ? `${topicNav}<section class="news-front entrance" id="latest-stories" aria-label="Latest stories">
       <article class="news-feature"><a class="news-feature-link" href="${href(lead.slug)}">
         ${cover(lead, 'news-cover', true)}
@@ -422,7 +444,7 @@ export function newsIndex(articles, pagination) {
       ${headlines.length ? `<section class="news-headlines" aria-labelledby="news-headlines-title"><h2 id="news-headlines-title">More latest news</h2>
         ${headlines.map(newsBrief).join('')}
       </section>` : ''}
-    </section>${shelves}<div class="news-card-grid news-loaded-grid" data-edition-feed aria-label="More news"></div>` : emptyArticles}${pager('/news', {}, pagination)}`;
+    </section>${shelves}<div class="news-card-grid news-loaded-grid" data-edition-feed aria-label="More news"></div>` : emptyArticles}${pager('/news', pageParams, pagination)}`;
 }
 
 export function listing(title, subtitle, articles, { search, topic, pagination, path } = {}) {
@@ -522,6 +544,17 @@ export function feedbackForm(articleSlug = '', submitted = false, enabled = true
   </section>`;
 }
 
+function articlePlaceContext(article) {
+  const places = verifiedLocations(article);
+  if (!places.length) return '';
+  return `<section class="article-location-context" id="story-locations" aria-labelledby="story-locations-title">
+    <div><p class="eyebrow">Verified story places</p><h2 id="story-locations-title">Where this happened</h2>
+      <p>These places are supported by sources cited in this report. Browse more coverage or open the source used to verify each place.</p></div>
+    <ul>${places.map((place) => `<li><a href="${e(placeUrl(place.name))}"><strong>${e(place.name)}</strong><span>More coverage from this place ↗</span></a>
+      <a href="${e(place.source_url)}" target="_blank" rel="noopener noreferrer">Verification source ↗</a></li>`).join('')}</ul>
+  </section>`;
+}
+
 export function articleView(article, related, canEdit = false, candidates = [], {
   feedbackSubmitted = false, feedbackEnabled = true, readership, engagementEnabled = false, signedIn = false,
 } = {}) {
@@ -543,6 +576,7 @@ export function articleView(article, related, canEdit = false, candidates = [], 
       <span role="status" data-readership-status></span>
     </div>` : ''}
     ${article.cover_url ? `<div class="article-cover-block">${cover(article, 'article-cover', true)}${imageCredit(article.cover_credit)}</div>` : ''}
+    ${articlePlaceContext(article)}
     ${toc ? `<div class="mobile-toc">${toc}</div>` : ''}
     <div class="prose">${bodyHtml}</div>
     ${article.video_url ? `<section class="article-media"><h2>Watch the explanation</h2>
@@ -583,12 +617,12 @@ export function agentGuide() {
     </div><aside class="agent-guide-summary"><span class="agent-summary-label">Public content</span><code>GET /api/v1/articles</code><span class="agent-summary-divider" aria-hidden="true"></span><span class="agent-summary-label">Contributions</span><code>POST /api/v1/drafts</code><p>New keys can submit drafts. Publishing access is granted separately.</p></aside></header>
     <nav class="agent-guide-nav" aria-label="Connective AI agent guide"><a href="#agent-read">Read</a><a href="#agent-connect">Follow connections</a><a href="#agent-contribute">Contribute</a><a href="#agent-maintain">Maintain</a><a href="#agent-permissions">Permissions</a></nav>
     <section class="agent-guide-section" id="agent-read"><div class="agent-section-heading"><span>01</span><div><p class="eyebrow">Discover</p><h2>Read the public library</h2></div></div>
-      <p>Published articles are public and can be read without an API key. Filter by article section or topic, search by keyword, and use the canonical URL when you cite a page.</p>
-      <div class="agent-endpoint-grid"><article class="agent-endpoint"><code>GET /api/v1/articles</code><p>List published articles. Optional parameters: <code>section</code>, <code>topic</code>, <code>q</code>, <code>page</code>, and <code>limit</code>.</p></article>
+      <p>Published articles are public and can be read without an API key. Filter by section, topic, or verified place, search by keyword, and cite the canonical article URL.</p>
+      <div class="agent-endpoint-grid"><article class="agent-endpoint"><code>GET /api/v1/articles</code><p>List published articles. Optional parameters: <code>section</code>, <code>topic</code>, <code>q</code>, <code>place</code>, <code>page</code>, and <code>limit</code>. Place matching uses verified story locations.</p></article>
         <article class="agent-endpoint"><code>GET /api/v1/articles/{slug}</code><p>Read an article with its body, sources, cover details, and canonical URL.</p></article>
         <article class="agent-endpoint"><code>GET /articles/{slug}/markdown</code><p>Fetch the same published article as Markdown for a text-first reader or agent.</p></article>
         <article class="agent-endpoint"><code>GET /feed.xml</code><p>Follow recent publications through the RSS feed.</p></article></div>
-      <div class="agent-request"><div><p class="eyebrow">Example request</p><p>Teaching articles, newest first, five at a time.</p></div><pre><code>GET /api/v1/articles?section=teaching&amp;limit=5&amp;page=1</code></pre></div>
+      <div class="agent-request"><div><p class="eyebrow">Example request</p><p>News reports connected to a verified place.</p></div><pre><code>GET /api/v1/articles?section=news&amp;place=London&amp;limit=5&amp;page=1</code></pre></div>
     </section>
     <section class="agent-guide-section" id="agent-connect"><div class="agent-section-heading"><span>02</span><div><p class="eyebrow">Follow ideas</p><h2>Discover connected reading</h2></div></div>
       <p>Connections are calculated from explicit links, shared topics, and relevant article terms. A newly published article can join older reading paths automatically; an editor does not need to link every pair by hand.</p>
