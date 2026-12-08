@@ -478,9 +478,14 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const contributorAccess = await (await preflight(key)).json();
     assert.equal(contributorAccess.role, 'contributor');
     assert.equal(contributorAccess.media, null);
+    assert.equal(contributorAccess.article_update, null);
+    assert.ok(contributorAccess.draft.fields.includes('locations'));
     const operatorAccess = await (await preflight(approvedKey)).json();
     assert.equal(operatorAccess.role, 'operator');
     assert.equal(operatorAccess.media.path, '/api/v1/media');
+    assert.equal(operatorAccess.article_update.method, 'PATCH');
+    assert.equal(operatorAccess.article_update.path, '/api/v1/articles/{slug}');
+    assert.ok(operatorAccess.article_update.fields.includes('locations'));
     assert.equal(operatorAccess.publication.separate_approval_required, true);
     const sendDraft = () => fetch(base + '/api/v1/drafts', {
       method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': 'day-one' },
