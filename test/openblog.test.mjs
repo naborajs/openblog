@@ -13,7 +13,7 @@ import { agentCoverInput, agentArticlePatchInput, articleInput } from '../src/co
 import { buildNewsSitemap } from '../src/seo.mjs';
 import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
-import { articleView, home, markdown, newsIndex } from '../src/views.mjs';
+import { articleView, blogIndex, home, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
 
 const alice = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', email: 'alice@example.test' };
@@ -45,6 +45,12 @@ const coverCredit = (hash) => ({
   media_type: 'photograph', visual_review: 'A real exterior photograph with no generated overlays.',
   relevance: 'The visible network equipment matches the article topic and is not a generic illustration.',
 });
+const editorialFixture = (slug, coverUrl, section = 'teaching') => ({
+  slug, section, title: `A useful guide: ${slug}`, topic: 'Editorial design',
+  summary: 'A short, source-backed description for this image-led feature.',
+  published_at: '2026-12-09T05:00:00Z', cover_url: coverUrl,
+  cover_alt: 'A real photograph related to the guide topic.', cover_credit: coverCredit('a'.repeat(64)),
+});
 
 async function listen(server) {
   server.listen(0, '127.0.0.1');
@@ -65,6 +71,55 @@ test('news tunnel rings carry every cover with consistent density and room for a
     assert.ok(rings.every((size) => size >= 1 && size <= 9));
   }
   assert.equal(distributeRings(160).length, 20);
+});
+
+test('editorial feature banners use credited unique covers and keep the article list complete', () => {
+  const featured = editorialFixture('feature-story', '/media/feature.jpg');
+  const duplicateCover = editorialFixture('duplicate-photo-story', '/media/shared.jpg');
+  const secondDuplicate = editorialFixture('second-shared-photo-story', '/media/shared.jpg');
+  const supporting = editorialFixture('supporting-story', '/media/supporting.jpg');
+  const rows = [featured, duplicateCover, secondDuplicate, supporting];
+
+  const sectionPage = listing('Teaching', 'Practical guides.', rows, {
+    section: 'teaching', path: '/teaching', pagination: { page: 1, more: false },
+  });
+  assert.match(sectionPage, /class="editorial-banner/);
+  assert.equal((sectionPage.match(/href="\/articles\/feature-story"/g) ?? []).length, 1);
+  assert.match(sectionPage, /href="\/articles\/supporting-story"/);
+  assert.match(sectionPage, /href="\/articles\/duplicate-photo-story"/);
+  assert.match(sectionPage, /href="\/articles\/second-shared-photo-story"/);
+  assert.equal((sectionPage.match(/src="\/media\/feature\.jpg"/g) ?? []).length, 1);
+  assert.match(sectionPage, /Photo by <a href="https:\/\/commons\.wikimedia\.org/);
+
+  const singleFeatureListing = listing('Teaching', 'Practical guides.', [featured], {
+    section: 'teaching', path: '/teaching', pagination: { page: 1, more: false },
+  });
+  assert.match(singleFeatureListing, /class="editorial-banner/);
+  assert.doesNotMatch(singleFeatureListing, /No articles found/);
+
+  const archive = blogIndex(rows, { page: 1, more: false });
+  assert.match(archive, /class="editorial-banner/);
+  assert.equal((archive.match(/href="\/articles\/feature-story"/g) ?? []).length, 1);
+  assert.match(archive, /href="\/articles\/duplicate-photo-story"/);
+  assert.match(archive, /href="\/articles\/second-shared-photo-story"/);
+  const singleFeatureArchive = blogIndex([featured], { page: 1, more: false });
+  assert.match(singleFeatureArchive, /class="editorial-banner/);
+  assert.doesNotMatch(singleFeatureArchive, /Articles are on the way/);
+
+  const laterPage = listing('Teaching', 'Practical guides.', rows, {
+    section: 'teaching', path: '/teaching', pagination: { page: 2, more: false },
+  });
+  const searchPage = listing('Search', 'Search results.', rows, {
+    search: 'guide', path: '/search', pagination: { page: 1, more: false },
+  });
+  assert.doesNotMatch(laterPage, /class="editorial-banner/);
+  assert.doesNotMatch(searchPage, /class="editorial-banner/);
+  const diagram = editorialFixture('diagram-only', '/media/diagram.jpg');
+  diagram.cover_credit = { ...coverCredit('b'.repeat(64)), media_type: 'diagram' };
+  const diagramPage = listing('Teaching', 'Practical guides.', [diagram], {
+    section: 'teaching', path: '/teaching', pagination: { page: 1, more: false },
+  });
+  assert.doesNotMatch(diagramPage, /class="editorial-banner/);
 });
 
 test('article validation and HTML rendering reject unsafe input', () => {
@@ -680,7 +735,7 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
         cover_url: uploaded.cover_url, cover_alt: uploaded.cover_alt, cover_credit: uploaded.cover_credit,
         summary: 'A revised summary that stays within the approved article fields.',
         body: '## Revised explanation\n\nThe body has been carefully updated.', related_slugs: [],
-        locations: [{ name: 'London', latitude: 51.5072, longitude: -0.1276,
+        locations: [{ name: 'London, England, United Kingdom', latitude: 51.5072, longitude: -0.1276,
           source_url: strictSample.sources[0].url, verified: true }],
       }),
     });
@@ -692,10 +747,14 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     assert.equal(afterAgentPatch.summary, 'A revised summary that stays within the approved article fields.');
     assert.equal(afterAgentPatch.body, '## Revised explanation\n\nThe body has been carefully updated.');
     assert.deepEqual(afterAgentPatch.related_slugs, []);
-    assert.deepEqual(afterAgentPatch.locations, [{ name: 'London', latitude: 51.5072, longitude: -0.1276,
+    assert.deepEqual(afterAgentPatch.locations, [{ name: 'London, England, United Kingdom', latitude: 51.5072, longitude: -0.1276,
       source_url: strictSample.sources[0].url, verified: true }]);
     const londonArticles = await (await fetch(base + '/api/v1/articles?place=London&limit=5')).json();
     assert.ok(londonArticles.articles.some((item) => item.slug === validAuto.slug));
+    for (const place of ['England', 'United Kingdom']) {
+      const matching = await (await fetch(base + '/api/v1/articles?place=' + encodeURIComponent(place) + '&limit=5')).json();
+      assert.ok(matching.articles.some((item) => item.slug === validAuto.slug), `${place} should match the canonical location hierarchy`);
+    }
     const parisArticles = await (await fetch(base + '/api/v1/articles?place=Paris&limit=5')).json();
     assert.equal(parisArticles.articles.some((item) => item.slug === validAuto.slug), false);
     const articleHtml = await (await fetch(base + '/articles/' + validAuto.slug)).text();
@@ -707,7 +766,7 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     assert.equal(indexedArticle.url, origin + '/articles/' + validAuto.slug);
     assert.equal(breadcrumb.itemListElement[2].item, indexedArticle.url);
     assert.deepEqual(indexedArticle.contentLocation, [{
-      '@type': 'Place', name: 'London', geo: { '@type': 'GeoCoordinates', latitude: 51.5072, longitude: -0.1276 },
+      '@type': 'Place', name: 'London, England, United Kingdom', geo: { '@type': 'GeoCoordinates', latitude: 51.5072, longitude: -0.1276 },
     }]);
     const constraintState = await db.query("select conname, convalidated from pg_catalog.pg_constraint where conrelid = 'blog.posts'::regclass and conname = 'posts_locations_match_sources'");
     assert.equal(constraintState.rows.length, 1, 'the location check is attached to blog.posts');
