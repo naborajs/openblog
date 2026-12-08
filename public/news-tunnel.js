@@ -3,12 +3,13 @@ import { createTunnel3D } from './news-tunnel-3d.js?v=local-clock-flight';
 const TAU = Math.PI * 2;
 const panelCount = 14;
 const firstFlightPhotos = panelCount * 2;
-const introDeckLimit = 88;
-const introSoftTarget = 64;
+const introDeckLimit = () => matchMedia('(max-width: 48rem), (prefers-reduced-data: reduce)').matches ? 120 : 160;
+const introSoftTarget = (deckLimit) => Math.max(96, deckLimit - 16);
 const depthWindow = 8;
 const textureWindow = 68;
 const archivePageSize = 30;
 const introTime = 5700;
+const introDataWait = 3800;
 const revealTime = 900;
 const clamp = (value) => Math.max(0, Math.min(value, 1));
 const ease = (value) => clamp(value) ** 2 * (3 - 2 * clamp(value));
@@ -22,7 +23,7 @@ function imageSource(src) {
   return legacy ? '/tunnel-cover/legacy/' + legacy[1] : src;
 }
 
-export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) {
+export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, readFallbackIntro = readIntro) {
   const dialog = document.querySelector('[data-news-tunnel]');
   const replay = document.querySelector('[data-tunnel-replay]');
   const archive = document.querySelector('[data-tunnel-archive]');
@@ -199,9 +200,9 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     const photos = fullFlight ? archivePhotos(front, ringTotal) : introPhotos;
     // Project fixed depth planes from an advancing camera. Near bands pass
     // beyond the screen while the far bands still converge at the clock.
-    const bandCount = Math.min(7, Math.max(1, Math.floor(photos.length / 3)));
-    const flight = fullFlight ? 1 - Math.exp(-distance) : progress ** 1.22;
-    const camera = flight * 4.5 + finish * (.87 + .73 * finish);
+    const bandCount = Math.min(24, Math.max(1, Math.floor(photos.length / 10)));
+    const flight = fullFlight ? 1 - Math.exp(-distance) : progress ** 1.04;
+    const camera = flight * Math.min(16, bandCount * .72) + finish * (.87 + .73 * finish);
     const farDepth = edgeRadius / centerRadius;
     const radiusAt = (index) => {
       const depth = farDepth ** (index / bandCount);
@@ -235,7 +236,10 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
         const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
         const iw = img.naturalWidth * scale;
         const ih = img.naturalHeight * scale;
-        ctx.drawImage(img, -iw / 2, top + (h - ih) / 2, iw, ih);
+        const imageTop = top + (h - ih) / 2;
+        ctx.drawImage(img, -iw / 2, imageTop, iw, ih);
+        ctx.fillStyle = 'rgba(5, 8, 15, .16)';
+        ctx.fillRect(-iw / 2, imageTop, iw, ih);
         ctx.restore();
       }
       const shade = ctx.createRadialGradient(0, 0, inner, 0, 0, outer);
@@ -281,15 +285,14 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
     const finish = closing ? clamp((elapsed - closing) / revealTime) : 0;
     const zoom = ease(finish);
     const progress = clamp(elapsed / introTime);
-    let projectedClockScale;
     if (renderer && !fullFlight) {
-      projectedClockScale = renderer.render({ elapsed, progress, zoom });
+      renderer.render({ progress, zoom });
     } else if (ctx) {
       render2D(front, ringTotal, progress, finish, zoom);
     }
-    const approach = fullFlight ? zoom : ease((progress - .62 + finish * .38) / .76);
+    const approach = fullFlight ? zoom : ease(progress + finish * .35);
     if (clock) {
-      clock.style.scale = String(projectedClockScale ?? (.055 + approach * .65));
+      clock.style.scale = String(.055 + approach * .29);
       clock.style.opacity = String(1 - ease((finish - .25) / .55));
     }
     dialog.style.opacity = String(1 - ease((finish - .68) / .32));
@@ -320,24 +323,39 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories) 
   async function play(auto, fullArchive = false) {
     if (reduced.matches || document.hidden || running) return;
     if (auto && (scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]'))) return;
+    running = true;
     storyKeys = new Set();
     coverKeys = new Set();
     activeStories = [];
-    appendStories(fullArchive ? readStories() : readIntro());
-    if (!activeStories.length) return;
-    prepare(activeStories.slice(0, fullArchive ? firstFlightPhotos : introDeckLimit), !fullArchive && !webglDisabled);
-    running = true;
+    const deckLimit = fullArchive ? firstFlightPhotos : introDeckLimit();
+    appendStories(fullArchive ? readStories() : readFallbackIntro());
+    if (!fullArchive && readIntro !== readFallbackIntro) {
+      let timer;
+      const freshStories = await Promise.race([
+        Promise.resolve().then(readIntro).catch(() => null),
+        new Promise((resolve) => { timer = setTimeout(() => resolve(null), introDataWait); }),
+      ]);
+      clearTimeout(timer);
+      if (Array.isArray(freshStories) && freshStories.length) {
+        storyKeys.clear();
+        coverKeys.clear();
+        activeStories = [];
+        appendStories(freshStories);
+      }
+    }
+    if (!activeStories.length) { running = false; return; }
+    prepare(activeStories.slice(0, deckLimit), !fullArchive && !webglDisabled);
     const clockModule = import('./tunnel-clock.js').catch(() => null);
     let readyClock;
     await Promise.all([
-      warmFrame(fullArchive ? 24 : introSoftTarget, fullArchive ? firstFlightPhotos : introDeckLimit),
+      warmFrame(fullArchive ? 24 : introSoftTarget(deckLimit), deckLimit),
       Promise.race([clockModule.then((module) => { readyClock = module; }),
         new Promise((resolve) => setTimeout(resolve, 1200))]),
     ]);
     // Freeze the intro deck before playback so a late decode cannot move or repeat a tile.
     const decoded = [...textures.values()]
       .filter((texture) => texture.img.naturalWidth > 0 && Number.isFinite(texture.readyAt))
-      .slice(0, introDeckLimit);
+      .slice(0, deckLimit);
     if (!decoded.length || reduced.matches || document.hidden || (auto && (decoded.length < Math.min(10, textures.size)
         || scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]')))) {
       running = false;
