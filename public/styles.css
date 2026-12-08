@@ -843,9 +843,25 @@ html { scroll-behavior: auto; }
 .news-spotlight-photo img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .4rem; }
 .news-spotlight-photo figcaption { font-size: .76rem; color: var(--muted); }
 .news-spotlight-photo figcaption:empty { display: none; }
-.news-tunnel { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #fff8e7; }
+.news-spotlight-meta { margin: -.65rem 0 0; color: var(--muted); font-size: .84rem; }
+.news-spotlight-place { margin: -.5rem 0 0; color: var(--muted-strong); font-size: .9rem; }
+.news-spotlight-place a { color: var(--accent); text-underline-offset: .18em; }
+.story-place-label a { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: .12rem .48rem; color: var(--accent); font-size: .76rem; line-height: 1.4; text-decoration: none; }
+.story-place-label a:hover, .story-place-label a:focus-visible { border-color: var(--accent); text-decoration: underline; text-underline-offset: .18em; }
+.news-place-filter { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; margin-block: .8rem 1.1rem; padding: .7rem .9rem; border-inline-start: 3px solid var(--accent); background: var(--subtle); }
+.news-place-filter strong { color: var(--ink); }
+.news-place-filter a { color: var(--accent); font-weight: 650; text-underline-offset: .2em; }
+.article-location-context { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 1.25rem 2rem; margin-block: 2rem; padding-block: 1.3rem; border-block: 1px solid var(--line); }
+.article-location-context h2 { margin-block: .25rem .5rem; font-family: var(--serif); }
+.article-location-context > div > p:last-child { color: var(--muted-strong); }
+.article-location-context ul { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
+.article-location-context li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); }
+.article-location-context li > a:first-child { display: grid; gap: .2rem; color: var(--ink); text-decoration: none; }
+.article-location-context li > a:first-child span { color: var(--muted); font-size: .82rem; }
+.article-location-context li > a:last-child { color: var(--accent); font-size: .82rem; text-align: right; text-underline-offset: .18em; }
+.news-tunnel { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #08090b; }
 .news-tunnel > canvas { display: block; width: 100%; height: 100%; }
-.tunnel-clock { position: absolute; inset: 0; margin: auto; width: 260px; height: 260px; pointer-events: none; }
+.tunnel-clock { position: absolute; inset: 0; margin: auto; width: 260px; height: 260px; pointer-events: none; transform-origin: center; will-change: scale, opacity; }
 .ranked-shelf { margin-block: clamp(1.5rem, 4vw, 3rem); }
 .ranked-shelf ol { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap: 1rem; margin: .8rem 0 0; padding: 0; list-style: none; }
 .ranked-shelf li { min-width: 0; border-top: 1px solid var(--line); padding-block: .65rem; }
@@ -877,6 +893,7 @@ html { scroll-behavior: auto; }
   @keyframes news-spotlight-in { from { opacity: 0; scale: .8; } to { opacity: 1; scale: 1; } }
 }
 @media (max-width: 48rem) { .news-globe-layout { grid-template-columns: 1fr; } }
+@media (max-width: 48rem) { .article-location-context { grid-template-columns: 1fr; gap: .9rem; } .article-location-context li { align-items: flex-start; flex-direction: column; } .article-location-context li > a:last-child { text-align: left; } }
 [data-load-next][hidden] { display: none; }
 [data-load-next][aria-disabled="true"] { opacity: .65; cursor: progress; }
 .blog-archive { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .85rem 1.1rem; }
