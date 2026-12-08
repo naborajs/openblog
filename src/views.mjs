@@ -48,7 +48,7 @@ ${seo.displayImage ? `<meta property="og:image" content="${e(seo.displayImage)}"
 ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e(seo.imageAlt)}">` : ''}
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=warm-flight-iris"><script defer src="/interactions.js?v=archive-flight"></script>
+<link rel="stylesheet" href="/styles.css?v=editorial-image-banners-20261209"><script defer src="/interactions.js?v=archive-flight"></script>
 ${active === 'home' ? '<link rel="modulepreload" href="/tunnel-clock.js"><script type="module" src="/news-globe.js?v=local-clock-flight"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
@@ -97,6 +97,36 @@ function imageCredit(credit) {
   if (source.protocol !== 'https:' || source.hostname !== 'commons.wikimedia.org' ||
       license.protocol !== 'https:' || license.hostname !== 'creativecommons.org') return '';
   return `<p class="image-credit">Photo by <a href="${e(source.href)}" rel="noopener noreferrer">${e(credit.creator)}</a> · <a href="${e(license.href)}" rel="noopener noreferrer">${e(credit.license)}</a></p>`;
+}
+function hasVerifiedCover(article) {
+  return Boolean(article?.cover_url && article.cover_credit?.media_type === 'photograph' && imageCredit(article.cover_credit));
+}
+function uniqueVerifiedCover(articles, otherArticles = []) {
+  const counts = new Map();
+  for (const article of [...articles, ...otherArticles]) {
+    if (article.cover_url) counts.set(article.cover_url, (counts.get(article.cover_url) ?? 0) + 1);
+  }
+  return articles.find((article) => hasVerifiedCover(article) && counts.get(article.cover_url) === 1);
+}
+function distinctCoverStories(articles, limit, excluded = []) {
+  const used = new Set(excluded.map((article) => article?.cover_url).filter(Boolean));
+  const stories = [];
+  for (const article of articles) {
+    if (article.cover_url && used.has(article.cover_url)) continue;
+    if (article.cover_url) used.add(article.cover_url);
+    stories.push(article);
+    if (stories.length >= limit) break;
+  }
+  return stories;
+}
+function editorialBanner(article, { kicker, action = 'Read story', headingTag = 'h2' } = {}) {
+  if (!hasVerifiedCover(article)) return '';
+  const titleId = `editorial-feature-${article.slug}`;
+  return `<article class="editorial-banner reveal"><a class="editorial-banner-link" href="${href(article.slug)}" aria-labelledby="${e(titleId)}">
+    ${cover(article, 'editorial-banner-cover')}<div class="editorial-banner-copy"><p class="eyebrow">${e(kicker || 'Featured story')}</p>
+      <div class="story-meta">${sectionLabel(article)}${article.topic ? `<span>${e(article.topic)}</span>` : ''}${time(article.published_at)}</div>
+      <${headingTag} id="${e(titleId)}">${e(article.title)}</${headingTag}><p>${e(article.summary)}</p><span class="read-label">${e(action)} <span aria-hidden="true">↗</span></span>
+    </div></a>${imageCredit(article.cover_credit)}</article>`;
 }
 function newsTopic(article) {
   const topic = String(article.topic ?? '').trim();
@@ -175,7 +205,7 @@ const emptyArticles = '<div class="empty"><h2>Articles are on the way</h2><p>Pub
 
 function homeFeatureCard(article, label, className, action) {
   return `<article class="home-feature-card ${className} reveal"><a href="${href(article.slug)}" class="home-feature-link">
-    ${cover(article, 'home-feature-cover', true)}<div class="home-feature-copy"><p class="eyebrow">${e(label)}</p>
+    ${cover(article, 'home-feature-cover')}<div class="home-feature-copy"><p class="eyebrow">${e(label)}</p>
       <div class="story-meta">${sectionLabel(article)}${article.topic ? `<span>${e(article.topic)}</span>` : ''}${time(article.published_at, 'Published')}</div>
       <h2>${e(article.title)}</h2><p>${e(article.summary)}</p><span class="read-label">${e(action)}</span>
     </div></a>${imageCredit(article.cover_credit)}</article>`;
@@ -279,10 +309,15 @@ function homeMediaSpotlight(articles) {
 }
 
 function exploreShelf(articles, section, description) {
-  const stories = articles.filter((article) => article.section === section).slice(0, 3);
-  if (!stories.length) return '';
+  const sectionStories = articles.filter((article) => article.section === section);
+  const featured = uniqueVerifiedCover(sectionStories);
+  const stories = featured
+    ? distinctCoverStories(sectionStories.filter((article) => article.slug !== featured.slug), 3, [featured])
+    : sectionStories.slice(0, 3);
+  if (!sectionStories.length) return '';
   return `<section class="explore-shelf home-blog-library reveal" id="explore-${section}" aria-labelledby="explore-${section}-title">
     <div class="section-head"><div><h2 id="explore-${section}-title">${e(sections[section].title)}</h2><p>${e(description)}</p></div><a href="/${section}">View all <span aria-hidden="true">↗</span></a></div>
+    ${featured ? editorialBanner(featured, { kicker: `Featured in ${sections[section].title}`, action: 'Read this guide' }) : ''}
     <div class="story-grid">${stories.map(card).join('')}</div>
   </section>`;
 }
@@ -332,7 +367,7 @@ export function home(blogs, news, related = [], trending = []) {
   const teaching = exploreShelf(blogs, 'teaching', 'Practical guides you can put to work.');
   const findOut = exploreShelf(blogs, 'find-out', 'Start with a question and see where it leads.');
   const about = `<section class="home-hero" aria-labelledby="home-title">
-      <div class="home-hero-art" aria-hidden="true"><img src="/media/openblog-earth-hero.webp" width="1600" height="800" alt="" loading="lazy" decoding="async"><canvas class="lens-backdrop" data-lens-backdrop width="480" height="480" hidden></canvas></div>
+      <div class="home-hero-art" aria-hidden="true"><img src="/media/openblog-earth-hero.webp" width="1600" height="800" alt="" loading="eager" fetchpriority="high" decoding="async"><canvas class="lens-backdrop" data-lens-backdrop width="480" height="480" hidden></canvas></div>
       <div class="home-hero-copy"><h2 id="home-title">About OpenBlog</h2>
         <p>Read news and practical guides, or connect your agent to our public API.</p>
         <div class="home-hero-actions"><a class="button home-news-button" href="/news">Read latest news</a><a class="button home-blog-button" href="/blogs">Explore blogs</a></div>
@@ -381,24 +416,29 @@ export function home(blogs, news, related = [], trending = []) {
   </div>`;
 }
 export function blogIndex(articles, pagination, { popular = [], liked = [] } = {}) {
+  const featured = pagination?.page === 1 ? uniqueVerifiedCover(articles, [...popular, ...liked]) : null;
+  const recentArticles = featured ? articles.filter((article) => article.slug !== featured.slug) : articles;
+  const popularArticles = featured ? popular.filter((article) => article.slug !== featured.slug && article.cover_url !== featured.cover_url) : popular;
+  const likedArticles = featured ? liked.filter((article) => article.slug !== featured.slug && article.cover_url !== featured.cover_url) : liked;
   return `<header class="blog-intro entrance"><div><p class="eyebrow">Guides, lessons, and ideas</p><h1>Blogs</h1><p>In-depth articles for learning how things work and finding the next useful question.</p></div>
       <details class="browse-dropdown"><summary>Browse by section<span class="dropdown-chevron" aria-hidden="true"></span></summary><nav class="browse-dropdown-panel" aria-label="Blog sections">
         <a href="/teaching"><strong>Teaching</strong><span>Practical guides and explainers you can use.</span></a>
         <a href="/find-out"><strong>Find out</strong><span>Follow a question and see where it leads.</span></a>
         <a href="/news"><strong>News</strong><span>Read reporting with sources and context.</span></a>
       </nav></details></header>
+    ${featured ? editorialBanner(featured, { kicker: 'Featured reading', action: 'Read this article' }) : ''}
     ${articles.length && (popular.length || liked.length) ? `<nav class="blog-index-nav" aria-label="Browse blog collections">
       <a href="#recent-blogs">Recent</a>${popular.length ? '<a href="#popular-blogs">Popular</a>' : ''}${liked.length ? '<a href="#most-liked-blogs">Most liked</a>' : ''}
     </nav>` : ''}
-    ${rankedShelf('popular-blogs', 'Popular blogs', popular, 'views', 'views')}
-    ${rankedShelf('most-liked-blogs', 'Most liked blogs', liked, 'likes', 'likes')}
-    ${articles.length ? `<h2 class="blog-recent-title" id="recent-blogs">Recent blogs</h2><section class="blog-archive" data-edition-feed aria-labelledby="recent-blogs">
-      ${articles.map((article) => `<article class="blog-entry reveal"><a href="${href(article.slug)}" class="blog-entry-link">
+    ${rankedShelf('popular-blogs', 'Popular blogs', popularArticles, 'views', 'views')}
+    ${rankedShelf('most-liked-blogs', 'Most liked blogs', likedArticles, 'likes', 'likes')}
+    ${recentArticles.length ? `<h2 class="blog-recent-title" id="recent-blogs">Recent blogs</h2><section class="blog-archive" data-edition-feed aria-labelledby="recent-blogs">
+      ${recentArticles.map((article) => `<article class="blog-entry reveal"><a href="${href(article.slug)}" class="blog-entry-link">
         <div class="blog-entry-text"><div class="entry-meta">${time(article.published_at, 'Published')}${article.topic ? `<span>${e(article.topic)}</span>` : ''}</div>
           <h2>${e(article.title)}</h2><p>${e(article.summary)}</p><span class="read-label">Read article</span></div>
         ${cover(article, 'blog-entry-cover')}
       </a>${imageCredit(article.cover_credit)}</article>`).join('')}
-    </section>` : emptyArticles}${pager('/blogs', {}, pagination)}`;
+    </section>` : articles.length ? '' : emptyArticles}${pager('/blogs', {}, pagination)}`;
 }
 
 export function newsIndex(articles, pagination, { place = '' } = {}) {
@@ -447,13 +487,16 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
     </section>${shelves}<div class="news-card-grid news-loaded-grid" data-edition-feed aria-label="More news"></div>` : emptyArticles}${pager('/news', pageParams, pagination)}`;
 }
 
-export function listing(title, subtitle, articles, { search, topic, pagination, path } = {}) {
+export function listing(title, subtitle, articles, { search, topic, pagination, path, section } = {}) {
+  const featured = section && pagination?.page === 1 ? uniqueVerifiedCover(articles) : null;
+  const visibleArticles = featured ? articles.filter((article) => article.slug !== featured.slug) : articles;
   return `<section class="page-heading entrance"><h1>${e(title)}</h1><p>${e(subtitle)}</p></section>
+  ${featured ? editorialBanner(featured, { kicker: `Featured in ${sections[section]?.title || title}`, action: 'Read this article' }) : ''}
   ${search !== undefined ? `<form action="/search" class="results-search"><label class="visually-hidden" for="results-query">Search articles</label>
     <input type="search" id="results-query" name="q" value="${e(search)}" placeholder="Search articles…" maxlength="100">
     ${topic ? `<input type="hidden" name="topic" value="${e(topic)}">` : ''}<button class="button primary">Search</button>
     ${topic ? '<a href="/search">Clear topic</a>' : ''}</form>` : ''}
-  ${articles.length ? `<div class="story-grid">${articles.map(card).join('')}</div>` : '<div class="empty"><h2>No articles found</h2><p>Try another search or browse a different section.</p></div>'}
+  ${visibleArticles.length ? `<div class="story-grid">${visibleArticles.map(card).join('')}</div>` : articles.length ? '' : '<div class="empty"><h2>No articles found</h2><p>Try another search or browse a different section.</p></div>'}
   ${pager(path, { ...(search ? { q: search } : {}), ...(topic ? { topic } : {}) }, pagination)}`;
 }
 
