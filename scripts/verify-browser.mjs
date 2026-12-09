@@ -144,6 +144,16 @@ try {
     assert.equal(await page.locator('.agent-guide-section').count(), 5);
     await page.getByRole('heading', { name: 'Discover connected reading' }).waitFor();
     await page.getByRole('heading', { name: 'Check, illustrate, and improve published work' }).waitFor();
+    const chapterImages = page.locator('.agent-chapter-visual img');
+    assert.equal(await chapterImages.count(), 5, 'each agent guide chapter should have its own illustration');
+    for (const image of await chapterImages.all()) {
+      await image.scrollIntoViewIfNeeded();
+      await image.evaluate((element) => element.decode());
+      assert(await image.evaluate((element) => element.naturalWidth > 0), 'chapter artwork should load');
+      assert((await image.getAttribute('alt'))?.length > 0, 'chapter artwork should have useful alternative text');
+      assert.match(await image.getAttribute('srcset'), /640w, .*1200w/, 'chapter artwork should offer responsive sizes');
+    }
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     assert.equal(await page.locator('.agent-guide-nav a[href="#agent-maintain"]').count(), 1);
     assert.match(await page.locator('#agent-maintain').innerText(), /POST \/api\/v1\/media/);
     assert.match(await page.locator('#agent-maintain').innerText(), /GET \/api\/v1\/stats\/tokens/);
