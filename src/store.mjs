@@ -68,9 +68,10 @@ export function createStore(databaseUrl, existingPool) {
         const wantedPlace = place.trim().toLocaleLowerCase('en');
         return demoArticles.filter((article) =>
           (!section || article.section === section) && (!topic || article.topic === topic) && (!blogOnly || article.section !== 'news')
-          && (!place || article.locations?.some((location) => location?.verified === true && typeof location.name === 'string' &&
-            (location.name.trim().toLocaleLowerCase('en') === wantedPlace ||
-              location.name.split(',').some((part) => part.trim().toLocaleLowerCase('en') === wantedPlace))))
+          && (!place || article.locations?.some((location) => location?.verified === true &&
+            [location.name, location.region, location.country].some((value) => typeof value === 'string' &&
+              (value.trim().toLocaleLowerCase('en') === wantedPlace ||
+                value.split(',').some((part) => part.trim().toLocaleLowerCase('en') === wantedPlace)))))
           && (!query || [article.title, article.summary, article.topic].some((value) => value.toLowerCase().includes(query))))
           .slice(offset, offset + limit);
       }
@@ -83,6 +84,8 @@ export function createStore(databaseUrl, existingPool) {
            and ($7 = '' or exists (
              select 1 from jsonb_array_elements(locations) as place_item(value)
               where lower(btrim(place_item.value ->> 'name')) = lower(btrim($7))
+                 or lower(btrim(coalesce(place_item.value ->> 'region', ''))) = lower(btrim($7))
+                 or lower(btrim(coalesce(place_item.value ->> 'country', ''))) = lower(btrim($7))
                  or exists (
                    select 1 from unnest(string_to_array(place_item.value ->> 'name', ',')) as name_part(part)
                     where lower(btrim(name_part.part)) = lower(btrim($7))
