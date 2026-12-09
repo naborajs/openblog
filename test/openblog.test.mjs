@@ -187,26 +187,35 @@ test('article validation and HTML rendering reject unsafe input', () => {
     cover_url: `https://blog.naborajs.me/media/covers/commons-${digest}-cover.jpg`,
     cover_alt: 'A photo.', cover_credit: coverCredit(digest), title: 'Try to edit the article',
   }, 'https://blog.naborajs.me'), /only the verified cover/);
+  const placeDetails = { region: 'Greater London', country: 'United Kingdom',
+    context: 'The cited report identifies London as the location of the announced work.' };
   const located = articleInput({ ...sample, locations: [{
-    name: 'London', latitude: 51.5072, longitude: -0.1276,
+    ...placeDetails, name: 'London', latitude: 51.5072, longitude: -0.1276,
     source_url: 'https://example.org/', verified: true,
   }] });
   assert.equal(located.locations[0].name, 'London');
+  assert.equal(located.locations[0].country, 'United Kingdom');
+  assert.equal(located.locations[0].context, placeDetails.context);
   assert.throws(() => articleInput({ ...sample, locations: [{
-    name: 'London', latitude: 91, longitude: 0, source_url: 'https://example.org/', verified: true,
+    ...placeDetails, name: 'London', latitude: 91, longitude: 0, source_url: 'https://example.org/', verified: true,
   }] }), /coordinates must be in range/);
   assert.throws(() => articleInput({ ...sample, locations: [{
-    name: 'London', latitude: 51, longitude: 0, source_url: 'https://other.example/', verified: true,
+    ...placeDetails, name: 'London', latitude: 51, longitude: 0, source_url: 'https://other.example/', verified: true,
   }] }), /cite one of this article’s HTTPS sources/);
+  assert.throws(() => articleInput({ ...sample, locations: [{
+    name: 'London', country: 'United Kingdom', latitude: 51, longitude: 0,
+    source_url: 'https://example.org/', verified: true,
+  }] }), /source-backed location context/);
   assert.throws(() => agentArticlePatchInput({ locations: [{
-    name: 'Unverified', latitude: 51, longitude: 0, source_url: 'https://example.org/', verified: false,
+    ...placeDetails, name: 'Unverified', latitude: 51, longitude: 0, source_url: 'https://example.org/', verified: false,
   }] }, 'https://blog.naborajs.me', sample.sources), /explicitly verified/);
   const mappedPage = home([], [{ ...located, section: 'news', slug: 'mapped-story', published_at: '2026-11-30T10:00:00Z' }]);
-  assert.match(mappedPage, /class="home-map-pin" href="\/articles\/mapped-story"[^>]*aria-label="London: How publishing works"/);
+  assert.match(mappedPage, /class="home-map-pin" href="\/articles\/mapped-story"[^>]*aria-label="London, Greater London, United Kingdom: How publishing works"/);
   assert.match(mappedPage, /href="https:\/\/example\.org\/" target="_blank" rel="noopener noreferrer">Location source/);
   const locationArticle = articleView({ ...located, slug: 'mapped-story', published_at: '2026-11-30T10:00:00Z' }, []);
   assert.match(locationArticle, /class="article-location-context"/);
   assert.match(locationArticle, /href="\/news\?place=London"/);
+  assert.match(locationArticle, /The cited report identifies London as the location of the announced work\./);
   const mismatchedLocationArticle = articleView({ ...located, slug: 'unmapped-story', published_at: '2026-11-30T10:00:00Z', locations: [{
     ...located.locations[0], source_url: 'https://unrelated.example/',
   }] }, []);
@@ -448,6 +457,7 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
   await db.exec(await readFile(new URL('../supabase/migrations/202611280002_agent_draft_cover_upload.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202611300001_verified_story_locations.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612030001_article_engagement.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612090001_story_place_context.sql', import.meta.url), 'utf8'));
   const invalidStoredLocation = await db.query(
     "select blog.valid_story_locations($1::jsonb, $2::jsonb) as valid",
     [JSON.stringify([{ name: 'Nowhere', latitude: 95, longitude: 0, source_url: sample.sources[0].url, verified: true }]), JSON.stringify(sample.sources)],
@@ -796,8 +806,9 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const beforeAgentPatch = await (await fetch(base + '/api/v1/articles/' + validAuto.slug)).json();
     const locationValidation = await db.query(
       'select blog.valid_story_locations($1::jsonb, $2::jsonb) as valid',
-      [JSON.stringify([{ name: 'London', latitude: 51.5072, longitude: -0.1276,
-        source_url: strictSample.sources[0].url, verified: true }]), JSON.stringify(strictSample.sources)],
+      [JSON.stringify([{ name: 'London', region: 'Greater London', country: 'United Kingdom',
+        context: 'The cited report identifies London as the location of the announced work.',
+        latitude: 51.5072, longitude: -0.1276, source_url: strictSample.sources[0].url, verified: true }]), JSON.stringify(strictSample.sources)],
     );
     assert.equal(locationValidation.rows[0].valid, true, 'database location validation accepts a cited in-range point');
     const agentPatch = await fetch(base + '/api/v1/articles/' + validAuto.slug, {
@@ -806,8 +817,9 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
         cover_url: uploaded.cover_url, cover_alt: uploaded.cover_alt, cover_credit: uploaded.cover_credit,
         summary: 'A revised summary that stays within the approved article fields.',
         body: '## Revised explanation\n\nThe body has been carefully updated.', related_slugs: [],
-        locations: [{ name: 'London, England, United Kingdom', latitude: 51.5072, longitude: -0.1276,
-          source_url: strictSample.sources[0].url, verified: true }],
+        locations: [{ name: 'London', region: 'Greater London', country: 'United Kingdom',
+          context: 'The cited report identifies London as the location of the announced work.',
+          latitude: 51.5072, longitude: -0.1276, source_url: strictSample.sources[0].url, verified: true }],
       }),
     });
     assert.equal(agentPatch.status, 200, await agentPatch.clone().text());
@@ -818,11 +830,12 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     assert.equal(afterAgentPatch.summary, 'A revised summary that stays within the approved article fields.');
     assert.equal(afterAgentPatch.body, '## Revised explanation\n\nThe body has been carefully updated.');
     assert.deepEqual(afterAgentPatch.related_slugs, []);
-    assert.deepEqual(afterAgentPatch.locations, [{ name: 'London, England, United Kingdom', latitude: 51.5072, longitude: -0.1276,
-      source_url: strictSample.sources[0].url, verified: true }]);
+    assert.deepEqual(afterAgentPatch.locations, [{ name: 'London', region: 'Greater London', country: 'United Kingdom',
+      context: 'The cited report identifies London as the location of the announced work.',
+      latitude: 51.5072, longitude: -0.1276, source_url: strictSample.sources[0].url, verified: true }]);
     const londonArticles = await (await fetch(base + '/api/v1/articles?place=London&limit=5')).json();
     assert.ok(londonArticles.articles.some((item) => item.slug === validAuto.slug));
-    for (const place of ['England', 'United Kingdom']) {
+    for (const place of ['Greater London', 'United Kingdom']) {
       const matching = await (await fetch(base + '/api/v1/articles?place=' + encodeURIComponent(place) + '&limit=5')).json();
       assert.ok(matching.articles.some((item) => item.slug === validAuto.slug), `${place} should match the canonical location hierarchy`);
     }
@@ -837,7 +850,10 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     assert.equal(indexedArticle.url, origin + '/articles/' + validAuto.slug);
     assert.equal(breadcrumb.itemListElement[2].item, indexedArticle.url);
     assert.deepEqual(indexedArticle.contentLocation, [{
-      '@type': 'Place', name: 'London, England, United Kingdom', geo: { '@type': 'GeoCoordinates', latitude: 51.5072, longitude: -0.1276 },
+      '@type': 'Place', name: 'London, Greater London, United Kingdom',
+      description: 'The cited report identifies London as the location of the announced work.',
+      geo: { '@type': 'GeoCoordinates', latitude: 51.5072, longitude: -0.1276 },
+      address: { '@type': 'PostalAddress', addressLocality: 'London', addressRegion: 'Greater London', addressCountry: 'United Kingdom' },
     }]);
     const constraintState = await db.query("select conname, convalidated from pg_catalog.pg_constraint where conrelid = 'blog.posts'::regclass and conname = 'posts_locations_match_sources'");
     assert.equal(constraintState.rows.length, 1, 'the location check is attached to blog.posts');
