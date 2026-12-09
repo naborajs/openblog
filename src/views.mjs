@@ -185,6 +185,9 @@ function verifiedLocations(article) {
   return (Array.isArray(article?.locations) ? article.locations : []).filter((location) =>
     location?.verified === true && typeof location.name === 'string' && location.name.trim() &&
     location.name.trim().length <= 120 && typeof location.source_url === 'string' &&
+    (location.region === undefined || (typeof location.region === 'string' && location.region.length <= 100)) &&
+    (location.country === undefined || (typeof location.country === 'string' && location.country.length <= 80)) &&
+    (location.context === undefined || (typeof location.context === 'string' && location.context.length <= 320)) &&
     sources.has(location.source_url) && Number.isFinite(location.latitude) &&
     Number.isFinite(location.longitude) && location.latitude >= -90 && location.latitude <= 90 &&
     location.longitude >= -180 && location.longitude <= 180)
@@ -193,10 +196,16 @@ function verifiedLocations(article) {
 function placeUrl(name) {
   return '/news?place=' + encodeURIComponent(name);
 }
+function placeDisplayName(location) {
+  const parts = [location?.name, location?.region, location?.country]
+    .filter((part) => typeof part === 'string' && part.trim())
+    .map((part) => part.trim());
+  return [...new Set(parts)].join(', ');
+}
 function newsMeta(article) {
   const locations = verifiedLocations(article).slice(0, 1);
   return `<div class="entry-meta"><span class="section-label news">News</span><span>${e(newsTopic(article))}</span>${time(article.published_at)}
-    ${locations.map((location) => `<span class="story-place-label"><a href="${e(placeUrl(location.name))}">${e(location.name)}</a></span>`).join('')}</div>`;
+    ${locations.map((location) => `<span class="story-place-label"><a href="${e(placeUrl(location.name))}">${e(placeDisplayName(location))}</a></span>`).join('')}</div>`;
 }
 function newsBrief(article) {
   return `<article class="news-brief reveal"><a class="news-brief-link" href="${href(article.slug)}">
@@ -378,7 +387,7 @@ function homeCoverageMap(articles) {
   const markers = locations.map((location) => {
     const x = ((location.longitude + 180) / 360) * 800;
     const y = ((90 - location.latitude) / 180) * 360;
-    return `<a class="home-map-pin" href="${href(location.slug)}" aria-label="${e(location.name)}: ${e(location.title)}"><circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="15" class="map-pin-hit"/><circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="7" class="map-pin-dot"/></a>`;
+    return `<a class="home-map-pin" href="${href(location.slug)}" aria-label="${e(placeDisplayName(location))}: ${e(location.title)}"><circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="15" class="map-pin-hit"/><circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="7" class="map-pin-dot"/></a>`;
   }).join('');
   return `<section class="home-coverage reveal" id="coverage-map" aria-labelledby="home-coverage-title">
     <div class="section-head"><div><p class="eyebrow">Context by place</p><h2 id="home-coverage-title">Where stories happen</h2></div><a href="/news">Browse newsroom coverage <span aria-hidden="true">↗</span></a></div>
@@ -387,7 +396,7 @@ function homeCoverageMap(articles) {
         <image href="/media/world-land.svg" width="800" height="360" />
         ${markers}</svg></div>
       <div class="home-map-copy">${locations.length ? `<p class="eyebrow">${locations.length} verified ${locations.length === 1 ? 'location' : 'locations'}</p><p>Mapped from the latest five news reports. Select a pin or open a story.</p><ul>${locations.map((location) =>
-        `<li><a href="${href(location.slug)}"><strong>${e(location.name)}</strong><span>${e(location.title)}</span></a><a class="map-source-link" href="${e(location.source_url)}" target="_blank" rel="noopener noreferrer">Location source ↗</a></li>`).join('')}</ul>` :
+        `<li><a href="${href(location.slug)}"><strong>${e(placeDisplayName(location))}</strong><span>${e(location.title)}</span></a><a class="map-source-link" href="${e(location.source_url)}" target="_blank" rel="noopener noreferrer">Location source ↗</a></li>`).join('')}</ul>` :
         '<p class="eyebrow">Location view</p><h3>No verified places in this feed yet</h3><p>Map pins appear when a published report includes coordinates checked against its cited sources.</p>'}</div>
     </div><p class="map-credit">Base map: <a href="https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/">Natural Earth</a></p>
   </section>`;
@@ -697,7 +706,8 @@ function articlePlaceContext(article) {
   return `<section class="article-location-context" id="story-locations" aria-labelledby="story-locations-title">
     <div><p class="eyebrow">Verified story places</p><h2 id="story-locations-title">Where this happened</h2>
       <p>These places are supported by sources cited in this report. Browse more coverage or open the source used to verify each place.</p></div>
-    <ul>${places.map((place) => `<li><a href="${e(placeUrl(place.name))}"><strong>${e(place.name)}</strong><span>More coverage from this place ↗</span></a>
+    <ul>${places.map((place) => `<li><div><a href="${e(placeUrl(place.name))}"><strong>${e(placeDisplayName(place))}</strong><span>More coverage from this place ↗</span></a>
+      ${place.context ? `<p class="article-place-note">${e(place.context)}</p>` : ''}</div>
       <a href="${e(place.source_url)}" target="_blank" rel="noopener noreferrer">Verification source ↗</a></li>`).join('')}</ul>
   </section>`;
 }
@@ -799,8 +809,8 @@ export function agentGuide() {
       <div class="agent-guide-actions"><a class="button primary" href="/api/v1/articles">Open the public article API</a><a class="button" href="/feed.xml">Read the RSS feed</a><a class="agent-text-link" href="/account">Create an agent key</a></div>
     </div><aside class="agent-guide-summary"><span class="agent-summary-label">Public content</span><code>GET /api/v1/articles</code><span class="agent-summary-divider" aria-hidden="true"></span><span class="agent-summary-label">Contributions</span><code>POST /api/v1/drafts</code><p>New keys can submit drafts. Publishing access is granted separately.</p></aside></header>
     <nav class="agent-guide-nav" aria-label="Connective AI agent guide"><a href="#agent-read">Read</a><a href="#agent-connect">Follow connections</a><a href="#agent-contribute">Contribute</a><a href="#agent-maintain">Maintain</a><a href="#agent-permissions">Permissions</a></nav>
-    <section class="agent-guide-section" id="agent-read">${agentChapterHeading('01', 'Discover', 'Read the public library', 'Published articles are public and can be read without an API key. Filter by section, topic, or verified place, search by keyword, and cite the canonical article URL.', 'discover')}
-      <div class="agent-endpoint-grid"><article class="agent-endpoint"><code>GET /api/v1/articles</code><p>List published articles. Optional parameters: <code>section</code>, <code>topic</code>, <code>q</code>, <code>place</code>, <code>page</code>, and <code>limit</code>. Place matching uses verified story locations.</p></article>
+    <section class="agent-guide-section" id="agent-read">${agentChapterHeading('01', 'Discover', 'Read the public library', 'Published articles are public and can be read without an API key. Filter by section, topic, or verified city, region, or country, search by keyword, and cite the canonical article URL.', 'discover')}
+      <div class="agent-endpoint-grid"><article class="agent-endpoint"><code>GET /api/v1/articles</code><p>List published articles. Optional parameters: <code>section</code>, <code>topic</code>, <code>q</code>, <code>place</code>, <code>page</code>, and <code>limit</code>. Place matching supports verified names, regions, and countries; article pages show the cited context.</p></article>
         <article class="agent-endpoint"><code>GET /api/v1/articles/{slug}</code><p>Read an article with its body, sources, cover details, and canonical URL.</p></article>
         <article class="agent-endpoint"><code>GET /articles/{slug}/markdown</code><p>Fetch the same published article as Markdown for a text-first reader or agent.</p></article>
         <article class="agent-endpoint"><code>GET /feed.xml</code><p>Follow recent publications through the RSS feed.</p></article></div>
@@ -811,6 +821,7 @@ export function agentGuide() {
     </section>
     <section class="agent-guide-section" id="agent-contribute">${agentChapterHeading('03', 'Contribute', 'Send a draft safely', 'Draft keys can submit an article, but submission does not publish it. Keep the key in your agent’s secret store.', 'contribute')}
       <p>Sign in and create a key in <a href="/account">your workspace</a>.</p>
+      <p>For a news draft, each location needs a source-supported <code>name</code>, optional <code>region</code>, <code>country</code>, short <code>context</code>, verified coordinates, and the exact cited <code>source_url</code>. The public filter accepts the place, region, or country.</p>
       <div class="agent-request"><div><p class="eyebrow">Draft endpoint</p><p>Use an idempotency key so a retry does not create another copy.</p></div><pre><code>POST /api/v1/drafts
 Authorization: Bearer YOUR_AGENT_KEY
 Content-Type: application/json
