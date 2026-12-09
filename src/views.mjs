@@ -48,7 +48,7 @@ ${seo.displayImage ? `<meta property="og:image" content="${e(seo.displayImage)}"
 ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e(seo.imageAlt)}">` : ''}
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=section-detail-art-20261209"><script defer src="/interactions.js?v=archive-flight"></script>
+<link rel="stylesheet" href="/styles.css?v=section-hero-art-20261209"><script defer src="/interactions.js?v=archive-flight"></script>
 ${active === 'home' ? '<link rel="modulepreload" href="/tunnel-clock.js"><script type="module" src="/news-globe.js?v=local-clock-flight"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
@@ -214,31 +214,36 @@ const sectionLabel = (article) => `<span class="section-label ${e(article.sectio
 const sectionVisuals = {
   news: {
     asset: 'news', alt: 'A camera and printed world photo contact sheets on a newsroom desk, with a map in the background.',
-    bannerAlt: 'A newsroom camera, notebook, and world map on a reporting desk.',
+    bannerAlt: 'Illustrative AI-generated newsroom artwork: a camera and world map beside a city skyline at dusk.',
+    bannerAsset: 'section-hero-news',
     detailAsset: 'section-detail-news', detailAlt: 'Illustrative camera and field notebook overlooking a city at dusk; not a specific news event.',
     caption: 'Reporting · Sources · Context', pathCaption: 'Reports · Sources', eyebrow: 'OpenBlog newsroom',
   },
   blogs: {
     asset: 'blogs', alt: 'An open notebook and papers beside a laptop on a sunlit writing desk.',
-    bannerAlt: 'An open notebook and pen on a writing desk beside a laptop.',
+    bannerAlt: 'Illustrative AI-generated reading-room artwork: an open notebook, books, and a laptop in morning light.',
+    bannerAsset: 'section-hero-blogs',
     detailAsset: 'section-detail-blogs', detailAlt: 'Illustrative hands writing in an open notebook beside a laptop in a reading room.',
     caption: 'Guides · Lessons · Ideas', pathCaption: 'Guides · Ideas', eyebrow: 'Guides, lessons, and ideas',
   },
   teaching: {
     asset: 'teaching', alt: 'Hands assembling a small electronics project at a workbench with tools and a notebook.',
-    bannerAlt: 'Hands assembling a small circuit beside a notebook and tools.',
+    bannerAlt: 'Illustrative AI-generated learning artwork: hands assembling a small mechanical model at a workbench.',
+    bannerAsset: 'section-hero-teaching',
     detailAsset: 'section-detail-teaching', detailAlt: 'Illustrative hands testing a small circuit on a breadboard at a workbench.',
     caption: 'Practical guides · Step by step', pathCaption: 'Practical guides', eyebrow: 'Learn by doing',
   },
   'find-out': {
     asset: 'find-out', alt: 'A field notebook and magnifying glass arranged over a paper map on a research table.',
-    bannerAlt: 'A field notebook, map, pencil, and magnifying glass on an outdoor research table.',
+    bannerAlt: 'Illustrative AI-generated research artwork: a magnifying lens over a coastal tide pool beside a field notebook.',
+    bannerAsset: 'section-hero-find-out',
     detailAsset: 'section-detail-find-out', detailAlt: 'Illustrative researcher examining a colorful leaf with a hand lens outdoors.',
     caption: 'Questions · Research · Discovery', pathCaption: 'Questions · Discovery', eyebrow: 'Follow a question',
   },
   agents: {
     asset: 'agents', alt: 'Blue fiber-optic cables connecting network equipment in a server room.',
-    bannerAlt: 'Fiber connections joining network switches in a modern server room.',
+    bannerAlt: 'Illustrative AI-generated API artwork: organized fiber connections beside a laptop in a server room.',
+    bannerAsset: 'section-hero-agents',
     detailAsset: 'section-detail-agents', detailAlt: 'Illustrative developer viewing abstract connected nodes on a laptop; not a live system.',
     caption: 'Public API · Controlled access', pathCaption: 'AI agent API · Access', eyebrow: 'OpenBlog for AI agents',
   },
@@ -248,13 +253,13 @@ function sectionBanner(key, title, subtitle, meta = '') {
   if (!visual) return '';
   const titleId = `section-banner-${key}-title`;
   return `<section class="section-banner section-banner-${e(key)}" data-section-visual="${e(key)}" aria-labelledby="${e(titleId)}">
-    <img class="section-banner-photo" src="/images/sections/${e(visual.asset)}-banner-640.webp" srcset="/images/sections/${e(visual.asset)}-banner-640.webp 640w, /images/sections/${e(visual.asset)}-banner-1200.webp 1200w" sizes="(max-width: 45rem) 100vw, 68rem" alt="${e(visual.bannerAlt)}" width="1200" height="675" loading="eager" fetchpriority="high" decoding="async">
+    <img class="section-banner-photo" src="/images/sections/${e(visual.bannerAsset)}-640.webp" srcset="/images/sections/${e(visual.bannerAsset)}-640.webp 640w, /images/sections/${e(visual.bannerAsset)}-1200.webp 1200w" sizes="(max-width: 45rem) 100vw, 68rem" alt="${e(visual.bannerAlt)}" width="1200" height="675" loading="eager" fetchpriority="high" decoding="async">
     <div class="section-banner-shade" aria-hidden="true"></div>
     <div class="section-banner-copy"><p class="eyebrow">${e(visual.eyebrow)}</p><h1 id="${e(titleId)}">${e(title)}</h1><p class="section-banner-description">${e(subtitle)}</p>
       <span class="section-banner-tag">${e(visual.caption)}</span>${meta ? `<p class="section-banner-meta">${e(meta)}</p>` : ''}</div>
     <figure class="section-banner-detail">
       <img src="/images/sections/${e(visual.detailAsset)}-640.webp" srcset="/images/sections/${e(visual.detailAsset)}-640.webp 640w, /images/sections/${e(visual.detailAsset)}-1200.webp 1200w" sizes="(max-width: 45rem) 12rem, 18rem" alt="${e(visual.detailAlt)}" width="640" height="360" loading="lazy" decoding="async">
-      <figcaption>Illustrative section artwork · AI-generated, not story evidence</figcaption>
+      <figcaption>Illustrative category artwork · AI-generated, not story photography</figcaption>
     </figure>
   </section>`;
 }
