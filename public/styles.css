@@ -338,6 +338,14 @@ button { cursor: pointer; }
 .agent-section-heading { display: grid; grid-template-columns: 2.8rem minmax(0, 1fr); align-items: start; gap: .9rem; margin-bottom: .85rem; }
 .agent-section-heading > span { color: var(--accent); font: 500 1.1rem var(--serif); }
 .agent-section-heading h2 { margin-top: .25rem; font: 400 clamp(1.65rem, 2.6vw, 2.3rem)/1.15 var(--serif); letter-spacing: -.035em; }
+.agent-chapter-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, .44fr); align-items: center; gap: clamp(1rem, 3vw, 2.25rem); margin-bottom: 1rem; }
+.agent-chapter-copy { min-width: 0; }
+.agent-chapter-head .agent-section-heading { margin-bottom: .75rem; }
+.agent-chapter-summary { max-width: 54rem; margin: 0 0 0 3.7rem; padding: .68rem .85rem; border-inline-start: 3px solid var(--accent); border-radius: 0 .45rem .45rem 0; background: var(--accent-bg); color: var(--muted-strong); line-height: 1.55; }
+.agent-chapter-visual { min-width: 0; margin: 0; padding: .35rem; overflow: hidden; border: 1px solid var(--line); border-radius: .65rem; background: var(--surface); box-shadow: 0 .7rem 1.6rem rgb(0 0 0 / .1); }
+.agent-chapter-visual img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: .4rem; object-fit: cover; }
+.agent-chapter-visual figcaption { padding: .42rem .28rem .1rem; color: var(--muted); font-size: .68rem; line-height: 1.4; }
+.agent-chapter-visual figcaption span { color: var(--accent); font-weight: 750; letter-spacing: .025em; text-transform: uppercase; }
 .agent-guide-section > p { max-width: 54rem; color: var(--muted); }
 .agent-endpoint-grid, .agent-permission-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: 1.25rem; }
 .agent-endpoint, .agent-permission-grid article { min-width: 0; padding: 1rem; border: 1px solid var(--line); background: var(--surface); }
@@ -491,6 +499,9 @@ textarea { resize: vertical; }
   .agent-guide-nav { min-width: 0; flex-wrap: nowrap; overflow-x: auto; }
   .agent-guide-nav a { flex: 0 0 auto; }
   .agent-endpoint-grid { grid-template-columns: 1fr; }
+  .agent-chapter-head { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
+  .agent-chapter-visual { width: min(100%, 28rem); justify-self: end; }
+  .agent-chapter-summary { margin-inline-start: 0; }
   .agent-request { grid-template-columns: 1fr; }
   .agent-permission-grid { grid-template-columns: 1fr; }
   .news-intro { align-items: start; flex-direction: column; gap: .8rem; }
