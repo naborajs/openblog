@@ -26,12 +26,17 @@ export function storyLocationsInput(value, sources = []) {
   const sourceUrls = new Set(sources.map((source) => source.url));
   const seen = new Set();
   return locations.map((location) => {
-    const requiredKeys = ['latitude', 'longitude', 'name', 'source_url', 'verified'];
+    const requiredKeys = ['country', 'context', 'latitude', 'longitude', 'name', 'source_url', 'verified'];
+    const allowedKeys = new Set([...requiredKeys, 'region']);
     if (!location || typeof location !== 'object' || Array.isArray(location) ||
-        Object.keys(location).sort().join(',') !== requiredKeys.join(',')) {
-      throw new RequestError(400, 'Each story location needs only name, latitude, longitude, source_url, and verified.');
+        requiredKeys.some((key) => !Object.hasOwn(location, key)) ||
+        Object.keys(location).some((key) => !allowedKeys.has(key))) {
+      throw new RequestError(400, 'Each new story location needs name, optional region, country, source-backed location context, coordinates, source_url, and verified.');
     }
     const name = text(location.name, 120, 'a location name', true);
+    const region = text(location.region, 100, 'a location region');
+    const country = text(location.country, 80, 'a location country', true);
+    const context = text(location.context, 320, 'source-backed location context', true);
     const latitude = location.latitude;
     const longitude = location.longitude;
     if (typeof latitude !== 'number' || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
@@ -41,10 +46,10 @@ export function storyLocationsInput(value, sources = []) {
     }
     const sourceUrl = validUrl(location.source_url, 'the location evidence source');
     if (!sourceUrls.has(sourceUrl)) throw new RequestError(400, 'Each location must cite one of this article’s HTTPS sources.');
-    const key = `${name.toLowerCase()}|${latitude}|${longitude}|${sourceUrl}`;
+    const key = `${name.toLowerCase()}|${region.toLowerCase()}|${country.toLowerCase()}|${latitude}|${longitude}|${sourceUrl}`;
     if (seen.has(key)) throw new RequestError(400, 'Remove duplicate story locations.');
     seen.add(key);
-    return { name, latitude, longitude, source_url: sourceUrl, verified: true };
+    return { name, ...(region ? { region } : {}), country, context, latitude, longitude, source_url: sourceUrl, verified: true };
   });
 }
 
