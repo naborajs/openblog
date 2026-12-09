@@ -1153,7 +1153,19 @@ html { scroll-behavior: auto; }
 .section-banner-copy { width: 100%; padding: clamp(1.3rem, 4.3vw, 3.5rem); }
 .section-banner-copy > .eyebrow { margin: 0 0 .75rem; color: #fff; }
 .section-banner-copy h1 { max-width: 17ch; font: 700 clamp(2.35rem, 5.3vw, 4.4rem)/1.02 var(--serif); letter-spacing: -.055em; text-wrap: balance; }
-.section-banner-description { max-width: 54ch; margin-top: .75rem; color: #f2f3f6; font-size: clamp(1rem, 1.6vw, 1.15rem); line-height: 1.5; }
+.section-banner-description {
+  max-width: 54ch;
+  margin-top: .85rem;
+  padding: .48rem .8rem;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 0 .35rem .35rem 0;
+  background: linear-gradient(90deg, rgb(5 6 8 / .52), rgb(5 6 8 / .1));
+  color: #fff;
+  font-size: clamp(1rem, 1.6vw, 1.15rem);
+  line-height: 1.5;
+  text-shadow: 0 1px 2px rgb(0 0 0 / .28);
+}
+.section-banner-news .section-banner-description { border-inline-start-color: var(--red); }
 .section-banner-tag { display: inline-flex; width: fit-content; max-width: 100%; margin-top: 1.05rem; padding: .4rem .68rem; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: .78rem; font-weight: 750; line-height: 1.25; }
 .section-banner-news .section-banner-tag { background: var(--red); color: var(--accent-ink); }
 .section-banner-meta { margin-top: .75rem; color: #e7e8ec; font-size: .82rem; font-weight: 650; }
