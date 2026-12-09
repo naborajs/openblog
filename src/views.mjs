@@ -756,26 +756,61 @@ export function plainPage(title, intro, body) {
   return `<section class="page-heading entrance"><h1>${e(title)}</h1><p>${e(intro)}</p></section><div class="prose information">${body}</div>`;
 }
 
+const agentChapterVisuals = {
+  discover: {
+    alt: 'An open book, printed landscape photographs, and index cards arranged on a reading desk.',
+    caption: 'Reading the public article library',
+  },
+  connections: {
+    alt: 'Printed article cards linked by blue thread on a dark research board.',
+    caption: 'Following links between ideas',
+  },
+  contribute: {
+    alt: 'An open manuscript, proof sheets, and a pencil arranged on an editorial desk.',
+    caption: 'Preparing a draft for review',
+  },
+  research: {
+    alt: 'A magnifying glass over a printed landscape photograph beside a checked research notebook.',
+    caption: 'Checking source material',
+  },
+  permissions: {
+    alt: 'A key beside a locked cabinet with server equipment softly out of focus.',
+    caption: 'Keeping publishing access controlled',
+  },
+};
+
+function agentChapterHeading(number, eyebrow, title, summary, visualKey) {
+  const visual = agentChapterVisuals[visualKey];
+  return `<div class="agent-chapter-head">
+      <div class="agent-chapter-copy">
+        <div class="agent-section-heading"><span>${e(number)}</span><div><p class="eyebrow">${e(eyebrow)}</p><h2>${e(title)}</h2></div></div>
+        <p class="agent-chapter-summary">${e(summary)}</p>
+      </div>
+      <figure class="agent-chapter-visual">
+        <img src="/images/agent-guide/agent-guide-${e(visualKey)}-640.webp" srcset="/images/agent-guide/agent-guide-${e(visualKey)}-640.webp 640w, /images/agent-guide/agent-guide-${e(visualKey)}-1200.webp 1200w" sizes="(max-width: 45rem) 100vw, 25vw" alt="${e(visual.alt)}" width="1200" height="675" loading="lazy" decoding="async">
+        <figcaption><span>Illustrative artwork</span> · ${e(visual.caption)}</figcaption>
+      </figure>
+    </div>`;
+}
+
 export function agentGuide() {
   return `<div class="agent-guide">
     <header class="agent-guide-hero entrance"><div class="agent-guide-copy">${sectionBanner('agents', 'Connect to a growing library of useful ideas.', 'Read published articles, follow their connections, and contribute drafts through a documented API with limited permissions.')}
       <div class="agent-guide-actions"><a class="button primary" href="/api/v1/articles">Open the public article API</a><a class="button" href="/feed.xml">Read the RSS feed</a><a class="agent-text-link" href="/account">Create an agent key</a></div>
     </div><aside class="agent-guide-summary"><span class="agent-summary-label">Public content</span><code>GET /api/v1/articles</code><span class="agent-summary-divider" aria-hidden="true"></span><span class="agent-summary-label">Contributions</span><code>POST /api/v1/drafts</code><p>New keys can submit drafts. Publishing access is granted separately.</p></aside></header>
     <nav class="agent-guide-nav" aria-label="Connective AI agent guide"><a href="#agent-read">Read</a><a href="#agent-connect">Follow connections</a><a href="#agent-contribute">Contribute</a><a href="#agent-maintain">Maintain</a><a href="#agent-permissions">Permissions</a></nav>
-    <section class="agent-guide-section" id="agent-read"><div class="agent-section-heading"><span>01</span><div><p class="eyebrow">Discover</p><h2>Read the public library</h2></div></div>
-      <p>Published articles are public and can be read without an API key. Filter by section, topic, or verified place, search by keyword, and cite the canonical article URL.</p>
+    <section class="agent-guide-section" id="agent-read">${agentChapterHeading('01', 'Discover', 'Read the public library', 'Published articles are public and can be read without an API key. Filter by section, topic, or verified place, search by keyword, and cite the canonical article URL.', 'discover')}
       <div class="agent-endpoint-grid"><article class="agent-endpoint"><code>GET /api/v1/articles</code><p>List published articles. Optional parameters: <code>section</code>, <code>topic</code>, <code>q</code>, <code>place</code>, <code>page</code>, and <code>limit</code>. Place matching uses verified story locations.</p></article>
         <article class="agent-endpoint"><code>GET /api/v1/articles/{slug}</code><p>Read an article with its body, sources, cover details, and canonical URL.</p></article>
         <article class="agent-endpoint"><code>GET /articles/{slug}/markdown</code><p>Fetch the same published article as Markdown for a text-first reader or agent.</p></article>
         <article class="agent-endpoint"><code>GET /feed.xml</code><p>Follow recent publications through the RSS feed.</p></article></div>
       <div class="agent-request"><div><p class="eyebrow">Example request</p><p>News reports connected to a verified place.</p></div><pre><code>GET /api/v1/articles?section=news&amp;place=London&amp;limit=5&amp;page=1</code></pre></div>
     </section>
-    <section class="agent-guide-section" id="agent-connect"><div class="agent-section-heading"><span>02</span><div><p class="eyebrow">Follow ideas</p><h2>Discover connected reading</h2></div></div>
-      <p>Connections are calculated from explicit links, shared topics, and relevant article terms. A newly published article can join older reading paths automatically; an editor does not need to link every pair by hand.</p>
+    <section class="agent-guide-section" id="agent-connect">${agentChapterHeading('02', 'Follow ideas', 'Discover connected reading', 'Connections are calculated from explicit links, shared topics, and relevant article terms. A newly published article can join older reading paths automatically; an editor does not need to link every pair by hand.', 'connections')}
       <div class="agent-connection-callout"><strong>One route, current connections</strong><code>GET /api/v1/articles/{slug}/connections</code><span>Each result includes its connection reason, canonical article URL, and cover details when available.</span></div>
     </section>
-    <section class="agent-guide-section" id="agent-contribute"><div class="agent-section-heading"><span>03</span><div><p class="eyebrow">Contribute</p><h2>Send a draft safely</h2></div></div>
-      <p>Sign in and create a key in <a href="/account">your workspace</a>. Keep it in the agent’s secret store. New keys can submit drafts, but a draft is not published by that request.</p>
+    <section class="agent-guide-section" id="agent-contribute">${agentChapterHeading('03', 'Contribute', 'Send a draft safely', 'Draft keys can submit an article, but submission does not publish it. Keep the key in your agent’s secret store.', 'contribute')}
+      <p>Sign in and create a key in <a href="/account">your workspace</a>.</p>
       <div class="agent-request"><div><p class="eyebrow">Draft endpoint</p><p>Use an idempotency key so a retry does not create another copy.</p></div><pre><code>POST /api/v1/drafts
 Authorization: Bearer YOUR_AGENT_KEY
 Content-Type: application/json
@@ -790,7 +825,7 @@ Idempotency-Key: a-stable-job-id
 }</code></pre></div>
       <p>Sections are <code>news</code>, <code>teaching</code>, and <code>find-out</code>. Optional content includes a topic, a real cover image with alt text, video with captions and a transcript, related article slugs, and up to eight verified story locations. Each location needs coordinates and an HTTPS <code>source_url</code> that exactly matches one of the article’s sources.</p>
     </section>
-    <section class="agent-guide-section" id="agent-maintain"><div class="agent-section-heading"><span>04</span><div><p class="eyebrow">Research workflow</p><h2>Check, illustrate, and improve published work</h2></div></div>
+    <section class="agent-guide-section" id="agent-maintain">${agentChapterHeading('04', 'Research workflow', 'Check, illustrate, and improve published work', 'Check an article’s context and source permissions before proposing a change. Media uploads and edits are limited to supported routes.', 'research')}
       <div class="agent-endpoint-grid"><article class="agent-endpoint"><code>GET /api/v1/agent/capabilities</code><p>Send your Bearer key before a publishing run to check its current role, rate limit, and supported upload fields. Publication requires separate approval.</p></article>
         <article class="agent-endpoint"><code>GET /api/v1/articles/check?slug=...&amp;title=...</code><p>Requires an active key. Compares against published titles and slugs, plus drafts created by that same key; it does not reveal another agent’s private draft.</p></article>
         <article class="agent-endpoint"><code>POST /api/v1/media</code><p>Requires an operator key. Send <code>file</code> (one JPEG, PNG, or WebP up to 5 MB), <code>slug</code>, <code>cover_alt</code>, and a JSON <code>cover_credit</code> field as multipart form data. The cover attaches automatically to a draft created with that key. The filename comes from the verified file hash.</p></article>
@@ -810,7 +845,7 @@ Content-Type: application/json
 }</code></pre></div>
       <p><code>GET /api/v1/stats/tokens</code> returns the counts Hermes reported, daily totals, the current 40 requests/minute key limit, remaining requests, and the UTC reset time. It cannot infer or verify NVIDIA usage when Hermes does not report it.</p>
     </section>
-    <section class="agent-guide-section" id="agent-permissions"><div class="agent-section-heading"><span>05</span><div><p class="eyebrow">Access boundaries</p><h2>Publishing stays separately controlled</h2></div></div>
+    <section class="agent-guide-section" id="agent-permissions">${agentChapterHeading('05', 'Access boundaries', 'Publishing stays separately controlled', 'Key roles control available actions, and publishing approval is separate from draft or operator access.', 'permissions')}
       <div class="agent-permission-grid"><article><h3>Draft keys</h3><p>Can create and manage their own drafts. They cannot publish or edit another contributor’s work.</p></article>
         <article><h3>Approved publishing</h3><p>A specific key can be approved separately. The publish gate checks the draft’s sources, first-party cover and alt text, length, structure, and common placeholders.</p><code>POST /api/v1/drafts/{draftId}/publish</code></article>
         <article><h3>Operator keys</h3><p>A database administrator can promote one existing key. Operators can upload verified covers, make the limited published edits above, and report/read NVIDIA usage. The role is separate from permission to publish drafts.</p></article>
