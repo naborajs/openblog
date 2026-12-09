@@ -78,7 +78,9 @@ class OpenBlogSubmitTests(unittest.TestCase):
 
     def test_story_locations_require_bounded_coordinates_and_cited_evidence(self):
         sources = [{"url": "https://example.org/report", "title": "Report"}]
-        location = {"name": "London", "latitude": 51.5072, "longitude": -0.1276,
+        location = {"name": "London", "region": "Greater London", "country": "United Kingdom",
+                    "context": "The cited report identifies London as the location of the announced work.",
+                    "latitude": 51.5072, "longitude": -0.1276,
                     "source_url": sources[0]["url"], "verified": True}
         self.assertEqual(submit.validate_story_locations([location], sources), [location])
         for invalid in (
@@ -86,6 +88,8 @@ class OpenBlogSubmitTests(unittest.TestCase):
             {**location, "source_url": "https://unrelated.example/report"},
             {**location, "verified": False},
             {**location, "latitude": True},
+            {key: value for key, value in location.items() if key != "context"},
+            {**location, "context": ""},
         ):
             with self.assertRaises(ValueError):
                 submit.validate_story_locations([invalid], sources)
