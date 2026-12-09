@@ -254,27 +254,34 @@ def validate_story_locations(locations, sources):
     source_urls = {source.get("url") for source in sources if isinstance(source, dict)}
     cleaned = []
     seen = set()
-    expected = {"name", "latitude", "longitude", "source_url", "verified"}
+    required = {"name", "country", "context", "latitude", "longitude", "source_url", "verified"}
+    allowed = required | {"region"}
     for location in locations:
-        if not isinstance(location, dict) or set(location) != expected:
-            raise ValueError("each location needs only name, latitude, longitude, source_url, and verified")
+        if not isinstance(location, dict) or not required.issubset(location) or not set(location).issubset(allowed):
+            raise ValueError("each new location needs name, optional region, country, context, coordinates, source_url, and verified")
         name = location["name"].strip() if isinstance(location["name"], str) else ""
+        raw_region = location.get("region", "")
+        region = raw_region.strip() if isinstance(raw_region, str) else None
+        country = location["country"].strip() if isinstance(location["country"], str) else ""
+        context = location["context"].strip() if isinstance(location["context"], str) else ""
         latitude = location["latitude"]
         longitude = location["longitude"]
         source_url = location["source_url"]
-        if (not name or len(name) > 120 or type(latitude) not in (int, float) or not math.isfinite(latitude)
+        if (not name or len(name) > 120 or region is None or len(region) > 100 or not country or len(country) > 80
+                or not context or len(context) > 320 or type(latitude) not in (int, float) or not math.isfinite(latitude)
                 or not -90 <= latitude <= 90 or type(longitude) not in (int, float) or not math.isfinite(longitude)
                 or not -180 <= longitude <= 180 or location["verified"] is not True
                 or not isinstance(source_url, str) or len(source_url) > 1200):
-            raise ValueError("location coordinates, verification, or name are invalid")
+            raise ValueError("location hierarchy, source-backed context, coordinates, or verification are invalid")
         parsed = urlsplit(source_url)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or source_url not in source_urls:
             raise ValueError("each location must cite one of the article's HTTPS sources")
-        key = (name.casefold(), latitude, longitude, source_url)
+        key = (name.casefold(), region.casefold(), country.casefold(), latitude, longitude, source_url)
         if key in seen:
             raise ValueError("duplicate locations are not allowed")
         seen.add(key)
-        cleaned.append({"name": name, "latitude": latitude, "longitude": longitude,
+        cleaned.append({"name": name, **({"region": region} if region else {}), "country": country,
+                        "context": context, "latitude": latitude, "longitude": longitude,
                         "source_url": source_url, "verified": True})
     return cleaned
 
