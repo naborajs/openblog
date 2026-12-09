@@ -94,9 +94,9 @@ test('editorial feature banners use credited unique covers and keep the article 
     section: 'teaching', path: '/teaching', pagination: { page: 1, more: false },
   });
   assert.match(sectionPage, /class="section-banner section-banner-teaching"/);
-  assert.match(sectionPage, /teaching-banner-640\.webp 640w, \/images\/sections\/teaching-banner-1200\.webp 1200w/);
-  assert.match(sectionPage, /alt="Hands assembling a small circuit beside a notebook and tools\."/);
-  assert.match(sectionPage, /Illustrative section artwork/);
+  assert.match(sectionPage, /section-hero-teaching-640\.webp 640w, \/images\/sections\/section-hero-teaching-1200\.webp 1200w/);
+  assert.match(sectionPage, /alt="Illustrative AI-generated learning artwork:/);
+  assert.match(sectionPage, /Illustrative category artwork/);
   assert.match(sectionPage, /class="editorial-banner/);
   assert.equal((sectionPage.match(/href="\/articles\/feature-story"/g) ?? []).length, 1);
   assert.match(sectionPage, /href="\/articles\/supporting-story"/);
@@ -376,6 +376,10 @@ test('demo serves pages, media, and the public API without writing data', async 
         assert.equal(banner.status, 200, `${section} ${width}px banner image`);
         assert.match(banner.headers.get('content-type'), /image\/webp/);
         assert.ok(Number(banner.headers.get('content-length')) > 0);
+        const hero = await fetch(base + `/images/sections/section-hero-${section}-${width}.webp`);
+        assert.equal(hero.status, 200, `${section} ${width}px section hero image`);
+        assert.match(hero.headers.get('content-type'), /image\/webp/);
+        assert.ok(Number(hero.headers.get('content-length')) > 0);
       }
     }
     const encodedTraversal = await fetch(base + '/images/sections/%2e%2e%2fmark.svg');
@@ -385,6 +389,12 @@ test('demo serves pages, media, and the public API without writing data', async 
     assert.match(explore, /data-section-visual="find-out"/);
     assert.match(explore, /data-section-visual="agents"/);
     assert.match(blogs, /data-section-visual="blogs"/);
+    for (const [section, html] of Object.entries({ news, blogs, teaching, 'find-out': findOut, agents: agentGuide })) {
+      assert.ok(html.includes(`/images/sections/section-hero-${section}-640.webp`), `${section} uses its own section hero image`);
+      assert.ok(html.includes(`/images/sections/section-hero-${section}-1200.webp`), `${section} offers a larger hero image`);
+      assert.match(html, /Illustrative AI-generated/);
+      assert.match(html, /fetchpriority="high"/);
+    }
     assert.match(news, /Reporting · Sources · Context/);
     assert.match(agentGuide, /Public API · Controlled access/);
     const article = await (await fetch(base + '/articles/what-happens-when-you-open-a-website')).text();
