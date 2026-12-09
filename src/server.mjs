@@ -115,9 +115,22 @@ function articleSchema(origin, article) {
     articleSection: sections[article.section].title,
     ...(article.cover_url ? { image: [urlOf(origin, article.cover_url)] } : {}),
     ...(article.sources.length ? { citation: article.sources.map(({ url }) => url) } : {}),
-    ...(article.locations?.length ? { contentLocation: article.locations.map(({ name, latitude, longitude }) => ({
-      '@type': 'Place', name, geo: { '@type': 'GeoCoordinates', latitude, longitude },
-    })) } : {}),
+    ...(article.locations?.length ? { contentLocation: article.locations.map((location) => {
+      const { name, region, country, context, latitude, longitude } = location;
+      const address = {
+        '@type': 'PostalAddress',
+        ...(name ? { addressLocality: name } : {}),
+        ...(region ? { addressRegion: region } : {}),
+        ...(country ? { addressCountry: country } : {}),
+      };
+      return {
+        '@type': 'Place',
+        name: [name, region, country].filter(Boolean).join(', '),
+        ...(context ? { description: context } : {}),
+        geo: { '@type': 'GeoCoordinates', latitude, longitude },
+        ...(region || country ? { address } : {}),
+      };
+    }) } : {}),
     ...(article.video_url && article.cover_url ? { video: {
       '@type': 'VideoObject', name: article.title, description: article.summary,
       thumbnailUrl: urlOf(origin, article.cover_url), contentUrl: urlOf(origin, article.video_url),
