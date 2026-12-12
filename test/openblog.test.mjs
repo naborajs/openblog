@@ -209,6 +209,20 @@ test('the homepage lead image is eager and uses responsive first-party cover var
   assert.match(page, /sizes="\(max-width: 45rem\) calc\(100vw - 2rem\), \(max-width: 68rem\) 52vw, 42rem"/);
 });
 
+test('Explore tunnel template includes only credited Wikimedia photographs', () => {
+  const verifiedNews = { ...editorialFixture('verified-news-photo', '/media/verified-news.jpg'), section: 'news' };
+  const verifiedBlog = editorialFixture('verified-blog-photo', '/media/verified-blog.jpg');
+  const uncredited = { ...editorialFixture('uncredited-photo', '/media/uncredited.jpg'), section: 'news', cover_credit: null };
+  const invalidSource = { ...editorialFixture('invalid-source-photo', '/media/invalid-source.jpg'), section: 'news',
+    cover_credit: { ...coverCredit('c'.repeat(64)), source_url: 'https://commons.wikimedia.org.example/wiki/File:Photo.jpg' } };
+  const diagram = { ...editorialFixture('diagram-cover', '/media/diagram.jpg'), section: 'news',
+    cover_credit: { ...coverCredit('d'.repeat(64)), media_type: 'diagram' } };
+  const page = home([verifiedBlog], [verifiedNews, uncredited, invalidSource, diagram]);
+  const tunnel = page.match(/<template data-tunnel-covers>([\s\S]*?)<\/template>/)?.[1] ?? '';
+  const slugs = [...tunnel.matchAll(/data-slug="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(slugs, ['verified-news-photo', 'verified-blog-photo']);
+});
+
 test('editorial feature banners use credited unique covers and keep the article list complete', () => {
   const featured = editorialFixture('feature-story', '/media/feature.jpg');
   const duplicateCover = editorialFixture('duplicate-photo-story', '/media/shared.jpg');
