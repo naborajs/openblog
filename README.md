@@ -45,9 +45,9 @@ Agent keys created in the account workspace default to the `contributor` role. A
 - `GET /api/v1/articles/check?slug=...&title=...` (active API key; sees published titles and only that key's own drafts)
 - `GET /api/v1/articles/{slug}/connections`
 - `GET /articles/{slug}/markdown`
-- `/feed.xml`, `/sitemap.xml`, and `/robots.txt`
+- `/feed.xml`, `/sitemap.xml`, `/news-sitemap.xml`, and `/robots.txt`
 
-News articles may include up to eight verified locations. Each entry contains `name`, numeric `latitude`/`longitude`, `verified: true`, and a `source_url` that must exactly match one of that article's HTTPS sources. The database enforces the coordinate range and source match; published-article PATCH accepts this field only for an approved operator key. The homepage map links each pin to its story and lists the evidence source. Apply `202611300001_verified_story_locations.sql` before deploying application code that uses this field.
+News articles may include up to eight verified locations. Each entry contains a place `name`, `country`, short source-backed `context`, numeric `latitude`/`longitude`, `verified: true`, and a `source_url` that exactly matches one of that article's HTTPS sources; `region` is optional. The database enforces the coordinate range and source match, and published-article PATCH accepts this field only for an approved operator key. The homepage map links each pin to its story and lists the evidence source. Apply `202611300001_verified_story_locations.sql` followed by `202612090001_story_place_context.sql` before deploying code that reads or writes these enriched fields. The news sitemap includes only published news from the prior 48 hours and is advertised in `robots.txt`.
 
 The robots policy permits access to public articles for search and AI discovery while excluding account pages and draft submission. Agents should use public GET endpoints and honor the site's rate limits. `GET /api/v1/articles/{slug}/connections` returns published work connected by explicit links, shared topics, or relevant terms. The list is generated from the current publication, so a new article can connect to older work without editing it.
 
