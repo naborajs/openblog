@@ -489,7 +489,7 @@ export function home(blogs, news, related = [], trending = []) {
     </section>`;
   return `<div class="explore-page newsroom-edition">
     <dialog class="news-tunnel" data-news-tunnel aria-label="OpenBlog news tunnel"><canvas aria-hidden="true"></canvas><div data-tunnel-clock class="tunnel-clock"></div><button type="button" class="button tunnel-skip" data-tunnel-skip aria-label="Skip intro">Skip</button></dialog>
-    <template data-tunnel-covers>${[...news, ...blogs].filter((article) => article.cover_url).map((article) =>
+    <template data-tunnel-covers>${[...news, ...blogs].filter((article) => hasVerifiedCover(article)).map((article) =>
       `<span data-slug="${e(article.slug)}" data-cover="${e(article.cover_url)}" data-section="${e(article.section)}">${e(article.title)}</span>`).join('')}</template>
     <div class="explore-reader">
     <aside class="explore-side"><details open data-explore-sections><summary>On this page</summary><nav aria-label="Jump to Explore sections">
