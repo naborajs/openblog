@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -6,6 +7,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import sharp from 'sharp';
 import { createAuth } from '../src/auth.mjs';
@@ -63,6 +65,74 @@ function close(server) {
   return new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
 const sessionCookie = (email) => 'ob_access=' + actors.find((user) => user.email === email).id;
+
+test('public link audit follows sitemap indexes and refuses redirects outside its origin', async () => {
+  let allowExternalRedirect = false;
+  let externalTargetRequested = false;
+  let origin = '';
+  let canaryOrigin = '';
+  const canary = createServer((_request, response) => {
+    externalTargetRequested = true;
+    response.writeHead(200, { 'content-type': 'text/plain' });
+    response.end('The audit must never reach this different origin.');
+  });
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, origin);
+    const send = (type, body, status = 200) => {
+      response.writeHead(status, { 'content-type': type });
+      response.end(body);
+    };
+    if (url.pathname === '/robots.txt') return send('text/plain', `User-agent: *\nSitemap: ${origin}/sitemap.xml\nSitemap: /news-sitemap.xml\n`);
+    if (url.pathname === '/sitemap.xml') return send('application/xml', `<sitemapindex><sitemap><loc>${origin}/pages.xml</loc></sitemap></sitemapindex>`);
+    if (url.pathname === '/pages.xml') return send('application/xml', `<urlset><url><loc>${origin}/one</loc></url><url><loc>${origin}/two</loc></url></urlset>`);
+    if (url.pathname === '/news-sitemap.xml') return send('application/xml', `<urlset><url><loc>${origin}/one</loc></url></urlset>`);
+    if (url.pathname === '/one') {
+      const externalLink = allowExternalRedirect ? '<a href="/away">Away</a>' : '';
+      return send('text/html', `<main id="top"><a href="/two#section">Next</a><a href="/redirect">Redirect</a>${externalLink}</main>`);
+    }
+    if (url.pathname === '/two') return send('text/html', '<section id="section"><a href="/one#top">Back</a></section>');
+    if (url.pathname === '/redirect') {
+      response.writeHead(302, { location: '/two' });
+      return response.end();
+    }
+    if (url.pathname === '/away') {
+      response.writeHead(302, { location: `${canaryOrigin}/outside` });
+      return response.end();
+    }
+    if (url.hostname === 'example.com') externalTargetRequested = true;
+    return send('text/plain', 'missing', 404);
+  });
+  origin = await listen(server);
+  canaryOrigin = await listen(canary);
+  const script = fileURLToPath(new URL('../scripts/audit-public-links.mjs', import.meta.url));
+  const runAudit = () => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script], {
+      cwd: process.cwd(),
+      env: { ...process.env, OPENBLOG_AUDIT_ORIGIN: origin, OPENBLOG_AUDIT_CONCURRENCY: '2', OPENBLOG_AUDIT_TIMEOUT_MS: '3000' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+    child.once('error', reject);
+    child.once('close', (code, signal) => resolve({ code, signal, stdout, stderr }));
+  });
+
+  try {
+    const valid = await runAudit();
+    assert.equal(valid.code, 0, valid.stderr + valid.stdout);
+    assert.match(valid.stdout, /"sitemapPages": 2/);
+    assert.match(valid.stdout, /"checkedFragments": 2/);
+    allowExternalRedirect = true;
+    const blocked = await runAudit();
+    assert.equal(blocked.code, 1, blocked.stderr + blocked.stdout);
+    assert.match(blocked.stdout, /Audit refused a redirect outside the configured origin/);
+    assert.equal(externalTargetRequested, false);
+  } finally {
+    await Promise.all([close(server), close(canary)]);
+  }
+});
 
 test('news tunnel rings carry every cover with consistent density and room for a long flight', () => {
   for (const count of [80, 120, 160, 276]) {
