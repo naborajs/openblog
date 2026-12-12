@@ -19,6 +19,103 @@ function xmlLocations(xml) {
     .replaceAll('&quot;', '"').replaceAll('&apos;', "'"));
 }
 
+function decodeXmlText(value) {
+  return value.replace(/&#(?:x([\da-f]+)|(\d+));/gi, (entity, hex, decimal) => {
+    const point = Number.parseInt(hex || decimal, hex ? 16 : 10);
+    return Number.isInteger(point) && point >= 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
+      ? String.fromCodePoint(point) : entity;
+  }).replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'").replaceAll('&amp;', '&').trim();
+}
+
+function xmlTagValues(xml, name) {
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return [...xml.matchAll(new RegExp(`<${escapedName}\\b[^>]*>([\\s\\S]*?)</${escapedName}>`, 'gi'))]
+    .map((match) => decodeXmlText(match[1]));
+}
+
+function inspectNewsSitemap(url, xml) {
+  const report = (issue, detail) => failures.push({ kind: 'news-sitemap-content', url, issue, detail });
+  const root = /<urlset\b([^>]*)>/i.exec(xml);
+  if (!root) {
+    report('root', 'Expected a urlset document.');
+    return 0;
+  }
+  if (!/\bxmlns=["']http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9["']/i.test(root[1])) {
+    report('sitemap-namespace', 'The urlset is missing the standard sitemap namespace.');
+  }
+  const newsNamespace = /\bxmlns:([a-z_][\w.-]*)=["']http:\/\/www\.google\.com\/schemas\/sitemap-news\/0\.9["']/i.exec(root[1]);
+  if (!newsNamespace) {
+    report('news-namespace', 'The urlset is missing the Google News sitemap namespace.');
+    return 0;
+  }
+
+  const prefix = newsNamespace[1];
+  const entries = [...xml.matchAll(/<url\b[^>]*>([\s\S]*?)<\/url>/gi)];
+  if (entries.length > 1000) report('entry-limit', `Found ${entries.length} URL entries; Google News sitemaps allow at most 1,000 news entries.`);
+  const seenUrls = new Set();
+  const now = Date.now();
+  const twoDaysAgo = now - 48 * 60 * 60 * 1000;
+  let validEntries = 0;
+
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index][1];
+    const entryNumber = index + 1;
+    const values = (name) => xmlTagValues(entry, name);
+    const locs = values('loc');
+    let validLocation = false;
+    if (locs.length !== 1 || !locs[0]) {
+      report('location', `Entry ${entryNumber} must contain exactly one non-empty loc.`);
+    } else {
+      try {
+        const page = new URL(locs[0]);
+        if (page.origin !== origin || page.search || page.hash) {
+          report('location', `Entry ${entryNumber} must point to a same-origin canonical article URL.`);
+        } else if (seenUrls.has(page.href)) {
+          report('duplicate-location', `Entry ${entryNumber} duplicates ${page.href}.`);
+        } else {
+          seenUrls.add(page.href);
+          validLocation = true;
+        }
+      } catch { report('location', `Entry ${entryNumber} has an invalid loc URL.`); }
+    }
+
+    const newsBlocks = [...entry.matchAll(new RegExp(`<${prefix}:news\\b[^>]*>([\\s\\S]*?)</${prefix}:news>`, 'gi'))];
+    if (newsBlocks.length !== 1) {
+      report('news-record', `Entry ${entryNumber} must contain exactly one news:news record.`);
+      continue;
+    }
+    const news = newsBlocks[0][1];
+    const publications = xmlTagValues(news, `${prefix}:publication`);
+    const publicationBlocks = [...news.matchAll(new RegExp(`<${prefix}:publication\\b[^>]*>([\\s\\S]*?)</${prefix}:publication>`, 'gi'))];
+    if (publications.length !== 1 || publicationBlocks.length !== 1) {
+      report('publication', `Entry ${entryNumber} must contain exactly one news:publication.`);
+      continue;
+    }
+    const names = xmlTagValues(publicationBlocks[0][1], `${prefix}:name`);
+    const languages = xmlTagValues(publicationBlocks[0][1], `${prefix}:language`);
+    if (names.length !== 1 || names[0] !== 'OpenBlog') report('publication-name', `Entry ${entryNumber} must name the publication OpenBlog.`);
+    if (languages.length !== 1 || !/^(?:[a-z]{2,3}|zh-(?:cn|tw))$/i.test(languages[0])) {
+      report('publication-language', `Entry ${entryNumber} must contain one ISO 639 language code.`);
+    }
+
+    const dates = xmlTagValues(news, `${prefix}:publication_date`);
+    const datePattern = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
+    const publishedAt = dates.length === 1 && datePattern.test(dates[0]) ? Date.parse(dates[0]) : Number.NaN;
+    if (!Number.isFinite(publishedAt)) {
+      report('publication-date', `Entry ${entryNumber} must contain one valid W3C publication date.`);
+    } else if (publishedAt < twoDaysAgo || publishedAt > now) {
+      report('publication-date-window', `Entry ${entryNumber} publication date must be within the past 48 hours.`);
+    }
+    const titles = xmlTagValues(news, `${prefix}:title`);
+    if (titles.length !== 1 || !titles[0]) report('title', `Entry ${entryNumber} must contain one non-empty news title.`);
+    if (validLocation && names.length === 1 && names[0] === 'OpenBlog' && languages.length === 1 &&
+        /^(?:[a-z]{2,3}|zh-(?:cn|tw))$/i.test(languages[0]) && Number.isFinite(publishedAt) &&
+        publishedAt >= twoDaysAgo && publishedAt <= now && titles.length === 1 && titles[0]) validEntries++;
+  }
+  return validEntries;
+}
+
 function textContent(node) {
   if (node.nodeName === '#text') return node.value ?? '';
   return [...(node.childNodes ?? []), ...(node.content ? [node.content] : [])].map(textContent).join('');
@@ -208,11 +305,13 @@ const advertisedSitemaps = [...robots.matchAll(/^\s*Sitemap:\s*(\S+)/gim)].flatM
     return sitemapUrl.origin === origin ? [sitemapUrl.href] : [];
   } catch { return []; }
 });
+let newsSitemapEntries = 0;
 for (const sitemapUrl of [rootSitemapUrl, newsSitemapUrl]) {
   try {
     const { response, body } = await fetchText(sitemapUrl);
     if (!response.ok) failures.push({ kind: 'sitemap', url: sitemapUrl, status: response.status });
     else if (!/<(?:urlset|sitemapindex)\b/i.test(body)) failures.push({ kind: 'sitemap', url: sitemapUrl, error: 'Response is not a sitemap XML document.' });
+    if (response.ok && sitemapUrl === newsSitemapUrl) newsSitemapEntries = inspectNewsSitemap(sitemapUrl, body);
     if (!disallowsAll && !advertisedSitemaps.some((value) => new URL(value, origin).href === sitemapUrl)) {
       failures.push({ kind: 'robots-sitemap-reference', url: sitemapUrl, error: 'Crawlable site does not advertise this sitemap in robots.txt.' });
     }
@@ -464,6 +563,7 @@ const summary = {
   linkOccurrences: linkOccurrences.length,
   uniqueTargets: targets.length,
   checkedFragments,
+  newsSitemapEntries,
   failures,
   seoWarnings,
   articleMedia,
