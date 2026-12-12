@@ -73,6 +73,8 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
   let reuseSecondCover = false;
   let invalidCoverCredit = false;
   let missingCoverAsset = false;
+  let includeStoryLocation = false;
+  let invalidStoryLocation = false;
   let externalTargetRequested = false;
   let origin = '';
   let canaryOrigin = '';
@@ -102,8 +104,10 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
       const coverCredit = (sha256) => ({ provider: 'Wikimedia Commons', creator: 'OpenBlog test', license: 'CC BY 4.0',
         source_url: 'https://commons.wikimedia.org/wiki/File:Example.jpg', license_url: 'https://creativecommons.org/licenses/by/4.0/',
         sha256, media_type: 'photograph', visual_review: 'A verified test photograph.', relevance: 'A test article cover.' });
+      const storyLocations = includeStoryLocation ? [{ name: 'Kyiv', country: 'Ukraine', context: 'The cited report places the incident in Kyiv.',
+        latitude: invalidStoryLocation ? 91 : 50.4501, longitude: 30.5234, source_url: 'https://example.org/kyiv-report', verified: true }] : [];
       return send('application/json', JSON.stringify({ has_more: false, articles: [
-        { slug: 'one', section: 'news', cover_url: `${origin}/media/${firstHash}-cover.jpg`, cover_alt: 'A news photograph.', cover_credit: coverCredit(firstHash) },
+        { slug: 'one', section: 'news', cover_url: `${origin}/media/${firstHash}-cover.jpg`, cover_alt: 'A news photograph.', cover_credit: coverCredit(firstHash), locations: storyLocations },
         { slug: 'two', section: 'teaching', cover_url: `${origin}/media/${reuseSecondCover ? firstHash : secondHash}-cover.jpg`, cover_alt: 'A teaching photograph.', cover_credit: invalidCoverCredit ? null : coverCredit(secondHash) },
       ] }));
     }
@@ -157,6 +161,21 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     assert.match(valid.stdout, /"incompleteRightsRecords": 0/);
     assert.match(valid.stdout, /"reusedCoverGroups": 0/);
     assert.match(valid.stdout, /"brokenCoverAssets": 0/);
+    assert.match(valid.stdout, /"newsArticles": 1/);
+    assert.match(valid.stdout, /"newsWithPlaceContext": 0/);
+    assert.match(valid.stdout, /"newsWithoutPlaceContext": 1/);
+    includeStoryLocation = true;
+    const locatedNews = await runAudit();
+    assert.equal(locatedNews.code, 0, locatedNews.stderr + locatedNews.stdout);
+    assert.match(locatedNews.stdout, /"newsWithPlaceContext": 1/);
+    assert.match(locatedNews.stdout, /"placeContextCoveragePercent": 100/);
+    invalidStoryLocation = true;
+    const invalidLocation = await runAudit();
+    assert.equal(invalidLocation.code, 0, invalidLocation.stderr + invalidLocation.stdout);
+    assert.match(invalidLocation.stdout, /"newsWithPlaceContext": 0/);
+    assert.match(invalidLocation.stdout, /"newsWithoutPlaceContext": 1/);
+    includeStoryLocation = false;
+    invalidStoryLocation = false;
     invalidCanonical = true;
     const wrongCanonical = await runAudit();
     assert.equal(wrongCanonical.code, 1, wrongCanonical.stderr + wrongCanonical.stdout);
