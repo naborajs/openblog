@@ -151,6 +151,11 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     assert.match(valid.stdout, /"checkedSeoPages": 2/);
     assert.match(valid.stdout, /"checkedFragments": 2/);
     assert.match(valid.stdout, /"seoWarnings": \[\]/);
+    assert.match(valid.stdout, /"publishedArticles": 2/);
+    assert.match(valid.stdout, /"uniqueCoverAssets": 2/);
+    assert.match(valid.stdout, /"incompleteRightsRecords": 0/);
+    assert.match(valid.stdout, /"reusedCoverGroups": 0/);
+    assert.match(valid.stdout, /"brokenCoverAssets": 0/);
     invalidCanonical = true;
     const wrongCanonical = await runAudit();
     assert.equal(wrongCanonical.code, 1, wrongCanonical.stderr + wrongCanonical.stdout);
@@ -161,6 +166,23 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     assert.equal(blocked.code, 1, blocked.stderr + blocked.stdout);
     assert.match(blocked.stdout, /Audit refused a redirect outside the configured origin/);
     assert.equal(externalTargetRequested, false);
+    allowExternalRedirect = false;
+    invalidCoverCredit = true;
+    const rightsWarning = await runAudit();
+    assert.equal(rightsWarning.code, 0, rightsWarning.stderr + rightsWarning.stdout);
+    assert.match(rightsWarning.stdout, /"incompleteRightsRecords": 1/);
+    assert.match(rightsWarning.stdout, /"kind": "incomplete-photo-rights"/);
+    invalidCoverCredit = false;
+    reuseSecondCover = true;
+    const duplicateCover = await runAudit();
+    assert.equal(duplicateCover.code, 0, duplicateCover.stderr + duplicateCover.stdout);
+    assert.match(duplicateCover.stdout, /"reusedCoverGroups": 1/);
+    assert.match(duplicateCover.stdout, /"articlesUsingReusedCovers": 2/);
+    reuseSecondCover = false;
+    missingCoverAsset = true;
+    const brokenCover = await runAudit();
+    assert.equal(brokenCover.code, 1, brokenCover.stderr + brokenCover.stdout);
+    assert.match(brokenCover.stdout, /"kind": "cover-asset"/);
   } finally {
     await Promise.all([close(server), close(canary)]);
   }
