@@ -113,6 +113,31 @@ function inspectPageSeo(url, seo) {
   }
 }
 
+function hasCompletePhotoRights(article) {
+  const credit = article.cover_credit;
+  if (!credit || credit.provider !== 'Wikimedia Commons' || credit.media_type !== 'photograph' ||
+      !['creator', 'license', 'source_url', 'license_url', 'visual_review', 'relevance'].every((key) =>
+        typeof credit[key] === 'string' && credit[key].trim()) || !/^[a-f0-9]{64}$/i.test(credit.sha256 || '')) return false;
+  try {
+    const source = new URL(credit.source_url);
+    const license = new URL(credit.license_url);
+    const cover = new URL(article.cover_url, origin);
+    const digest = /^\/media\/(?:covers\/commons-)?([a-f0-9]{64})-cover\.(?:jpe?g|png|webp)$/i.exec(cover.pathname)?.[1];
+    const licenseName = credit.license.toLowerCase().replaceAll('-', ' ');
+    const isBy = /^cc by (?:2\.0|2\.5|3\.0|4\.0)$/.test(licenseName);
+    const isPublicDomain = /^(?:cc0(?: 1\.0)?|public domain)$/.test(licenseName);
+    const licensePath = license.pathname.replace(/\/$/, '');
+    const validLicensePath = isBy
+      ? /^\/licenses\/by\/(?:2\.0|2\.5|3\.0|4\.0)$/.test(licensePath)
+      : /^\/publicdomain\/(?:zero|mark)\/1\.0(?:\/deed\.[a-z]{2}(?:-[A-Z]{2})?)?$/.test(licensePath);
+    return Boolean(digest && digest === credit.sha256.toLowerCase() && cover.origin === origin &&
+      source.protocol === 'https:' && source.hostname === 'commons.wikimedia.org' && !source.username && !source.password &&
+      !source.search && !source.hash && /^\/wiki\/File:[^/]+$/.test(source.pathname) &&
+      license.protocol === 'https:' && license.hostname === 'creativecommons.org' && !license.username && !license.password &&
+      !license.search && !license.hash && validLicensePath && (isBy || isPublicDomain));
+  } catch { return false; }
+}
+
 async function fetchText(url) {
   const response = await fetchSameOrigin(url);
   const body = await response.text();
@@ -304,6 +329,104 @@ for (let start = 0; start < targets.length; start += 40) {
   console.log(`Targets ${Math.min(start + batch.length, targets.length)}/${targets.length}; failures ${failures.length}.`);
 }
 
+async function auditArticleMedia() {
+  const articles = [];
+  let page = 1;
+  let hasMore = true;
+  while (hasMore && page <= 100) {
+    const apiUrl = new URL('/api/v1/articles', origin);
+    apiUrl.searchParams.set('limit', '100');
+    apiUrl.searchParams.set('page', String(page));
+    try {
+      const { response, body } = await fetchText(apiUrl.href);
+      if (!response.ok) {
+        failures.push({ kind: 'article-api', url: apiUrl.href, status: response.status });
+        break;
+      }
+      const payload = JSON.parse(body);
+      if (!Array.isArray(payload.articles) || typeof payload.has_more !== 'boolean') {
+        failures.push({ kind: 'article-api', url: apiUrl.href, error: 'Response is missing article pagination fields.' });
+        break;
+      }
+      articles.push(...payload.articles);
+      hasMore = payload.has_more;
+      page++;
+      if (hasMore) await new Promise((resolve) => setTimeout(resolve, 100));
+    } catch (error) {
+      failures.push({ kind: 'article-api', url: apiUrl.href, error: `${error.name}: ${error.message}` });
+      break;
+    }
+  }
+  if (hasMore && page > 100) failures.push({ kind: 'article-api', error: 'Stopped after 100 pages; archive pagination may be stuck.' });
+
+  const missingCover = [];
+  const invalidAlt = [];
+  const incompleteRights = [];
+  const externalCovers = [];
+  const coverGroups = new Map();
+  const assetUrls = new Map();
+  for (const article of articles) {
+    if (typeof article.cover_url !== 'string' || !article.cover_url.trim()) missingCover.push(article.slug);
+    else {
+      try {
+        const cover = new URL(article.cover_url, origin);
+        if (cover.origin !== origin) externalCovers.push(article.slug);
+        else {
+          cover.hash = '';
+          const key = cover.origin + cover.pathname;
+          coverGroups.set(key, [...(coverGroups.get(key) ?? []), article.slug]);
+          assetUrls.set(cover.href, cover.href);
+        }
+      } catch { failures.push({ kind: 'article-cover-url', slug: article.slug }); }
+    }
+    if (typeof article.cover_alt !== 'string' || !article.cover_alt.trim() || article.cover_alt.length > 180) {
+      invalidAlt.push(article.slug);
+    }
+    if (article.cover_url && !hasCompletePhotoRights(article)) incompleteRights.push(article.slug);
+  }
+  for (const slug of missingCover) failures.push({ kind: 'article-cover-missing', slug });
+  for (const slug of invalidAlt) failures.push({ kind: 'article-cover-alt', slug, error: 'Alt text is missing or exceeds 180 characters.' });
+
+  const duplicateGroups = [...coverGroups.entries()].filter(([, slugs]) => slugs.length > 1)
+    .sort((a, b) => b[1].length - a[1].length);
+  const coverChecks = await runBatch([...assetUrls.keys()], concurrency, async (target) => {
+    const response = await fetchSameOrigin(target, { headers: { Range: 'bytes=0-0' } });
+    const status = response.status;
+    const contentType = response.headers.get('content-type') || '';
+    await response.body?.cancel();
+    return { target, status, contentType };
+  });
+  for (const result of coverChecks) {
+    if (result.error || ![200, 206].includes(result.status) || !/^image\//i.test(result.contentType || '')) {
+      failures.push({ kind: 'cover-asset', target: result.target ?? result.input, status: result.status,
+        contentType: result.contentType, error: result.error });
+    }
+  }
+  const articlesUsingDuplicateCovers = duplicateGroups.reduce((total, [, slugs]) => total + slugs.length, 0);
+  const warnings = [];
+  if (incompleteRights.length) warnings.push({ kind: 'incomplete-photo-rights', count: incompleteRights.length, sampleSlugs: incompleteRights.slice(0, 8) });
+  if (duplicateGroups.length) warnings.push({ kind: 'reused-cover-images', groups: duplicateGroups.length,
+    articles: articlesUsingDuplicateCovers, samples: duplicateGroups.slice(0, 5).map(([path, slugs]) => ({ path, count: slugs.length, slugs: slugs.slice(0, 6) })) });
+  if (externalCovers.length) warnings.push({ kind: 'external-cover-images', count: externalCovers.length, sampleSlugs: externalCovers.slice(0, 8) });
+  return {
+    publishedArticles: articles.length,
+    articlesWithCovers: articles.length - missingCover.length,
+    uniqueCoverAssets: assetUrls.size,
+    checkedCoverAssets: coverChecks.length,
+    missingCovers: missingCover.length,
+    invalidAltText: invalidAlt.length,
+    incompleteRightsRecords: incompleteRights.length,
+    reusedCoverGroups: duplicateGroups.length,
+    articlesUsingReusedCovers: articlesUsingDuplicateCovers,
+    externalCovers: externalCovers.length,
+    brokenCoverAssets: coverChecks.filter((result) => result.error || ![200, 206].includes(result.status) || !/^image\//i.test(result.contentType || '')).length,
+    warnings,
+  };
+}
+
+const articleMedia = await auditArticleMedia();
+console.log(`Article media: ${articleMedia.publishedArticles} articles; ${articleMedia.uniqueCoverAssets} unique first-party cover assets checked.`);
+
 const summary = {
   origin,
   sitemapPages: pageUrls.length,
@@ -315,6 +438,7 @@ const summary = {
   checkedFragments,
   failures,
   seoWarnings,
+  articleMedia,
 };
 console.log(`FINAL ${JSON.stringify(summary, null, 2)}`);
 if (failures.length || partial) process.exitCode = 1;
