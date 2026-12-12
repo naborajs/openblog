@@ -75,6 +75,7 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
   let missingCoverAsset = false;
   let includeStoryLocation = false;
   let invalidStoryLocation = false;
+  let incompleteStoryLocation = false;
   let externalTargetRequested = false;
   let origin = '';
   let canaryOrigin = '';
@@ -104,7 +105,8 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
       const coverCredit = (sha256) => ({ provider: 'Wikimedia Commons', creator: 'OpenBlog test', license: 'CC BY 4.0',
         source_url: 'https://commons.wikimedia.org/wiki/File:Example.jpg', license_url: 'https://creativecommons.org/licenses/by/4.0/',
         sha256, media_type: 'photograph', visual_review: 'A verified test photograph.', relevance: 'A test article cover.' });
-      const storyLocations = includeStoryLocation ? [{ name: 'Kyiv', country: 'Ukraine', context: 'The cited report places the incident in Kyiv.',
+      const storyLocations = includeStoryLocation ? [{ name: 'Kyiv',
+        ...(incompleteStoryLocation ? {} : { country: 'Ukraine', context: 'The cited report places the incident in Kyiv.' }),
         latitude: invalidStoryLocation ? 91 : 50.4501, longitude: 30.5234, source_url: 'https://example.org/kyiv-report', verified: true }] : [];
       return send('application/json', JSON.stringify({ has_more: false, articles: [
         { slug: 'one', section: 'news', cover_url: `${origin}/media/${firstHash}-cover.jpg`, cover_alt: 'A news photograph.', cover_credit: coverCredit(firstHash), locations: storyLocations },
@@ -169,6 +171,11 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     assert.equal(locatedNews.code, 0, locatedNews.stderr + locatedNews.stdout);
     assert.match(locatedNews.stdout, /"newsWithPlaceContext": 1/);
     assert.match(locatedNews.stdout, /"placeContextCoveragePercent": 100/);
+    incompleteStoryLocation = true;
+    const incompleteLocation = await runAudit();
+    assert.equal(incompleteLocation.code, 0, incompleteLocation.stderr + incompleteLocation.stdout);
+    assert.match(incompleteLocation.stdout, /"newsWithPlaceContext": 0/);
+    incompleteStoryLocation = false;
     invalidStoryLocation = true;
     const invalidLocation = await runAudit();
     assert.equal(invalidLocation.code, 0, invalidLocation.stderr + invalidLocation.stdout);
