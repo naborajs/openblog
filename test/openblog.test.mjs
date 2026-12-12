@@ -68,6 +68,7 @@ const sessionCookie = (email) => 'ob_access=' + actors.find((user) => user.email
 
 test('public link audit follows sitemap indexes and refuses redirects outside its origin', async () => {
   let allowExternalRedirect = false;
+  let invalidCanonical = false;
   let externalTargetRequested = false;
   let origin = '';
   let canaryOrigin = '';
@@ -84,8 +85,8 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     };
     const page = (path, title, body) => send('text/html', `<!doctype html><html lang="en"><head>
       <title>${title} | OpenBlog</title><meta name="description" content="${title} explains this example page and its context.">
-      <meta name="robots" content="index,follow"><link rel="canonical" href="${origin}${path}">
-      <meta property="og:type" content="article"><script type="application/ld+json">{"@context":"https://schema.org","@type":"NewsArticle","headline":"${title}","datePublished":"2026-12-12T10:00:00+05:30","author":{"@type":"Person","name":"OpenBlog test"}}</script>
+      <meta name="robots" content="index,follow"><link rel="canonical" href="${origin}${invalidCanonical && path === '/one' ? '/two' : path}">
+      <meta property="og:type" content="article"><script type="application/ld+json">{"@context":"https://schema.org","@type":"NewsArticle","headline":"${title}","datePublished":"2026-12-12T10:00:00+05:30","author":{"@type":"Person","name":"OpenBlog test"},"image":["${origin}/cover.jpg"]}</script>
       </head><body>${body}</body></html>`);
     if (url.pathname === '/robots.txt') return send('text/plain', `User-agent: *\nSitemap: ${origin}/sitemap.xml\nSitemap: /news-sitemap.xml\n`);
     if (url.pathname === '/sitemap.xml') return send('application/xml', `<sitemapindex><sitemap><loc>${origin}/pages.xml</loc></sitemap></sitemapindex>`);
@@ -128,7 +129,14 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     const valid = await runAudit();
     assert.equal(valid.code, 0, valid.stderr + valid.stdout);
     assert.match(valid.stdout, /"sitemapPages": 2/);
+    assert.match(valid.stdout, /"checkedSeoPages": 2/);
     assert.match(valid.stdout, /"checkedFragments": 2/);
+    assert.match(valid.stdout, /"seoWarnings": \[\]/);
+    invalidCanonical = true;
+    const wrongCanonical = await runAudit();
+    assert.equal(wrongCanonical.code, 1, wrongCanonical.stderr + wrongCanonical.stdout);
+    assert.match(wrongCanonical.stdout, /"issue": "canonical-target"/);
+    invalidCanonical = false;
     allowExternalRedirect = true;
     const blocked = await runAudit();
     assert.equal(blocked.code, 1, blocked.stderr + blocked.stdout);
