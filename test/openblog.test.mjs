@@ -76,6 +76,7 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
   let includeStoryLocation = false;
   let invalidStoryLocation = false;
   let incompleteStoryLocation = false;
+  let invalidStoryLocationSource = false;
   let missingNewsTitle = false;
   let staleNewsPublicationDate = false;
   let externalTargetRequested = false;
@@ -124,6 +125,10 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
         { slug: 'two', section: 'teaching', cover_url: `${origin}/media/${reuseSecondCover ? firstHash : secondHash}-cover.jpg`, cover_alt: 'A teaching photograph.', cover_credit: invalidCoverCredit ? null : coverCredit(secondHash) },
       ] }));
     }
+    if (url.pathname === '/api/v1/articles/one') return send('application/json', JSON.stringify({
+      slug: 'one', sources: [{ title: 'Kyiv report', url: invalidStoryLocationSource
+        ? 'https://example.org/another-report' : 'https://example.org/kyiv-report' }],
+    }));
     if (/^\/media\/[a-f0-9]{64}-cover\.jpg$/.test(url.pathname)) {
       if (missingCoverAsset && url.pathname.includes('b'.repeat(64))) return send('text/plain', 'missing', 404);
       response.writeHead(206, { 'content-type': 'image/jpeg', 'content-range': 'bytes 0-0/1' });
@@ -192,6 +197,12 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     assert.equal(locatedNews.code, 0, locatedNews.stderr + locatedNews.stdout);
     assert.match(locatedNews.stdout, /"newsWithPlaceContext": 1/);
     assert.match(locatedNews.stdout, /"placeContextCoveragePercent": 100/);
+    invalidStoryLocationSource = true;
+    const unreferencedPlace = await runAudit();
+    assert.equal(unreferencedPlace.code, 1, unreferencedPlace.stderr + unreferencedPlace.stdout);
+    assert.match(unreferencedPlace.stdout, /"kind": "story-location-source-mismatch"/);
+    assert.match(unreferencedPlace.stdout, /"newsWithUnmatchedLocationSources": 1/);
+    invalidStoryLocationSource = false;
     incompleteStoryLocation = true;
     const incompleteLocation = await runAudit();
     assert.equal(incompleteLocation.code, 0, incompleteLocation.stderr + incompleteLocation.stdout);
