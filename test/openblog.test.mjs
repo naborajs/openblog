@@ -16,7 +16,7 @@ import { agentCoverInput, agentArticlePatchInput, articleInput } from '../src/co
 import { buildNewsSitemap } from '../src/seo.mjs';
 import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
-import { articleView, blogIndex, home, listing, markdown, newsIndex } from '../src/views.mjs';
+import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
 
@@ -202,8 +202,11 @@ test('news tunnel rings carry every cover with consistent density and room for a
 test('the homepage lead image is eager and uses responsive first-party cover variants', () => {
   const hash = 'b'.repeat(64);
   const lead = { ...editorialFixture('lead-news', `https://blog.naborajs.me/media/${hash}-cover.jpg`), section: 'news' };
-  const page = home([], [lead]);
+  const page = layout({ origin: 'https://blog.naborajs.me', demo: false }, {
+    title: 'OpenBlog', description: 'OpenBlog news and guides.', content: home([], [lead]), path: '/', active: 'home',
+  });
   assert.match(page, /class="cover home-feature-cover"><img[^>]*loading="eager" fetchpriority="high"/);
+  assert.match(page, /news-globe\.js\?v=verified-photo-rights-20261213/);
   assert.match(page, /openblog-earth-hero\.webp[^>]*loading="lazy" decoding="async"/);
   assert.doesNotMatch(page, /openblog-earth-hero\.webp[^>]*fetchpriority="high"/);
   assert.match(page, new RegExp(`srcset="\\/cover-variant\\/360\\/${hash}-cover\\.jpg 360w, \\/cover-variant\\/720\\/${hash}-cover\\.jpg 720w, \\/cover-variant\\/1200\\/${hash}-cover\\.jpg 1200w"`));
