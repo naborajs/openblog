@@ -235,7 +235,7 @@ function hasCompletePhotoRights(article) {
   } catch { return false; }
 }
 
-function hasStructuredPlaceContext(article) {
+function hasStructuredPlaceContext(article, sourceUrls) {
   if (!Array.isArray(article?.locations)) return false;
   return article.locations.some((location) => {
     if (!location || location.verified !== true ||
@@ -247,7 +247,7 @@ function hasStructuredPlaceContext(article) {
         location.longitude < -180 || location.longitude > 180) return false;
     try {
       const source = new URL(location.source_url);
-      return source.protocol === 'https:' && !source.username && !source.password;
+      return source.protocol === 'https:' && !source.username && !source.password && sourceUrls?.has(location.source_url);
     } catch { return false; }
   });
 }
@@ -501,8 +501,47 @@ async function auditArticleMedia() {
     if (article.cover_url && !hasCompletePhotoRights(article)) incompleteRights.push(article.slug);
   }
   const newsArticles = articles.filter((article) => article.section === 'news');
-  const newsWithPlaceContext = newsArticles.filter(hasStructuredPlaceContext);
-  const newsWithoutPlaceContext = newsArticles.filter((article) => !hasStructuredPlaceContext(article));
+  const storiesWithPlaces = newsArticles.filter((article) => Array.isArray(article.locations) && article.locations.length);
+  const sourceUrlsBySlug = new Map();
+  const locationSourceChecks = await runBatch(storiesWithPlaces, concurrency, async (article) => {
+    const detailUrl = new URL('/api/v1/articles/' + encodeURIComponent(article.slug), origin).href;
+    const { response, body } = await fetchText(detailUrl);
+    if (!response.ok) return { slug: article.slug, status: response.status };
+    let detail;
+    try { detail = JSON.parse(body); }
+    catch (error) { return { slug: article.slug, error: `${error.name}: ${error.message}` }; }
+    if (detail.slug !== article.slug || !Array.isArray(detail.sources)) {
+      return { slug: article.slug, error: 'Article detail is missing its matching slug or source list.' };
+    }
+    const sourceUrls = new Set(detail.sources.filter((source) => {
+      if (typeof source?.url !== 'string') return false;
+      try {
+        const url = new URL(source.url);
+        return url.protocol === 'https:' && !url.username && !url.password;
+      } catch { return false; }
+    }).map((source) => source.url));
+    const unmatchedPlaces = article.locations.filter((location) => !sourceUrls.has(location?.source_url))
+      .map((location) => typeof location?.name === 'string' ? location.name : '(unnamed)');
+    return { slug: article.slug, sourceUrls: [...sourceUrls], unmatchedPlaces };
+  });
+  const newsWithUnmatchedLocationSources = [];
+  for (const result of locationSourceChecks) {
+    if (result.error || result.status) {
+      failures.push({ kind: 'story-location-sources', slug: result.slug ?? result.input?.slug,
+        status: result.status, error: result.error || 'Could not verify location citations against the published article sources.' });
+      newsWithUnmatchedLocationSources.push(result.slug ?? result.input?.slug);
+    } else {
+      sourceUrlsBySlug.set(result.slug, new Set(result.sourceUrls));
+      if (result.unmatchedPlaces.length) {
+        failures.push({ kind: 'story-location-source-mismatch', slug: result.slug, places: result.unmatchedPlaces });
+        newsWithUnmatchedLocationSources.push(result.slug);
+      }
+    }
+  }
+  const newsWithPlaceContext = newsArticles.filter((article) =>
+    hasStructuredPlaceContext(article, sourceUrlsBySlug.get(article.slug)));
+  const newsWithoutPlaceContext = newsArticles.filter((article) =>
+    !hasStructuredPlaceContext(article, sourceUrlsBySlug.get(article.slug)));
   for (const slug of missingCover) failures.push({ kind: 'article-cover-missing', slug });
   for (const slug of invalidAlt) failures.push({ kind: 'article-cover-alt', slug, error: 'Alt text is missing or exceeds 180 characters.' });
 
@@ -533,6 +572,7 @@ async function auditArticleMedia() {
       newsArticles: newsArticles.length,
       newsWithPlaceContext: newsWithPlaceContext.length,
       newsWithoutPlaceContext: newsWithoutPlaceContext.length,
+      newsWithUnmatchedLocationSources: newsWithUnmatchedLocationSources.length,
       placeContextCoveragePercent: newsArticles.length ? Number((newsWithPlaceContext.length / newsArticles.length * 100).toFixed(1)) : 0,
       sampleSlugsWithoutPlaceContext: newsWithoutPlaceContext.slice(0, 8).map((article) => article.slug),
     },
