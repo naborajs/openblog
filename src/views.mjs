@@ -402,7 +402,7 @@ function homeCoverageMap(articles) {
       <svg class="home-map-art" viewBox="0 0 800 360" preserveAspectRatio="none" ${markers ? 'aria-label="Mapped news stories"' : 'aria-hidden="true" focusable="false"'}>
         <image href="/media/world-land.svg" width="800" height="360" />
         ${markers}</svg></div>
-      <div class="home-map-copy">${locations.length ? `<p class="eyebrow">${locations.length} verified ${locations.length === 1 ? 'location' : 'locations'}</p><p>Mapped from the latest five news reports. Select a pin or open a story.</p><ul>${locations.map((location) =>
+      <div class="home-map-copy">${locations.length ? `<p class="eyebrow">${locations.length} verified ${locations.length === 1 ? 'location' : 'locations'}</p><p>Showing up to 12 verified places from recent newsroom coverage. Select a pin or open its report.</p><ul>${locations.map((location) =>
         `<li><a href="${href(location.slug)}"><strong>${e(placeDisplayName(location))}</strong><span>${e(location.title)}</span></a><a class="map-source-link" href="${e(location.source_url)}" target="_blank" rel="noopener noreferrer">Location source ↗</a></li>`).join('')}</ul>` :
         '<p class="eyebrow">Location view</p><h3>No verified places in this feed yet</h3><p>Map pins appear when a published report includes coordinates checked against its cited sources.</p>'}</div>
     </div><p class="map-credit">Base map: <a href="https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/">Natural Earth</a></p>
@@ -488,7 +488,7 @@ export function home(blogs, news, related = [], trending = []) {
       <p class="home-art-note">Conceptual artwork · not a live satellite image</p>
     </section>`;
   return `<div class="explore-page newsroom-edition">
-    <dialog class="news-tunnel" data-news-tunnel aria-label="OpenBlog news tunnel"><canvas aria-hidden="true"></canvas><div data-tunnel-clock class="tunnel-clock"></div><button type="button" class="button" data-tunnel-skip>Skip intro</button></dialog>
+    <dialog class="news-tunnel" data-news-tunnel aria-label="OpenBlog news tunnel"><canvas aria-hidden="true"></canvas><div data-tunnel-clock class="tunnel-clock"></div><button type="button" class="button tunnel-skip" data-tunnel-skip aria-label="Skip intro">Skip</button></dialog>
     <template data-tunnel-covers>${[...news, ...blogs].filter((article) => article.cover_url).map((article) =>
       `<span data-slug="${e(article.slug)}" data-cover="${e(article.cover_url)}" data-section="${e(article.section)}">${e(article.title)}</span>`).join('')}</template>
     <div class="explore-reader">
