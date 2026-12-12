@@ -138,6 +138,23 @@ function hasCompletePhotoRights(article) {
   } catch { return false; }
 }
 
+function hasStructuredPlaceContext(article) {
+  if (!Array.isArray(article?.locations)) return false;
+  return article.locations.some((location) => {
+    if (!location || location.verified !== true ||
+        !['name', 'country', 'context', 'source_url'].every((key) =>
+          typeof location[key] === 'string' && location[key].trim()) ||
+        typeof location.latitude !== 'number' || !Number.isFinite(location.latitude) ||
+        location.latitude < -90 || location.latitude > 90 ||
+        typeof location.longitude !== 'number' || !Number.isFinite(location.longitude) ||
+        location.longitude < -180 || location.longitude > 180) return false;
+    try {
+      const source = new URL(location.source_url);
+      return source.protocol === 'https:' && !source.username && !source.password;
+    } catch { return false; }
+  });
+}
+
 async function fetchText(url) {
   const response = await fetchSameOrigin(url);
   const body = await response.text();
@@ -384,6 +401,9 @@ async function auditArticleMedia() {
     }
     if (article.cover_url && !hasCompletePhotoRights(article)) incompleteRights.push(article.slug);
   }
+  const newsArticles = articles.filter((article) => article.section === 'news');
+  const newsWithPlaceContext = newsArticles.filter(hasStructuredPlaceContext);
+  const newsWithoutPlaceContext = newsArticles.filter((article) => !hasStructuredPlaceContext(article));
   for (const slug of missingCover) failures.push({ kind: 'article-cover-missing', slug });
   for (const slug of invalidAlt) failures.push({ kind: 'article-cover-alt', slug, error: 'Alt text is missing or exceeds 180 characters.' });
 
@@ -410,6 +430,13 @@ async function auditArticleMedia() {
   if (externalCovers.length) warnings.push({ kind: 'external-cover-images', count: externalCovers.length, sampleSlugs: externalCovers.slice(0, 8) });
   return {
     publishedArticles: articles.length,
+    storyGeography: {
+      newsArticles: newsArticles.length,
+      newsWithPlaceContext: newsWithPlaceContext.length,
+      newsWithoutPlaceContext: newsWithoutPlaceContext.length,
+      placeContextCoveragePercent: newsArticles.length ? Number((newsWithPlaceContext.length / newsArticles.length * 100).toFixed(1)) : 0,
+      sampleSlugsWithoutPlaceContext: newsWithoutPlaceContext.slice(0, 8).map((article) => article.slug),
+    },
     articlesWithCovers: articles.length - missingCover.length,
     uniqueCoverAssets: assetUrls.size,
     checkedCoverAssets: coverChecks.length,
@@ -426,6 +453,7 @@ async function auditArticleMedia() {
 
 const articleMedia = await auditArticleMedia();
 console.log(`Article media: ${articleMedia.publishedArticles} articles; ${articleMedia.uniqueCoverAssets} unique first-party cover assets checked.`);
+console.log(`Story places: ${articleMedia.storyGeography.newsWithPlaceContext}/${articleMedia.storyGeography.newsArticles} news articles have structured place context.`);
 
 const summary = {
   origin,
