@@ -98,7 +98,16 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     if (url.pathname === '/robots.txt') return send('text/plain', `User-agent: *\nSitemap: ${origin}/sitemap.xml\nSitemap: /news-sitemap.xml\n`);
     if (url.pathname === '/sitemap.xml') return send('application/xml', `<sitemapindex><sitemap><loc>${origin}/pages.xml</loc></sitemap></sitemapindex>`);
     if (url.pathname === '/pages.xml') return send('application/xml', `<urlset><url><loc>${origin}/one</loc></url><url><loc>${origin}/two</loc></url></urlset>`);
-    if (url.pathname === '/news-sitemap.xml') return send('application/xml', `<urlset><url><loc>${origin}/one</loc></url></urlset>`);
+    if (url.pathname === '/news-sitemap.xml') {
+      const publishedAt = new Date().toISOString();
+      return send('application/xml', `<?xml version="1.0" encoding="UTF-8"?>
+        <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+          xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
+          <url><loc>${origin}/one</loc><news:news><news:publication><news:name>OpenBlog</news:name>
+            <news:language>en</news:language></news:publication><news:publication_date>${publishedAt}</news:publication_date>
+            <news:title>One</news:title></news:news></url>
+        </urlset>`);
+    }
     if (url.pathname === '/api/v1/articles') {
       const firstHash = 'a'.repeat(64);
       const secondHash = 'b'.repeat(64);
