@@ -76,6 +76,8 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
   let includeStoryLocation = false;
   let invalidStoryLocation = false;
   let incompleteStoryLocation = false;
+  let missingNewsTitle = false;
+  let staleNewsPublicationDate = false;
   let externalTargetRequested = false;
   let origin = '';
   let canaryOrigin = '';
@@ -99,13 +101,13 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     if (url.pathname === '/sitemap.xml') return send('application/xml', `<sitemapindex><sitemap><loc>${origin}/pages.xml</loc></sitemap></sitemapindex>`);
     if (url.pathname === '/pages.xml') return send('application/xml', `<urlset><url><loc>${origin}/one</loc></url><url><loc>${origin}/two</loc></url></urlset>`);
     if (url.pathname === '/news-sitemap.xml') {
-      const publishedAt = new Date().toISOString();
+      const publishedAt = new Date(Date.now() - (staleNewsPublicationDate ? 48 * 60 * 60 * 1000 + 1000 : 0)).toISOString();
       return send('application/xml', `<?xml version="1.0" encoding="UTF-8"?>
         <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
           xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
           <url><loc>${origin}/one</loc><news:news><news:publication><news:name>OpenBlog</news:name>
             <news:language>en</news:language></news:publication><news:publication_date>${publishedAt}</news:publication_date>
-            <news:title>One</news:title></news:news></url>
+            <news:title>${missingNewsTitle ? '' : 'One'}</news:title></news:news></url>
         </urlset>`);
     }
     if (url.pathname === '/api/v1/articles') {
@@ -175,6 +177,16 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     assert.match(valid.stdout, /"newsArticles": 1/);
     assert.match(valid.stdout, /"newsWithPlaceContext": 0/);
     assert.match(valid.stdout, /"newsWithoutPlaceContext": 1/);
+    missingNewsTitle = true;
+    const missingNewsTitleAudit = await runAudit();
+    assert.equal(missingNewsTitleAudit.code, 1, missingNewsTitleAudit.stderr + missingNewsTitleAudit.stdout);
+    assert.match(missingNewsTitleAudit.stdout, /"issue": "title"/);
+    missingNewsTitle = false;
+    staleNewsPublicationDate = true;
+    const staleNewsDateAudit = await runAudit();
+    assert.equal(staleNewsDateAudit.code, 1, staleNewsDateAudit.stderr + staleNewsDateAudit.stdout);
+    assert.match(staleNewsDateAudit.stdout, /"issue": "publication-date-window"/);
+    staleNewsPublicationDate = false;
     includeStoryLocation = true;
     const locatedNews = await runAudit();
     assert.equal(locatedNews.code, 0, locatedNews.stderr + locatedNews.stdout);
