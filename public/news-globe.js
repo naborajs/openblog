@@ -374,4 +374,4 @@ async function readIntro() {
   }
 }
 
-mountNewsTunnel(readTunnelNews, coverUrl, readIntro, readFallbackIntro);
+mountNewsTunnel(readTunnelNews, coverUrl, readIntro, readFallbackIntro, hasVerifiedTunnelPhoto);
