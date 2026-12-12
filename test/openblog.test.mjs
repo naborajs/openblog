@@ -69,6 +69,9 @@ const sessionCookie = (email) => 'ob_access=' + actors.find((user) => user.email
 test('public link audit follows sitemap indexes and refuses redirects outside its origin', async () => {
   let allowExternalRedirect = false;
   let invalidCanonical = false;
+  let reuseSecondCover = false;
+  let invalidCoverCredit = false;
+  let missingCoverAsset = false;
   let externalTargetRequested = false;
   let origin = '';
   let canaryOrigin = '';
@@ -92,6 +95,22 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     if (url.pathname === '/sitemap.xml') return send('application/xml', `<sitemapindex><sitemap><loc>${origin}/pages.xml</loc></sitemap></sitemapindex>`);
     if (url.pathname === '/pages.xml') return send('application/xml', `<urlset><url><loc>${origin}/one</loc></url><url><loc>${origin}/two</loc></url></urlset>`);
     if (url.pathname === '/news-sitemap.xml') return send('application/xml', `<urlset><url><loc>${origin}/one</loc></url></urlset>`);
+    if (url.pathname === '/api/v1/articles') {
+      const firstHash = 'a'.repeat(64);
+      const secondHash = 'b'.repeat(64);
+      const coverCredit = (sha256) => ({ provider: 'Wikimedia Commons', creator: 'OpenBlog test', license: 'CC BY 4.0',
+        source_url: 'https://commons.wikimedia.org/wiki/File:Example.jpg', license_url: 'https://creativecommons.org/licenses/by/4.0/',
+        sha256, media_type: 'photograph', visual_review: 'A verified test photograph.', relevance: 'A test article cover.' });
+      return send('application/json', JSON.stringify({ has_more: false, articles: [
+        { slug: 'one', section: 'news', cover_url: `${origin}/media/${firstHash}-cover.jpg`, cover_alt: 'A news photograph.', cover_credit: coverCredit(firstHash) },
+        { slug: 'two', section: 'teaching', cover_url: `${origin}/media/${reuseSecondCover ? firstHash : secondHash}-cover.jpg`, cover_alt: 'A teaching photograph.', cover_credit: invalidCoverCredit ? null : coverCredit(secondHash) },
+      ] }));
+    }
+    if (/^\/media\/[a-f0-9]{64}-cover\.jpg$/.test(url.pathname)) {
+      if (missingCoverAsset && url.pathname.includes('b'.repeat(64))) return send('text/plain', 'missing', 404);
+      response.writeHead(206, { 'content-type': 'image/jpeg', 'content-range': 'bytes 0-0/1' });
+      return response.end(Buffer.from([0xff]));
+    }
     if (url.pathname === '/one') {
       const externalLink = allowExternalRedirect ? '<a href="/away">Away</a>' : '';
       return page('/one', 'One', `<main id="top"><a href="/two#section">Next</a><a href="/redirect">Redirect</a>${externalLink}</main>`);
