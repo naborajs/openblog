@@ -11,6 +11,7 @@ const concurrency = Math.min(6, Math.max(1, Number.parseInt(process.env.OPENBLOG
 const timeoutMs = Math.min(30_000, Math.max(1_000, Number.parseInt(process.env.OPENBLOG_AUDIT_TIMEOUT_MS || '10000', 10) || 10_000));
 const maxPages = Number.parseInt(process.env.OPENBLOG_AUDIT_MAX_PAGES || '0', 10) || 0;
 const failures = [];
+const seoWarnings = [];
 
 function xmlLocations(xml) {
   return [...xml.matchAll(/<loc>([\s\S]*?)<\/loc>/gi)].map((match) => match[1]
@@ -18,15 +19,32 @@ function xmlLocations(xml) {
     .replaceAll('&quot;', '"').replaceAll('&apos;', "'"));
 }
 
+function textContent(node) {
+  if (node.nodeName === '#text') return node.value ?? '';
+  return [...(node.childNodes ?? []), ...(node.content ? [node.content] : [])].map(textContent).join('');
+}
+
+function structuredNodes(value, output = []) {
+  if (Array.isArray(value)) {
+    for (const item of value) structuredNodes(item, output);
+  } else if (value && typeof value === 'object') {
+    output.push(value);
+    if (value['@graph']) structuredNodes(value['@graph'], output);
+  }
+  return output;
+}
+
 function linksAndIds(html, pageUrl) {
   const links = [];
   const ids = new Set();
+  const seo = { titles: [], descriptions: [], canonicals: [], robots: [], ogTypes: [], structuredData: [], structuredDataErrors: [] };
+  const attribute = (node, name) => node.attrs?.find((item) => item.name === name)?.value;
   const visit = (node) => {
     if (node.attrs) {
-      const id = node.attrs.find((attribute) => attribute.name === 'id')?.value;
+      const id = attribute(node, 'id');
       if (id) ids.add(id);
       if (node.tagName === 'a') {
-        const href = node.attrs.find((attribute) => attribute.name === 'href')?.value;
+        const href = attribute(node, 'href');
         if (href) {
           try {
             const target = new URL(href, pageUrl);
@@ -34,12 +52,65 @@ function linksAndIds(html, pageUrl) {
           } catch { /* Ignore malformed href values; the browser cannot navigate them either. */ }
         }
       }
+      if (node.tagName === 'title') seo.titles.push(textContent(node).trim());
+      if (node.tagName === 'meta') {
+        const name = (attribute(node, 'name') || '').toLowerCase();
+        const property = (attribute(node, 'property') || '').toLowerCase();
+        const content = (attribute(node, 'content') || '').trim();
+        if (name === 'description') seo.descriptions.push(content);
+        if (['robots', 'googlebot', 'bingbot'].includes(name)) seo.robots.push(content);
+        if (property === 'og:type') seo.ogTypes.push(content.toLowerCase());
+      }
+      if (node.tagName === 'link' && (attribute(node, 'rel') || '').toLowerCase().split(/\s+/).includes('canonical')) {
+        seo.canonicals.push(attribute(node, 'href') || '');
+      }
+      if (node.tagName === 'script' && (attribute(node, 'type') || '').toLowerCase() === 'application/ld+json') {
+        try { seo.structuredData.push(JSON.parse(textContent(node))); }
+        catch (error) { seo.structuredDataErrors.push(`${error.name}: ${error.message}`); }
+      }
     }
     for (const child of node.childNodes ?? []) visit(child);
     if (node.content) visit(node.content);
   };
   visit(parse(html));
-  return { links, ids };
+  return { links, ids, seo };
+}
+
+function inspectPageSeo(url, seo) {
+  const fail = (issue, detail) => failures.push({ kind: 'page-seo', url, issue, detail });
+  if (seo.titles.length !== 1 || !seo.titles[0]) fail('title', `Expected one non-empty title; found ${seo.titles.length}.`);
+  if (seo.descriptions.length !== 1 || !seo.descriptions[0]) fail('description', `Expected one non-empty meta description; found ${seo.descriptions.length}.`);
+  if (seo.canonicals.length !== 1 || !seo.canonicals[0]) {
+    fail('canonical-count', `Expected one canonical link; found ${seo.canonicals.length}.`);
+  } else {
+    try {
+      const canonical = new URL(seo.canonicals[0], url);
+      const expected = new URL(url);
+      canonical.hash = '';
+      expected.hash = '';
+      if (canonical.origin !== origin || canonical.href !== expected.href) {
+        fail('canonical-target', `Canonical must be the same-origin sitemap URL (${expected.href}).`);
+      }
+    } catch { fail('canonical-url', 'Canonical href is not a valid URL.'); }
+  }
+  if (seo.robots.some((content) => /(?:^|[,\s])noindex(?:$|[,\s])/i.test(content))) {
+    fail('indexability', 'A sitemap URL contains a robots noindex directive.');
+  }
+  for (const error of seo.structuredDataErrors) fail('json-ld', error);
+  const schema = seo.structuredData.flatMap((value) => structuredNodes(value));
+  if (seo.ogTypes.includes('article')) {
+    const article = schema.find((node) => {
+      const types = Array.isArray(node['@type']) ? node['@type'] : [node['@type']];
+      return types.some((type) => ['Article', 'BlogPosting', 'NewsArticle'].includes(type));
+    });
+    if (!article) fail('article-schema', 'An article page has no Article, BlogPosting, or NewsArticle JSON-LD node.');
+    else {
+      for (const [property, label] of [['headline', 'headline'], ['datePublished', 'publication date'], ['author', 'author']]) {
+        if (!article[property]) seoWarnings.push({ kind: 'article-schema-recommended', url, missing: label });
+      }
+      if (!article.image) seoWarnings.push({ kind: 'article-schema-recommended', url, missing: 'representative image' });
+    }
+  }
 }
 
 async function fetchText(url) {
@@ -160,13 +231,15 @@ console.log(`Audit origin ${origin}; sitemap pages ${pageUrls.length}${partial ?
 const idsByPath = new Map();
 const linkOccurrences = [];
 const uniqueTargets = new Set();
+const descriptionsByText = new Map();
+let checkedSeoPages = 0;
 for (let start = 0; start < pageUrls.length; start += 24) {
   const batch = pageUrls.slice(start, start + 24);
   const results = await runBatch(batch, concurrency, async (pageUrl) => {
     const { response, body } = await fetchText(pageUrl);
     if (!response.ok) return { url: pageUrl, status: response.status };
     if (!/(?:text\/html|application\/xhtml\+xml)/i.test(response.headers.get('content-type') || '')) {
-      return { url: pageUrl, status: response.status, links: [], ids: new Set() };
+      return { url: pageUrl, status: response.status, links: [], ids: new Set(), seo: null };
     }
     const parsed = linksAndIds(body, pageUrl);
     return { url: pageUrl, status: response.status, ...parsed };
@@ -179,6 +252,12 @@ for (let start = 0; start < pageUrls.length; start += 24) {
     const pageKey = new URL(result.url);
     pageKey.hash = '';
     idsByPath.set(pageKey.href, result.ids);
+    if (result.seo) {
+      checkedSeoPages++;
+      inspectPageSeo(result.url, result.seo);
+      const description = result.seo.descriptions[0]?.replace(/\s+/g, ' ').trim().toLowerCase();
+      if (description) descriptionsByText.set(description, [...(descriptionsByText.get(description) ?? []), result.url]);
+    }
     for (const link of result.links) {
       linkOccurrences.push(link);
       const target = new URL(link.target);
@@ -187,6 +266,10 @@ for (let start = 0; start < pageUrls.length; start += 24) {
     }
   }
   console.log(`Pages ${Math.min(start + batch.length, pageUrls.length)}/${pageUrls.length}; internal targets ${uniqueTargets.size}; failures ${failures.length}.`);
+}
+
+for (const urls of descriptionsByText.values()) {
+  if (urls.length > 1) seoWarnings.push({ kind: 'duplicate-meta-description', count: urls.length, urls: urls.slice(0, 5) });
 }
 
 let checkedFragments = 0;
@@ -226,10 +309,12 @@ const summary = {
   sitemapPages: pageUrls.length,
   partial,
   htmlPages: idsByPath.size,
+  checkedSeoPages,
   linkOccurrences: linkOccurrences.length,
   uniqueTargets: targets.length,
   checkedFragments,
   failures,
+  seoWarnings,
 };
 console.log(`FINAL ${JSON.stringify(summary, null, 2)}`);
 if (failures.length || partial) process.exitCode = 1;
