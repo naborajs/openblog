@@ -478,7 +478,7 @@ export function home(blogs, news, related = [], trending = []) {
   const teaching = exploreShelf(blogs, 'teaching', 'Practical guides you can put to work.');
   const findOut = exploreShelf(blogs, 'find-out', 'Start with a question and see where it leads.');
   const about = `<section class="home-hero" aria-labelledby="home-title">
-      <div class="home-hero-art" aria-hidden="true"><img src="/media/openblog-earth-hero.webp" width="1600" height="800" alt="" loading="eager" fetchpriority="high" decoding="async"><canvas class="lens-backdrop" data-lens-backdrop width="480" height="480" hidden></canvas></div>
+      <div class="home-hero-art" aria-hidden="true"><img src="/media/openblog-earth-hero.webp" width="1600" height="800" alt="" loading="lazy" decoding="async"><canvas class="lens-backdrop" data-lens-backdrop width="480" height="480" hidden></canvas></div>
       <div class="home-hero-copy"><h2 id="home-title">About OpenBlog</h2>
         <p>Read news and practical guides, or connect your agent to our public API.</p>
         <div class="home-hero-actions"><a class="button home-news-button" href="/news">Read latest news</a><a class="button home-blog-button" href="/blogs">Explore blogs</a></div>
