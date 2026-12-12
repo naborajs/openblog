@@ -38,6 +38,11 @@ try {
       }
       return response;
     };
+    const requestedPaths = new Set();
+    page.on('request', (request) => {
+      const pathname = new URL(request.url()).pathname;
+      if (pathname === '/media/openblog-earth-hero.webp') requestedPaths.add(pathname);
+    });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const capture = async (stop, fullPage = false) => {
@@ -62,6 +67,7 @@ try {
     assert.equal((await navigate(url)).status(), 200);
     await page.locator('h1').waitFor();
     assert.equal(await page.locator('h1').textContent(), 'Latest news');
+    assert.equal(requestedPaths.has('/media/openblog-earth-hero.webp'), false, 'offscreen About artwork should not load in the initial viewport');
     assert(await page.locator('#newsroom').evaluate((section) =>
       Boolean(section.compareDocumentPosition(document.querySelector('.home-hero')) & Node.DOCUMENT_POSITION_FOLLOWING)));
     const header = page.getByRole('banner');
@@ -98,10 +104,12 @@ try {
     }));
     const earthArt = page.locator('.home-hero-art img');
     assert.equal(await earthArt.getAttribute('alt'), '');
-    assert.equal(await earthArt.getAttribute('loading'), 'eager');
-    assert.equal(await earthArt.getAttribute('fetchpriority'), 'high');
+    assert.equal(await earthArt.getAttribute('loading'), 'lazy');
+    assert.equal(await earthArt.getAttribute('fetchpriority'), null);
+    assert.equal(await page.locator('.home-news-layout .home-feature-cover img').getAttribute('fetchpriority'), 'high');
     await earthArt.scrollIntoViewIfNeeded();
     await earthArt.evaluate((img) => img.decode());
+    assert(requestedPaths.has('/media/openblog-earth-hero.webp'), 'About artwork should load when scrolled near');
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     assert(await earthArt.evaluate((img) => img.naturalWidth === 1600));
     assert.equal(await page.locator('.home-news-layout > .home-feature-card').count(), 1);
