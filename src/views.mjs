@@ -223,6 +223,7 @@ const sectionLabel = (article) => `<span class="section-label ${e(article.sectio
 const sectionVisuals = {
   news: {
     asset: 'news', alt: 'A camera and printed world photo contact sheets on a newsroom desk, with a map in the background.',
+    pathAsset: 'path-news-v2', pathAlt: 'Illustrative newsroom desk with an open notebook, camera, and world map; not a specific news event.',
     bannerAlt: 'Illustrative AI-generated newsroom artwork: a camera and world map beside a city skyline at dusk.',
     bannerAsset: 'section-hero-news',
     detailAsset: 'section-detail-news', detailAlt: 'Illustrative camera and field notebook overlooking a city at dusk; not a specific news event.',
@@ -237,6 +238,7 @@ const sectionVisuals = {
   },
   teaching: {
     asset: 'teaching', alt: 'Hands assembling a small electronics project at a workbench with tools and a notebook.',
+    pathAsset: 'path-teaching-v2', pathAlt: 'Illustrative practical learning workspace with an electronics breadboard, reference book, and notes.',
     bannerAlt: 'Illustrative AI-generated learning artwork: hands assembling a small mechanical model at a workbench.',
     bannerAsset: 'section-hero-teaching',
     detailAsset: 'section-detail-teaching', detailAlt: 'Illustrative hands testing a small circuit on a breadboard at a workbench.',
@@ -244,6 +246,7 @@ const sectionVisuals = {
   },
   'find-out': {
     asset: 'find-out', alt: 'A field notebook and magnifying glass arranged over a paper map on a research table.',
+    pathAsset: 'path-find-out-v2', pathAlt: 'Illustrative field notebook and hand lens overlooking a coastal landscape.',
     bannerAlt: 'Illustrative AI-generated research artwork: a magnifying lens over a coastal tide pool beside a field notebook.',
     bannerAsset: 'section-hero-find-out',
     detailAsset: 'section-detail-find-out', detailAlt: 'Illustrative researcher examining a colorful leaf with a hand lens outdoors.',
@@ -251,6 +254,7 @@ const sectionVisuals = {
   },
   agents: {
     asset: 'agents', alt: 'Blue fiber-optic cables connecting network equipment in a server room.',
+    pathAsset: 'path-agents-v2', pathAlt: 'Illustrative laptop and notebook connected through a simple blue and red data hub; no live system shown.',
     bannerAlt: 'Illustrative AI-generated API artwork: organized fiber connections beside a laptop in a server room.',
     bannerAsset: 'section-hero-agents',
     detailAsset: 'section-detail-agents', detailAlt: 'Illustrative developer viewing abstract connected nodes on a laptop; not a live system.',
@@ -275,13 +279,16 @@ function sectionBanner(key, title, subtitle, meta = '') {
 function sectionVisual(key, className, eager = false) {
   const visual = sectionVisuals[key];
   if (!visual) return '';
-  const sizes = className === 'path-card-art'
+  const isPath = className === 'path-card-art';
+  const asset = isPath ? (visual.pathAsset || visual.asset) : visual.asset;
+  const alt = isPath ? (visual.pathAlt || visual.alt) : visual.alt;
+  const sizes = isPath
     ? '(max-width: 31rem) 100vw, (max-width: 56rem) 50vw, 25vw'
     : '(max-width: 45rem) 100vw, (max-width: 68rem) 50vw, 36vw';
-  const caption = className === 'path-card-art' ? visual.pathCaption : visual.caption;
+  const caption = isPath ? visual.pathCaption : visual.caption;
   const priority = eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
   return `<figure class="section-visual ${e(className)}" data-section-visual="${e(key)}">
-    <img src="/images/sections/${e(visual.asset)}-640.webp" srcset="/images/sections/${e(visual.asset)}-640.webp 640w, /images/sections/${e(visual.asset)}-1200.webp 1200w" sizes="${e(sizes)}" alt="${e(visual.alt)}" width="1200" height="675" ${priority} decoding="async">
+    <img src="/images/sections/${e(asset)}-640.webp" srcset="/images/sections/${e(asset)}-640.webp 640w, /images/sections/${e(asset)}-1200.webp 1200w" sizes="${e(sizes)}" alt="${e(alt)}" width="1200" height="675" ${priority} decoding="async">
     <figcaption>${e(caption)}</figcaption>
   </figure>`;
 }
