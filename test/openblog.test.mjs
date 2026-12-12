@@ -18,6 +18,7 @@ import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
 import { articleView, blogIndex, home, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
+import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
 
 const alice = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', email: 'alice@example.test' };
 const ed = { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email: 'editor@example.test' };
@@ -221,6 +222,26 @@ test('Explore tunnel template includes only credited Wikimedia photographs', () 
   const tunnel = page.match(/<template data-tunnel-covers>([\s\S]*?)<\/template>/)?.[1] ?? '';
   const slugs = [...tunnel.matchAll(/data-slug="([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(slugs, ['verified-news-photo', 'verified-blog-photo']);
+});
+
+test('tunnel photo verifier accepts supported credits and rejects incomplete or unsafe records', () => {
+  const story = { cover_url: '/media/verified.jpg', cover_credit: coverCredit('a'.repeat(64)) };
+  assert.equal(hasVerifiedTunnelPhoto(story), true);
+  assert.equal(hasVerifiedTunnelPhoto({ cover: story.cover_url, credit: story.cover_credit }), true);
+  assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_credit: { ...story.cover_credit, media_type: 'diagram' } }), false);
+  assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_credit: { ...story.cover_credit, relevance: '' } }), false);
+  assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_credit: { ...story.cover_credit, sha256: 'not-a-hash' } }), false);
+  assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_credit: {
+    ...story.cover_credit, source_url: 'https://commons.wikimedia.org.example/wiki/File:Example.jpg',
+  } }), false);
+  assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_credit: {
+    ...story.cover_credit, license_url: 'https://creativecommons.org/licenses/by/4.0/?redirect=example.org',
+  } }), false);
+  assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_credit: { ...story.cover_credit, license: 'CC BY-SA 4.0' } }), false);
+  assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_credit: {
+    ...story.cover_credit, license: 'CC0 1.0', license_url: 'https://creativecommons.org/publicdomain/zero/1.0/deed.en',
+  } }), true);
+  assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_url: '', cover_credit: story.cover_credit }), false);
 });
 
 test('editorial feature banners use credited unique covers and keep the article list complete', () => {
