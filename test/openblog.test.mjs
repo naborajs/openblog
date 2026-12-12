@@ -82,15 +82,20 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
       response.writeHead(status, { 'content-type': type });
       response.end(body);
     };
+    const page = (path, title, body) => send('text/html', `<!doctype html><html lang="en"><head>
+      <title>${title} | OpenBlog</title><meta name="description" content="${title} explains this example page and its context.">
+      <meta name="robots" content="index,follow"><link rel="canonical" href="${origin}${path}">
+      <meta property="og:type" content="article"><script type="application/ld+json">{"@context":"https://schema.org","@type":"NewsArticle","headline":"${title}","datePublished":"2026-12-12T10:00:00+05:30","author":{"@type":"Person","name":"OpenBlog test"}}</script>
+      </head><body>${body}</body></html>`);
     if (url.pathname === '/robots.txt') return send('text/plain', `User-agent: *\nSitemap: ${origin}/sitemap.xml\nSitemap: /news-sitemap.xml\n`);
     if (url.pathname === '/sitemap.xml') return send('application/xml', `<sitemapindex><sitemap><loc>${origin}/pages.xml</loc></sitemap></sitemapindex>`);
     if (url.pathname === '/pages.xml') return send('application/xml', `<urlset><url><loc>${origin}/one</loc></url><url><loc>${origin}/two</loc></url></urlset>`);
     if (url.pathname === '/news-sitemap.xml') return send('application/xml', `<urlset><url><loc>${origin}/one</loc></url></urlset>`);
     if (url.pathname === '/one') {
       const externalLink = allowExternalRedirect ? '<a href="/away">Away</a>' : '';
-      return send('text/html', `<main id="top"><a href="/two#section">Next</a><a href="/redirect">Redirect</a>${externalLink}</main>`);
+      return page('/one', 'One', `<main id="top"><a href="/two#section">Next</a><a href="/redirect">Redirect</a>${externalLink}</main>`);
     }
-    if (url.pathname === '/two') return send('text/html', '<section id="section"><a href="/one#top">Back</a></section>');
+    if (url.pathname === '/two') return page('/two', 'Two', '<section id="section"><a href="/one#top">Back</a></section>');
     if (url.pathname === '/redirect') {
       response.writeHead(302, { location: '/two' });
       return response.end();
