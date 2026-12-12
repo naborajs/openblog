@@ -79,6 +79,8 @@ test('the homepage lead image is eager and uses responsive first-party cover var
   const lead = { ...editorialFixture('lead-news', `https://blog.naborajs.me/media/${hash}-cover.jpg`), section: 'news' };
   const page = home([], [lead]);
   assert.match(page, /class="cover home-feature-cover"><img[^>]*loading="eager" fetchpriority="high"/);
+  assert.match(page, /openblog-earth-hero\.webp[^>]*loading="lazy" decoding="async"/);
+  assert.doesNotMatch(page, /openblog-earth-hero\.webp[^>]*fetchpriority="high"/);
   assert.match(page, new RegExp(`srcset="\\/cover-variant\\/360\\/${hash}-cover\\.jpg 360w, \\/cover-variant\\/720\\/${hash}-cover\\.jpg 720w, \\/cover-variant\\/1200\\/${hash}-cover\\.jpg 1200w"`));
   assert.match(page, /sizes="\(max-width: 45rem\) calc\(100vw - 2rem\), \(max-width: 68rem\) 52vw, 42rem"/);
 });
