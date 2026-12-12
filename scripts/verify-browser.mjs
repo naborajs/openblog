@@ -72,6 +72,24 @@ try {
     assert.equal(await sectionPaths.getByRole('link').count(), 4);
     assert.deepEqual(await sectionPaths.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
       ['/news', '/teaching', '/find-out', '/api']);
+    const pathImages = sectionPaths.locator('.path-card-art img');
+    assert.equal(await pathImages.count(), 4, 'each Explore path should have category artwork');
+    assert.deepEqual(
+      await pathImages.evaluateAll((images) => images.map((image) => image.getAttribute('src'))),
+      [
+        '/images/sections/path-news-v2-640.webp',
+        '/images/sections/path-teaching-v2-640.webp',
+        '/images/sections/path-find-out-v2-640.webp',
+        '/images/sections/path-agents-v2-640.webp',
+      ],
+    );
+    for (const image of await pathImages.all()) {
+      await image.scrollIntoViewIfNeeded();
+      await image.evaluate((element) => element.decode());
+      assert(await image.evaluate((element) => element.naturalWidth > 0), 'Explore category artwork should load');
+      assert.match(await image.getAttribute('alt'), /^Illustrative /);
+      assert.match(await image.getAttribute('srcset'), /640w, .*1200w/);
+    }
     const agent = header.getByRole('link', { name: 'Connective AI agent', exact: true });
     assert(await agent.isVisible());
     assert(await agent.evaluate((link) => {
