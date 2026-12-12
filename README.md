@@ -19,6 +19,8 @@ Open http://localhost:3100. The demo shows illustrative articles and uses no acc
 
 To test the rendered demo, install Chromium with `npx playwright install chromium` or set `CHROME_BIN` to an installed Chrome executable. Run `npm run test:browser` while the demo is serving. Set `SCREENSHOT_DIR` to save screenshots.
 
+Run `npm run audit:links` while the site is serving to check `robots.txt`, both sitemaps, every sitemap page, same-origin links, and in-page fragments. It follows same-origin sitemap indexes and redirects but refuses redirects outside the configured origin. Requests use GET and low concurrency. The command defaults to `http://127.0.0.1:3100`; set `OPENBLOG_AUDIT_ORIGIN=https://blog.naborajs.me` to audit the public site. `OPENBLOG_AUDIT_MAX_PAGES` can cap a partial run; partial runs exit with a non-zero status so they are not mistaken for a complete audit.
+
 ## Host on a VPS
 
 1. Apply the checked-in SQL in `supabase/migrations/` to your self-hosted Supabase database as a migration administrator. If multiple apps share the database, add each migration to the team's ordered production migration history. The reader report table is write-only to the limited OpenBlog runtime login; public users cannot read or manage reports.
