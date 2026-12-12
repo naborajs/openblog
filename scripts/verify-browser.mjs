@@ -34,6 +34,9 @@ try {
       const response = await page.goto(target, { waitUntil: 'domcontentloaded' });
       if (new URL(target).pathname === '/' && !new URL(target).hash) {
         const intro = page.getByRole('button', { name: 'Skip intro' });
+        assert.equal((await intro.textContent()).trim(), 'Skip', 'the tunnel control uses a discreet visible label');
+        const targetBox = await intro.boundingBox();
+        assert(targetBox && targetBox.width >= 44 && targetBox.height >= 44, 'the tunnel Skip control keeps a touch-sized target');
         await intro.click({ timeout: 6000 });
       }
       return response;
