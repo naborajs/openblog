@@ -910,7 +910,27 @@ html { scroll-behavior: auto; }
   .article-readership .button { transition: color .18s ease, background-color .18s ease, translate .18s ease; }
   .article-readership .button:is(:hover,:focus-visible):not(:disabled) { translate: 0 -2px; }
 }
-.news-tunnel > button { position: absolute; inset: 1rem 1rem auto auto; background: #080b13; color: #fff; border-color: #b7cefa; }
+.news-tunnel > .tunnel-skip {
+  position: absolute;
+  inset: .65rem .65rem auto auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: .45rem .8rem;
+  border-color: transparent;
+  border-radius: 999px;
+  background: rgb(8 9 11 / .56);
+  color: #fff;
+  font-size: .86rem;
+  font-weight: 700;
+  letter-spacing: .01em;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: .22em;
+  text-shadow: 0 1px 2px rgb(0 0 0 / .7);
+  backdrop-filter: blur(5px);
+}
+.news-tunnel > .tunnel-skip:hover { border-color: transparent; background: rgb(8 9 11 / .7); color: #fff; transform: none; text-decoration-color: currentColor; }
+.news-tunnel > .tunnel-skip:focus-visible { outline: 2px solid #8eafff; outline-offset: 3px; }
 .news-tunnel::backdrop { background: transparent; }
 .news-globe-layout:has(.news-orbit[hidden]) { grid-template-columns: 1fr; }
 .news-globe [hidden] { display: none; }
