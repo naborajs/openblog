@@ -379,6 +379,7 @@ test('demo serves pages, media, and the public API without writing data', async 
     assert.match(agentGuide, /class="agent-guide"/);
     assert.match(agentGuide, /class="section-banner section-banner-agents"/);
     assert.match(agentGuide, /Discover connected reading/);
+    assert.match(agentGuide, /For every news draft, research the main event place in its cited reporting/);
     assert.match(agentGuide, /Publishing stays separately controlled/);
     const markResponse = await fetch(base + '/mark.svg');
     assert.match(markResponse.headers.get('content-type'), /image\/svg/);
