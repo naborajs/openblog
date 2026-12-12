@@ -1,4 +1,5 @@
 import { mountNewsTunnel } from './news-tunnel.js?v=local-clock-flight';
+import { hasVerifiedTunnelPhoto } from './tunnel-photo-rights.js?v=commons-photo-rights';
 
 const region = document.querySelector('[data-news-globe]');
 const stage = region.querySelector('[data-news-orbit]');
@@ -283,28 +284,6 @@ const catalog = [...(document.querySelector('[data-tunnel-covers]')?.content.chi
   slug: item.dataset.slug, cover: coverUrl(item.dataset.cover), section: item.dataset.section, title: item.textContent,
 }));
 const readNews = () => stories.map((story) => ({ ...story, cover: coverUrl(story.cover) }));
-function hasVerifiedTunnelPhoto(story) {
-  const credit = story?.cover_credit || story?.credit;
-  if (!(story?.cover_url || story?.cover) || credit?.provider !== 'Wikimedia Commons' ||
-      credit.media_type !== 'photograph' || !credit.creator || !credit.visual_review || !credit.relevance ||
-      !/^[a-f0-9]{64}$/.test(credit.sha256 || '') || !credit.license) return false;
-  const licenseName = credit.license.toLowerCase().replaceAll('-', ' ');
-  const isBy = /^cc by (?:2\.0|2\.5|3\.0|4\.0)$/.test(licenseName);
-  const isPublicDomain = /^(?:cc0(?: 1\.0)?|public domain)$/.test(licenseName);
-  try {
-    const source = new URL(credit.source_url);
-    const license = new URL(credit.license_url);
-    const licensePath = license.pathname.replace(/\/$/, '');
-    const validLicensePath = isBy
-      ? /^\/licenses\/by\/(?:2\.0|2\.5|3\.0|4\.0)$/.test(licensePath)
-      : isPublicDomain && /^\/publicdomain\/(?:zero|mark)\/1\.0(?:\/deed\.[a-z]{2}(?:-[A-Z]{2})?)?$/.test(licensePath);
-    return source.protocol === 'https:' && source.hostname === 'commons.wikimedia.org' &&
-      !source.username && !source.password && !source.search && !source.hash &&
-      /^\/wiki\/File:[^/]+$/.test(source.pathname) && license.protocol === 'https:' &&
-      license.hostname === 'creativecommons.org' && !license.username && !license.password &&
-      !license.search && !license.hash && validLicensePath;
-  } catch { return false; }
-}
 const readTunnelNews = () => readNews().filter(hasVerifiedTunnelPhoto);
 function readFallbackIntro() {
   const latest = readTunnelNews();
