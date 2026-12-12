@@ -306,6 +306,9 @@ test('news front page groups topical stories, credits photos, and suppresses exa
   const londonHtml = newsIndex([londonNews], { page: 1, more: false }, { place: 'London' });
   assert.match(londonHtml, /Showing news linked to <strong>London<\/strong>/);
   assert.match(londonHtml, /Clear place filter/);
+  const exploreWithPlace = home([], [londonNews]);
+  assert.match(exploreWithPlace, /Showing up to 12 verified places from recent newsroom coverage/);
+  assert.doesNotMatch(exploreWithPlace, /Mapped from the latest five news reports/);
   const londonPageTwo = newsIndex([londonNews], { page: 2, more: true }, { place: 'London' });
   assert.match(londonPageTwo, /href="\/news\?place=London&amp;page=3"/);
 });
@@ -344,6 +347,7 @@ test('demo serves pages, media, and the public API without writing data', async 
     assert.match(explore, /<h2 id="home-title">About OpenBlog<\/h2>/);
     assert.match(explore, /class="home-hero"/);
     assert.match(explore, /openblog-earth-hero\.webp/);
+    assert.match(explore, /data-tunnel-skip aria-label="Skip intro">Skip<\/button>/);
     assert.match(explore, /data-live-clock/);
     assert.match(await (await fetch(base + '/terms')).text(), /Terms of use/);
     assert.match(await (await fetch(base + '/news-sitemap.xml')).text(), /xmlns:news="http:\/\/www\.google\.com\/schemas\/sitemap-news\/0\.9"/);
@@ -376,7 +380,9 @@ test('demo serves pages, media, and the public API without writing data', async 
     assert.match(agentGuide, /class="section-banner section-banner-agents"/);
     assert.match(agentGuide, /Discover connected reading/);
     assert.match(agentGuide, /Publishing stays separately controlled/);
-    assert.match((await fetch(base + '/mark.svg')).headers.get('content-type'), /image\/svg/);
+    const markResponse = await fetch(base + '/mark.svg');
+    assert.match(markResponse.headers.get('content-type'), /image\/svg/);
+    assert.match(await markResponse.text(), /OpenBlog connected knowledge mesh/);
     for (const section of ['news', 'blogs', 'teaching', 'find-out', 'agents']) {
       for (const width of [640, 1200]) {
         const image = await fetch(base + `/images/sections/${section}-${width}.webp`);
