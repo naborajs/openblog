@@ -11,6 +11,7 @@
     "start": "node --env-file-if-exists=.env src/server.mjs",
     "test": "node --test test/openblog.test.mjs",
     "test:browser": "node scripts/verify-browser.mjs",
+    "audit:links": "node scripts/audit-public-links.mjs",
     "build:clock": "esbuild src/components/tunnel-clock.tsx --bundle --minify --legal-comments=inline --format=esm --outfile=public/tunnel-clock.js"
   },
   "dependencies": {
