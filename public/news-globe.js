@@ -1,4 +1,4 @@
-import { mountNewsTunnel } from './news-tunnel.js?v=local-clock-flight';
+import { mountNewsTunnel } from './news-tunnel.js?v=verified-photo-rights-20261213';
 import { hasVerifiedTunnelPhoto } from './tunnel-photo-rights.js?v=commons-photo-rights';
 
 const region = document.querySelector('[data-news-globe]');
