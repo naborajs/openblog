@@ -23,7 +23,7 @@ function imageSource(src) {
   return legacy ? '/tunnel-cover/legacy/' + legacy[1] : src;
 }
 
-export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, readFallbackIntro = readIntro) {
+export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, readFallbackIntro = readIntro, isVerifiedPhoto = () => false) {
   const dialog = document.querySelector('[data-news-tunnel]');
   const replay = document.querySelector('[data-tunnel-replay]');
   const archive = document.querySelector('[data-tunnel-archive]');
@@ -78,7 +78,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
       if (archiveRequest !== request) return;
       if (!Array.isArray(data.articles)) throw new Error('Archive unavailable');
       archivePage++;
-      appendStories(data.articles.filter((item) => item.section === 'news').map((item) => ({
+      appendStories(data.articles.filter((item) => item.section === 'news' && isVerifiedPhoto(item)).map((item) => ({
         slug: item.slug, title: item.title, cover: coverUrl(item.cover_url),
       })));
       archiveMore = data.has_more === true;
