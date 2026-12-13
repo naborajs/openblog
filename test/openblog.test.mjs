@@ -564,6 +564,8 @@ test('demo serves pages, media, and the public API without writing data', async 
     const teaching = await (await fetch(base + '/teaching')).text();
     const findOut = await (await fetch(base + '/find-out')).text();
     const agentGuide = await (await fetch(base + '/api')).text();
+    assert.match(explore, /<details data-explore-sections>/);
+    assert.doesNotMatch(explore, /<details open data-explore-sections>/);
     assert.match(explore, /<h2 id="home-title">About OpenBlog<\/h2>/);
     assert.match(explore, /class="home-hero"/);
     assert.match(explore, /openblog-earth-hero\.webp/);
