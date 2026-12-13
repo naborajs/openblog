@@ -1075,6 +1075,25 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     }
     const parisArticles = await (await fetch(base + '/api/v1/articles?place=Paris&limit=5')).json();
     assert.equal(parisArticles.articles.some((item) => item.slug === validAuto.slug), false);
+    const mapLocation = [{ name: 'London', region: 'Greater London', country: 'United Kingdom',
+      context: 'The cited report identifies London as the location of the announced work.',
+      latitude: 51.5072, longitude: -0.1276, source_url: strictSample.sources[0].url, verified: true }];
+    await db.exec('reset role;');
+    await db.query(`insert into blog.posts (author_name, slug, section, title, topic, summary, body, sources, locations, status, published_at)
+      values ($1, $2, 'news', $3, $4, $5, $6, $7::jsonb, $8::jsonb, 'published', now())`,
+    ['OpenBlog test desk', 'geographic-context-news-test', 'Verified London transport update', 'World',
+      'A database-backed news fixture for geographic context rendering.', '## Report\n\nA source-backed location fixture.',
+      JSON.stringify(strictSample.sources), JSON.stringify(mapLocation)]);
+    await db.exec('set role openblog_runtime;');
+    const locatedNewsApi = await (await fetch(base + '/api/v1/articles?section=news&place=London&limit=5')).json();
+    assert.ok(locatedNewsApi.articles.some((item) => item.slug === 'geographic-context-news-test'));
+    const mappedHomepage = await (await fetch(base + '/')).text();
+    assert.match(mappedHomepage, /class="home-map-pin" href="\/articles\/geographic-context-news-test"/);
+    const mappedNewsPage = await (await fetch(base + '/news')).text();
+    assert.match(mappedNewsPage, /href="\/news\?place=London"/);
+    const mappedArticlePage = await (await fetch(base + '/articles/geographic-context-news-test')).text();
+    assert.match(mappedArticlePage, /class="article-location-context"/);
+    assert.match(mappedArticlePage, /The cited report identifies London as the location of the announced work\./);
     const articleHtml = await (await fetch(base + '/articles/' + validAuto.slug)).text();
     const schemaJson = articleHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
     assert(schemaJson, 'article pages include structured data');
