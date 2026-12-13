@@ -493,7 +493,7 @@ export function home(blogs, news, related = [], trending = []) {
     <template data-tunnel-covers>${[...news, ...blogs].filter(hasVerifiedTunnelPhoto).map((article) =>
       `<span data-slug="${e(article.slug)}" data-cover="${e(article.cover_url)}" data-section="${e(article.section)}">${e(article.title)}</span>`).join('')}</template>
     <div class="explore-reader">
-    <aside class="explore-side"><details open data-explore-sections><summary>On this page</summary><nav aria-label="Jump to Explore sections">
+    <aside class="explore-side"><details data-explore-sections><summary>On this page</summary><nav aria-label="Jump to Explore sections">
       <a href="#newsroom">Latest news</a>${trending.length ? '<a href="#trending-news-section">Trending</a>' : ''}
       ${teaching ? '<a href="#explore-teaching">Teaching</a>' : ''}${leadNews ? '<a href="#news-connections">Connected news</a>' : ''}
       ${mediaArticles.some((story) => story.video_url) ? '<a href="#watch-stories">Watch</a>' : ''}
