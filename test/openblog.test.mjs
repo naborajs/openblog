@@ -1066,6 +1066,9 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
       latitude: 51.5072, longitude: -0.1276, source_url: strictSample.sources[0].url, verified: true }]);
     const londonArticles = await (await fetch(base + '/api/v1/articles?place=London&limit=5')).json();
     assert.ok(londonArticles.articles.some((item) => item.slug === validAuto.slug));
+    const locatedListArticle = londonArticles.articles.find((item) => item.slug === validAuto.slug);
+    assert.deepEqual(locatedListArticle.sources, strictSample.sources,
+      'article listings include cited sources so verified place context can be rendered');
     for (const place of ['Greater London', 'United Kingdom']) {
       const matching = await (await fetch(base + '/api/v1/articles?place=' + encodeURIComponent(place) + '&limit=5')).json();
       assert.ok(matching.articles.some((item) => item.slug === validAuto.slug), `${place} should match the canonical location hierarchy`);
