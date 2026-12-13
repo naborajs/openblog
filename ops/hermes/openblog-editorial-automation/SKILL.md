@@ -25,8 +25,8 @@ The production API listens at `http://127.0.0.1:3100`; port 13100 is a PC previe
 ## Current research jobs
 
 - News, `2059c236e3c6`: six discovery runs daily at 00:00, 04:00, 08:00, 12:00, 16:00, and 20:00 Asia/Kolkata; at most one eligible story per run.
-- Blog, `82c86f7b691f`: one researched evergreen article daily at 10:30 Asia/Kolkata.
-- Article review, `155caab45802`: one review run daily at 02:00 Asia/Kolkata; at most five distinct articles per run.
+- Blog, `82c86f7b691f`: six research runs daily at 00:15, 04:15, 08:15, 12:15, 16:15, and 20:15 Asia/Kolkata; publish at most one eligible article per run.
+- Article review, `155caab45802`: four review runs daily at 00:30, 06:30, 12:30, and 18:30 Asia/Kolkata; review at most five distinct articles per run.
 
 Schedules are discovery/review cadence, not a publishing quota or a claim of continuous live coverage. Inspect the existing job before editing it; do not create duplicates. Cron runs start without chat context, so keep each job prompt self-contained and use a private durable progress manifest.
 
