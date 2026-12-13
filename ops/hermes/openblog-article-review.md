@@ -2,11 +2,11 @@
 
 - Hermes profile: `research`
 - Job: `openblog-article-review` (`155caab45802`)
-- Schedule: `0 2 * * *`, `Asia/Kolkata`
+- Schedule: `30 0,6,12,18 * * *`, `Asia/Kolkata`
 
 ## Job prompt
 
-Review up to five distinct published OpenBlog articles per run, continuing from a private durable manifest. The schedule is daily; do not say “every four hours.” Never change production article data until the review is complete and the exact changes are justified by current evidence.
+Review up to five distinct published OpenBlog articles per run, continuing from a private durable manifest. The schedule is four times daily; do not say “every four hours.” Never change production article data until the review is complete and the exact changes are justified by current evidence.
 
 - Inventory the complete paginated archive from `GET http://127.0.0.1:3100/api/v1/articles?limit=100&page=N`. Resume from the private review manifest. Read each selected full article and its cited sources. At the start of each run, recalculate archive-wide counts for news without complete source-backed place context, covers with incomplete rights records, and cover files reused across unrelated stories. Prioritize those verified backlog items alongside broken links, stale facts, weak summaries, and absent meaningful connections; process no more than five distinct articles per run.
 - A geographic news item is missing context if its `locations` array is empty or lacks a fully verified name, source-supported country/region, concise local context, bounded coordinates, and an exact matching HTTPS article source. Re-read the cited reporting and a reliable geographic reference before adding a place. If the event location or coordinates cannot be verified, keep the location absent and record the specific evidence gap; never infer it from a headline or dateline.
