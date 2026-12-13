@@ -143,7 +143,15 @@ theme?.addEventListener('click', () => {
     describeTheme();
   };
   if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    document.startViewTransition(update);
+    const applyIfSkipped = () => { if (currentTheme() !== next) update(); };
+    try {
+      const transition = document.startViewTransition(update);
+      transition.ready.catch(applyIfSkipped);
+      transition.updateCallbackDone.catch(applyIfSkipped);
+      transition.finished.catch(applyIfSkipped);
+    } catch {
+      update();
+    }
   } else update();
 });
 darkPreference.addEventListener('change', describeTheme);
