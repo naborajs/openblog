@@ -2,7 +2,7 @@
 
 - Hermes profile: `research`
 - Job: `openblog-blog-draft` (`82c86f7b691f`)
-- Schedule: `30 10 * * *`, `Asia/Kolkata`
+- Schedule: `15 0,4,8,12,16,20 * * *`, `Asia/Kolkata`
 
 ## Job prompt
 
