@@ -30,6 +30,15 @@ try {
       Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: MockSpeechSynthesisUtterance });
       Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: synth });
     });
+    await page.route((target) => new URL(target).pathname === '/', async (route) => {
+      const response = await route.fetch();
+      const html = await response.text();
+      const deckEnd = html.indexOf('</template>', html.indexOf('<template data-tunnel-covers>'));
+      if (deckEnd < 0) return route.fulfill({ response, body: html });
+      const fixtureCovers = '<span data-slug="browser-fixture-news" data-cover="/media/editorial-servers.webp" data-section="news">Browser fixture news</span>'
+        + '<span data-slug="browser-fixture-guide" data-cover="/media/editorial-laptop.webp" data-section="teaching">Browser fixture guide</span>';
+      return route.fulfill({ response, body: html.slice(0, deckEnd) + fixtureCovers + html.slice(deckEnd) });
+    });
     const navigate = async (target) => {
       const response = await page.goto(target, { waitUntil: 'domcontentloaded' });
       if (new URL(target).pathname === '/' && !new URL(target).hash) {
