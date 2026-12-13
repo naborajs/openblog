@@ -416,5 +416,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
   archive?.addEventListener('click', () => play(false, true));
   replay.addEventListener('click', () => play(false));
   if (reduced.matches || location.hash) return;
-  window.setTimeout(() => play(true), 100);
+  const startIntro = () => window.setTimeout(() => play(true), 100);
+  if (document.readyState === 'complete') startIntro();
+  else window.addEventListener('load', startIntro, { once: true });
 }
