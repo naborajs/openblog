@@ -30,7 +30,20 @@ const agentKey = /^Bearer (ob_[a-zA-Z0-9_-]{43})$/;
 const pageSize = 12;
 const xml = escape;
 
-const send = (res, status, type, body) => { res.writeHead(status, { 'Content-Type': type }); res.end(body); };
+const viewTransitionOptIn = '@view-transition { navigation: auto; }';
+const viewTransitionOptInHash = createHash('sha256').update(viewTransitionOptIn).digest('base64');
+const send = (res, status, type, body) => {
+  if (type === 'text/html; charset=utf-8' && typeof body === 'string' && body.includes('<head>')) {
+    const policy = res.getHeader('Content-Security-Policy');
+    if (typeof policy === 'string' && policy.includes("style-src 'self'")) {
+      res.setHeader('Content-Security-Policy', policy.replace("style-src 'self'",
+        `style-src 'self' 'sha256-${viewTransitionOptInHash}'`));
+      body = body.replace('<head>', `<head><style>${viewTransitionOptIn}</style>`);
+    }
+  }
+  res.writeHead(status, { 'Content-Type': type });
+  res.end(body);
+};
 const json = (res, status, data) => send(res, status, 'application/json; charset=utf-8', JSON.stringify(data));
 const redirect = (res, location) => { res.writeHead(303, { Location: location }); res.end(); };
 
