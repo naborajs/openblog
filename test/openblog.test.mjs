@@ -37,6 +37,26 @@ test('organization structured data references the published 512px brand logo', a
   assert.ok(image.width >= 112);
 });
 
+test('bundled editorial artwork has responsive, bounded and revalidated variants', async (t) => {
+  const store = createStore();
+  const app = createApp({ store, auth: null, origin: 'http://localhost:3100' });
+  const base = await listen(app);
+  t.after(async () => { await close(app); await store.close(); });
+  const homeHtml = await (await fetch(base + '/')).text();
+  assert.match(homeHtml, /\/cover-variant\/360\/editorial-servers\.webp 360w/);
+  const response = await fetch(base + '/cover-variant/360/editorial-servers.webp');
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/webp');
+  assert.equal(response.headers.get('cache-control'), 'public, max-age=3600');
+  assert.equal((await sharp(Buffer.from(await response.arrayBuffer())).metadata()).width, 360);
+  for (const path of ['/cover-variant/360/unknown.webp', '/cover-variant/361/editorial-servers.webp',
+    '/cover-variant/360/mark.png']) {
+    assert.equal((await fetch(base + path)).status, 404, path);
+  }
+  const newsHtml = await (await fetch(base + '/news')).text();
+  assert.match(newsHtml, /<section class="news-card-grid news-loaded-grid" data-edition-feed aria-label="More news">/);
+});
+
 test('public HTML compresses while credentials and query responses remain uncompressed', async (t) => {
   const store = createStore();
   const app = createApp({ store, auth: null, origin: 'http://localhost:3100' });
