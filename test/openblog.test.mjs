@@ -20,6 +20,7 @@ import { buildNewsSitemap, buildPageSeo } from '../src/seo.mjs';
 import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
 import { staticEncoding } from '../src/static-compression.mjs';
+import { readTopicPath, topicPath } from '../src/topics.mjs';
 import { parseVital, percentileUpperBound } from '../src/web-vitals.mjs';
 import { listCoverNames, warmCoverVariants } from '../scripts/warm-cover-variants.mjs';
 import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs';
@@ -34,6 +35,29 @@ test('public byline URLs round trip and reject unsafe names', () => {
   for (const name of ['..', 'A/B', 'A\\B', ' bad', '\ud800', 'A\nB']) assert.equal(bylinePath(name), null);
   assert.equal(readBylinePath('/authors/%E0%A4'), null);
   assert.equal(bylineEntity('OpenBlog Editorial', 'https://blog.example')['@type'], 'Organization');
+});
+
+test('topic archives separate sections and only index substantial coverage', async (t) => {
+  const path = topicPath('news', 'AI & security');
+  assert.deepEqual(readTopicPath(path), { section: 'news', topic: 'AI & security' });
+  assert.equal(topicPath('unknown', 'AI'), null);
+  assert.equal(topicPath('news', 'General news'), null);
+  assert.equal(readTopicPath('/topics/news/%2F'), null);
+  const item = { slug: 'example', title: 'Example', summary: 'A report', section: 'news',
+    topic: 'AI & security', published_at: '2026-12-01T00:00:00Z' };
+  const store = { ...createStore(), demo: false,
+    articles: async ({ section, topic }) => section === 'news' && topic === 'AI & security' ? [item, item, item] : topic === 'Small' ? [item] : [],
+    publicTopics: async () => [{ section: 'news', topic: 'AI & security' }],
+    publicBylines: async () => [], sitemap: async () => [] };
+  const app = createApp({ store, auth: null, origin: 'https://blog.example' });
+  const base = await listen(app);
+  t.after(() => close(app));
+  const html = await (await fetch(base + path)).text();
+  assert.match(html, /index,follow,max-image-preview:large/);
+  assert.match(html, /CollectionPage/);
+  assert.match(await (await fetch(base + topicPath('news', 'Small'))).text(), /noindex,follow/);
+  assert.equal((await fetch(base + topicPath('teaching', 'AI & security'))).status, 404);
+  assert.match(await (await fetch(base + '/sitemap.xml')).text(), /\/topics\/news\/AI%20%26%20security/);
 });
 
 test('byline archives paginate, use canonical metadata and appear in the sitemap', async (t) => {
@@ -1846,6 +1870,9 @@ test('ranked search prefers title matches, filters drafts, and uses the publishe
     assert.deepEqual((await store.articlesByByline('Public Credit')).map(({ slug }) => slug), ['body', 'title']);
     assert.deepEqual((await store.articlesByByline('Public Credit', { limit: 1, offset: 1 })).map(({ slug }) => slug), ['title']);
     assert.deepEqual((await store.publicBylines()).map(({ name }) => name), ['Public Credit']);
+    await db.exec("update blog.posts set section = 'news', topic = 'World' where slug in ('body', 'hidden', 'geo-good', 'geo-unverified')");
+    await db.exec(await readFile(new URL('../supabase/migrations/202612160002_topic_archive_index.sql', import.meta.url), 'utf8'));
+    assert.deepEqual((await store.publicTopics()).map(({ section, topic }) => ({ section, topic })), [{ section: 'news', topic: 'World' }]);
   } finally { await db.close(); }
 });
 
