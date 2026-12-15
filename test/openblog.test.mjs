@@ -1449,3 +1449,18 @@ test('agent API rate limits bearer keys to 40 requests per minute and returns Re
       'many distinct invalid tokens must not exhaust the in-memory bucket cap for a valid key');
   } finally { await close(server); }
 });
+
+test('connection candidates retain Unicode case folds and ignore ambiguous terms', async () => {
+  const rows = [
+    { slug: 'system', title: 'What is System?' },
+    { slug: 'kernel', title: 'What is Kernel?' },
+    { slug: 'cafe', title: 'What is Caf\u00e9?' },
+    { slug: 'shared-one', title: 'What is Shared?' },
+    { slug: 'shared-two', title: 'Understanding Shared' },
+    { slug: 'self', title: 'What is Self?' },
+  ];
+  const store = createStore(null, { query: async () => ({ rows }), end: async () => {} });
+  const result = await store.connectionCandidates({ slug: 'self', body: '\u017fystem, \u212aernel and Caf\u00e9 and Shared Self systems.' });
+  assert.deepEqual(result.map(({ slug }) => slug).sort(), ['cafe', 'kernel', 'system']);
+  assert.deepEqual(await store.connectionCandidates({ slug: 'self', body: 'Nothing relevant.' }), []);
+});
