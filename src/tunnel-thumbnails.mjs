@@ -30,7 +30,7 @@ function sourceFiles(name, mediaDirectory) {
     return [resolve(root, name), resolve(root, 'covers', name)];
   }
   if (bundledArtwork.has(name)) {
-    return [resolve(publicMedia, name)];
+    return [resolve(mediaDirectory || publicMedia, name)];
   }
   const legacy = /^legacy\/([a-z0-9-]{1,120}-cover\.jpg)$/.exec(name);
   return legacy ? [resolve('/srv/openblog/covers', legacy[1])] : [];
