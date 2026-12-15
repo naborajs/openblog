@@ -33,8 +33,8 @@
 ::view-transition-new(root) { animation: 280ms var(--spring) both fade-in; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes rise { from { opacity: .68; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes explore-reveal { from { opacity: .86; transform: translateY(1rem); } to { opacity: 1; transform: none; } }
+@keyframes rise { from { transform: translateY(8px); } to { transform: none; } }
+@keyframes explore-reveal { from { transform: translateY(1rem); } to { transform: none; } }
 @keyframes dropdown-in { from { opacity: 0; transform: translateY(-.3rem); } to { opacity: 1; transform: none; } }
 
 * { box-sizing: border-box; }
@@ -51,8 +51,8 @@ button { cursor: pointer; }
 .skip:focus { position: fixed; z-index: 15; top: .75rem; left: .75rem; background: var(--surface); padding: .75rem 1rem; }
 .icon { flex: none; width: 1.18rem; height: 1.18rem; }
 .entrance { animation: none; }
-.motion .reveal { transition: opacity .55s var(--spring), transform .65s var(--spring); }
-.motion .reveal:not(.is-visible) { opacity: .76; transform: translateY(8px); }
+.motion .reveal { transition: transform .65s var(--spring); }
+.motion .reveal:not(.is-visible) { transform: translateY(8px); }
 .motion .reveal:nth-child(3n + 2) { transition-delay: 45ms; }
 .motion .reveal:nth-child(3n + 3) { transition-delay: 90ms; }
 @media (prefers-reduced-motion: no-preference) {
@@ -809,8 +809,8 @@ textarea { resize: vertical; }
 @keyframes explore-earth-pan { from { translate: 0 -4%; scale: 1.12; } to { translate: 0 6%; scale: 1.18; } }
 @keyframes explore-foreground { to { translate: 0 -24px; } }
 @keyframes editorial-cover-pan { from { translate: 0 -4%; scale: 1.11; } to { translate: 0 4%; scale: 1.11; } }
-@keyframes explore-heading-rise { from { translate: 0 12px; opacity: .8; } to { translate: 0 0; opacity: 1; } }
-@keyframes explore-map-settle { from { translate: 0 15px; opacity: .84; } to { translate: 0 0; opacity: 1; } }
+@keyframes explore-heading-rise { from { translate: 0 12px; } to { translate: 0 0; } }
+@keyframes explore-map-settle { from { translate: 0 15px; } to { translate: 0 0; } }
 @keyframes explore-progress { from { scale: 0 1; } to { scale: 1 1; } }
 
 html { scroll-behavior: auto; }
