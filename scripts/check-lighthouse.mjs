@@ -10,13 +10,21 @@ try {
   const report = JSON.parse(await readFile(reportPath, 'utf8'));
   if (report.runtimeError) throw new Error(report.runtimeError.message || 'Lighthouse run failed.');
   const failures = [];
+  const score = (category) => {
+    const value = report.categories?.[category]?.score;
+    return Number.isFinite(value) && value >= 0 && value <= 1 ? value * 100 : NaN;
+  };
+  const metric = (audit) => {
+    const value = report.audits?.[audit]?.numericValue;
+    return Number.isFinite(value) && value >= 0 ? value : NaN;
+  };
   const checks = [
-    ['Performance', report.categories?.performance?.score * 100, 95, 'min'],
-    ['Accessibility', report.categories?.accessibility?.score * 100, 95, 'min'],
-    ['Best practices', report.categories?.['best-practices']?.score * 100, 95, 'min'],
-    ['SEO', report.categories?.seo?.score * 100, 100, 'min'],
-    ['LCP (ms)', report.audits?.['largest-contentful-paint']?.numericValue, 2500, 'max'],
-    ['CLS', report.audits?.['cumulative-layout-shift']?.numericValue, 0.1, 'max'],
+    ['Performance', score('performance'), 95, 'min'],
+    ['Accessibility', score('accessibility'), 95, 'min'],
+    ['Best practices', score('best-practices'), 95, 'min'],
+    ['SEO', score('seo'), 100, 'min'],
+    ['LCP (ms)', metric('largest-contentful-paint'), 2500, 'max'],
+    ['CLS', metric('cumulative-layout-shift'), 0.1, 'max'],
   ];
   for (const [name, value, target, direction] of checks) {
     if (!Number.isFinite(value)) {
