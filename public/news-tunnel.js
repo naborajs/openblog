@@ -334,6 +334,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
 
   async function play(auto, fullArchive = false) {
     if (reduced.matches || document.hidden || running) return;
+    if (auto && navigator.connection?.saveData) return;
     if (auto && (scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]'))) return;
     running = true;
     storyKeys = new Set();
