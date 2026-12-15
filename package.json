@@ -13,6 +13,7 @@
     "test:browser": "node scripts/verify-browser.mjs",
     "audit:links": "node scripts/audit-public-links.mjs",
     "audit:site": "node scripts/audit-public-links.mjs",
+    "audit:lighthouse": "node scripts/check-lighthouse.mjs",
     "build:clock": "esbuild src/components/tunnel-clock.tsx --bundle --minify --legal-comments=inline --format=esm --outfile=public/tunnel-clock.js"
   },
   "dependencies": {
