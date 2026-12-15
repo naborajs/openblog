@@ -77,8 +77,9 @@ export function compareSnapshots(current, previous) {
 
 async function googleJson(url, token, body, fetcher) {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const response = await fetcher(url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const response = await fetcher(url, { method: body === undefined ? 'GET' : 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
+      headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     if (response.ok) return response.json();
     if ((response.status === 429 || response.status >= 500) && attempt < 3) {
       const retry = Number(response.headers.get('retry-after'));
@@ -120,9 +121,18 @@ export async function searchSnapshot({ site, period, scope = 'overall', token, i
         userCanonical: status.userCanonical ?? null, lastCrawlTime: status.lastCrawlTime ?? null } : { page, error: 'Missing index status' });
     } catch (error) { inspections.push({ page, error: error.message }); }
   }
+  let sitemaps;
+  try {
+    const result = await googleJson(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(site)}/sitemaps`, token, undefined, fetcher);
+    if (result.sitemap !== undefined && !Array.isArray(result.sitemap)) throw new Error('Invalid sitemap response.');
+    sitemaps = { status: 'observed', entries: (result.sitemap ?? []).map((item) => ({
+      path: item.path, pending: Boolean(item.isPending), errors: item.errors ?? null, warnings: item.warnings ?? null,
+      lastSubmitted: item.lastSubmitted ?? null, lastDownloaded: item.lastDownloaded ?? null,
+    })) };
+  } catch (error) { sitemaps = { status: 'unavailable', error: error.message }; }
   return { version: 1, site, scope, period, generatedAt: new Date().toISOString(), capped,
     note: 'Search Console returns top observed rows and may omit anonymized queries. Inspections describe Google’s indexed version.',
-    rows, inspections };
+    rows, inspections, sitemaps };
 }
 
 async function accessToken() {
@@ -158,7 +168,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     const snapshot = await searchSnapshot({ ...options, period, token: await accessToken() });
     if (baseline) snapshot.changes = compareSnapshots(snapshot, baseline);
     console.log(JSON.stringify(snapshot, null, 2));
-    if (snapshot.inspections.some((item) => item.error)) process.exitCode = 1;
+    if (snapshot.inspections.some((item) => item.error) || snapshot.sitemaps.status === 'unavailable') process.exitCode = 1;
   } catch (error) {
     console.error(`Visibility monitor failed: ${error.message}`);
     process.exitCode = 1;
