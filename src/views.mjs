@@ -629,7 +629,7 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
       ${headlines.length ? `<section class="news-headlines" aria-labelledby="news-headlines-title"><h2 id="news-headlines-title">More latest news</h2>
         ${headlines.map(newsBrief).join('')}
       </section>` : ''}
-    </section>${shelves}<div class="news-card-grid news-loaded-grid" data-edition-feed aria-label="More news"></div>` : emptyArticles}${pager('/news', pageParams, pagination)}`;
+    </section>${shelves}<section class="news-card-grid news-loaded-grid" data-edition-feed aria-label="More news"></section>` : emptyArticles}${pager('/news', pageParams, pagination)}`;
 }
 
 export function listing(title, subtitle, articles, { search, topic, pagination, path, section } = {}) {
