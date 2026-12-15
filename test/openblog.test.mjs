@@ -339,6 +339,22 @@ function close(server) {
   server.closeIdleConnections();
   return new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
+
+test('authentication never forwards credentials or API keys through redirects', async (t) => {
+  let received = 0;
+  const sink = createServer((req, res) => { received++; res.end('{}'); });
+  const sinkUrl = await listen(sink);
+  t.after(() => close(sink));
+  const provider = createServer((req, res) => {
+    res.writeHead(307, { Location: sinkUrl + '/capture' });
+    res.end();
+  });
+  const providerUrl = await listen(provider);
+  t.after(() => close(provider));
+  const auth = createAuth(providerUrl, 'test-public-key', 'https://blog.example');
+  await assert.rejects(auth.login({ setHeader() {} }, 'test@example.org', 'test-password'));
+  assert.equal(received, 0);
+});
 const sessionCookie = (email) => 'ob_access=' + actors.find((user) => user.email === email).id;
 
 test('static compression negotiates accepted encodings and identity', () => {
