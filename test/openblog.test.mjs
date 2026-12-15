@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
+import { parseFragment } from 'parse5';
 import sharp from 'sharp';
 import { createAuth } from '../src/auth.mjs';
 import { definitionTopic, topicMatches } from '../src/connections.mjs';
@@ -21,6 +22,24 @@ import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs
 import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
+
+test('news card titles and place links remain separate in the parsed document', () => {
+  const location = { name: 'London', country: 'United Kingdom', context: 'The report concerns London.',
+    latitude: 51.5, longitude: -.12, verified: true, source_url: 'https://example.org/report' };
+  const stories = ['lead', 'brief', 'card', 'other'].map((slug) => ({ ...editorialFixture(slug, '/media/example.jpg', 'news'),
+    sources: [{ url: location.source_url }], locations: [location] }));
+  const root = parseFragment(newsIndex(stories, { page: 1, more: false }));
+  const descendants = (node) => [node, ...(node.childNodes ?? []).flatMap(descendants)];
+  const attr = (node, name) => node.attrs?.find((item) => item.name === name)?.value || '';
+  const nodes = descendants(root);
+  for (const story of stories) {
+    const link = nodes.find((node) => node.tagName === 'a' && attr(node, 'href') === '/articles/' + story.slug);
+    assert.ok(link, story.slug + ' story link');
+    assert.ok(descendants(link).some((node) => ['h2', 'h3'].includes(node.tagName)), story.slug + ' linked title');
+    assert.ok(!descendants(link).some((node) => node !== link && node.tagName === 'a'));
+  }
+  assert.equal(nodes.filter((node) => node.tagName === 'a' && attr(node, 'href') === '/news?place=London').length, stories.length);
+});
 
 test('filtered news preserves its canonical page and internal search stays out of the index', () => {
   const options = { origin: 'https://blog.naborajs.me', title: 'News', description: 'News reports.', demo: false };
