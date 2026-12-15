@@ -575,6 +575,14 @@ async function auditArticleMedia() {
       newsWithUnmatchedLocationSources: newsWithUnmatchedLocationSources.length,
       placeContextCoveragePercent: newsArticles.length ? Number((newsWithPlaceContext.length / newsArticles.length * 100).toFixed(1)) : 0,
       sampleSlugsWithoutPlaceContext: newsWithoutPlaceContext.slice(0, 8).map((article) => article.slug),
+      researchQueue: newsWithoutPlaceContext.map((article) => ({
+        slug: article.slug,
+        title: article.title,
+        reason: !Array.isArray(article.locations) || !article.locations.length
+          ? 'missing-locations' : 'incomplete-context-or-evidence',
+        articleUrl: new URL('/articles/' + encodeURIComponent(article.slug), origin).href,
+        detailUrl: new URL('/api/v1/articles/' + encodeURIComponent(article.slug), origin).href,
+      })),
     },
     articlesWithCovers: articles.length - missingCover.length,
     uniqueCoverAssets: assetUrls.size,
