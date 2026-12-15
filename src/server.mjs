@@ -662,7 +662,15 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           const limit = numberParam(url, 'limit', 24, 1, 100);
           const page = numberParam(url, 'page', 1, 1, 10000);
           const rows = await store.articles({ ...filters, limit: limit + 1, offset: (page - 1) * limit });
-          return json(res, 200, { page, limit, has_more: rows.length > limit, articles: rows.slice(0, limit).map((item) => publicArticle(origin, item)) });
+          const tunnelView = url.searchParams.get('view') === 'tunnel';
+          const articles = rows.slice(0, limit).map((item) => {
+            if (!tunnelView) return publicArticle(origin, item);
+            // The intro only needs these public fields. Keep the complete API response as the default.
+            return { slug: item.slug, title: item.title, section: item.section,
+              published_at: item.published_at, cover_url: item.cover_url ? urlOf(origin, item.cover_url) : null,
+              cover_credit: item.cover_credit || null };
+          });
+          return json(res, 200, { page, limit, has_more: rows.length > limit, articles });
         }
         const connectionsMatch = /^\/api\/v1\/articles\/([a-z0-9-]+)\/connections$/.exec(path);
         if (readMethod && connectionsMatch) {
