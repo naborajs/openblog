@@ -1504,6 +1504,7 @@ test('ranked search prefers title matches, filters drafts, and uses the publishe
     assert.deepEqual((await store.articles({ search: 'database migration', section: 'news' })).map(({ slug }) => slug), ['body']);
     assert.deepEqual((await store.articles({ search: 'migratio' })).map(({ slug }) => slug), ['title']);
     assert.deepEqual(await store.articles({ search: 'database migration', limit: 1, offset: 2 }), []);
+    assert.deepEqual(await store.articles({ search: '-database' }), [], 'negative-only queries do not return unrelated articles');
     await db.exec('set enable_seqscan = off');
     const plan = await db.query(`explain select slug from blog.posts where status = 'published' and
       to_tsvector('english'::regconfig, coalesce(title, '') || ' ' || coalesce(topic, '') || ' ' ||
@@ -1525,4 +1526,21 @@ test('demo search ranks body and title matches before pagination', async () => {
     assert.deepEqual((await store.articles({ search: 'migratio' })).map(({ slug }) => slug), ['title']);
     assert.deepEqual((await store.articles({ search: 'database migration', offset: 1, limit: 1 })).map(({ slug }) => slug), ['body']);
   } finally { demoArticles.splice(0, demoArticles.length, ...original); }
+});
+
+test('public search shares a bounded rate limit across the page and API', async () => {
+  const store = createStore();
+  const app = createApp({ store, auth: null, origin: 'http://localhost:3100' });
+  const base = await listen(app);
+  try {
+    for (let i = 0; i < 60; i++) {
+      const response = await fetch(base + '/api/v1/articles?q=database');
+      assert.equal(response.status, 200);
+      await response.text();
+    }
+    const blocked = await fetch(base + '/search?q=database');
+    assert.equal(blocked.status, 429);
+    assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+    assert.equal((await fetch(base + '/api/v1/articles')).status, 200);
+  } finally { await close(app); await store.close(); }
 });
