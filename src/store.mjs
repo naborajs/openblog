@@ -9,6 +9,17 @@ const articleFields = [
 ];
 const jsonArticleFields = new Set(['sources', 'locations']);
 const hashKey = (key) => createHash('sha256').update(key).digest('hex');
+// Keep geographic filtering consistent with the verified locations shown to readers.
+const verifiedPlace = `place_item.value -> 'verified' = 'true'::jsonb
+  and jsonb_typeof(place_item.value -> 'latitude') = 'number'
+  and jsonb_typeof(place_item.value -> 'longitude') = 'number'
+  and case when jsonb_typeof(place_item.value -> 'latitude') = 'number'
+    then (place_item.value ->> 'latitude')::numeric between -90 and 90 else false end
+  and case when jsonb_typeof(place_item.value -> 'longitude') = 'number'
+    then (place_item.value ->> 'longitude')::numeric between -180 and 180 else false end
+  and place_item.value ->> 'source_url' ~ '^https://[^/@[:space:]?#]+(/[^[:space:]]*)?$'
+  and exists (select 1 from jsonb_array_elements(sources) as source(value)
+    where source.value ->> 'url' = place_item.value ->> 'source_url')`;
 const connectionStopwords = new Set([
   'about', 'after', 'also', 'and', 'are', 'because', 'been', 'being', 'can', 'does', 'each', 'for',
   'from', 'have', 'how', 'into', 'its', 'may', 'more', 'most', 'not', 'of', 'or', 'our', 'should',
@@ -159,13 +170,13 @@ export function createStore(databaseUrl, existingPool) {
                and (not $6::boolean or section <> 'news')
                and ($7 = '' or exists (
                  select 1 from jsonb_array_elements(locations) as place_item(value)
-                  where lower(btrim(place_item.value ->> 'name')) = lower(btrim($7))
+                  where ${verifiedPlace} and (lower(btrim(place_item.value ->> 'name')) = lower(btrim($7))
                      or lower(btrim(coalesce(place_item.value ->> 'region', ''))) = lower(btrim($7))
                      or lower(btrim(coalesce(place_item.value ->> 'country', ''))) = lower(btrim($7))
                      or exists (
                        select 1 from unnest(string_to_array(place_item.value ->> 'name', ',')) as name_part(part)
                         where lower(btrim(name_part.part)) = lower(btrim($7))
-                     )
+                     ))
                ))
            ), matches as materialized (
              select ${fields}, ts_rank_cd(${vector}, search_query.terms)
@@ -193,13 +204,13 @@ export function createStore(databaseUrl, existingPool) {
            and (not $6::boolean or section <> 'news')
            and ($7 = '' or exists (
              select 1 from jsonb_array_elements(locations) as place_item(value)
-              where lower(btrim(place_item.value ->> 'name')) = lower(btrim($7))
+              where ${verifiedPlace} and (lower(btrim(place_item.value ->> 'name')) = lower(btrim($7))
                  or lower(btrim(coalesce(place_item.value ->> 'region', ''))) = lower(btrim($7))
                  or lower(btrim(coalesce(place_item.value ->> 'country', ''))) = lower(btrim($7))
                  or exists (
                    select 1 from unnest(string_to_array(place_item.value ->> 'name', ',')) as name_part(part)
                     where lower(btrim(name_part.part)) = lower(btrim($7))
-                 )
+                 ))
            ))
          order by published_at desc, slug limit $4 offset $5`, [section, topic, search, limit, offset, blogOnly, place]);
       return result.rows;
