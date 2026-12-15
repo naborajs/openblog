@@ -4,6 +4,7 @@ import sanitizeHtml from 'sanitize-html';
 import { sections } from './demo.mjs';
 import { structureArticle } from './connections.mjs';
 import { buildPageSeo } from './seo.mjs';
+import { themeInitScript } from './theme-init.mjs';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
 
 export const escape = (value = '') => String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -48,7 +49,7 @@ export function layout(ctx, { title, description, content, path, image, imageAlt
 ${seo.displayImage ? `<meta property="og:image" content="${e(seo.displayImage)}">` : ''}
 ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e(seo.imageAlt)}">` : ''}
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
-<link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
+<link rel="icon" href="/mark.svg" type="image/svg+xml"><script>${themeInitScript}</script>
 <link rel="stylesheet" href="/styles.css?v=motion-contrast-20261215&amp;rev=place-context"><script defer src="/interactions.js?v=cover-recovery-20261215"></script>
   ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=deferred-lens-20261215"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
