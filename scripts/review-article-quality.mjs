@@ -5,10 +5,22 @@ import { marked } from 'marked';
 const pageSize = 20;
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+// These phrases need supporting execution evidence from the author. Their
+// presence alone does not establish that the claim is inaccurate.
+const experiencePattern = /\b(?:tested|verified|built and tested|ran)\s+(?:on this host|on our host|on my host|here|in our environment|against (?:redis|ubuntu))\b|\bverbatim (?:output|results?)\b/gi;
+
 // These signals prioritize editorial review. They do not establish factual accuracy.
 export function articleQualitySignals(article) {
   const body = typeof article?.body === 'string' ? article.body : '';
   const tokens = marked.lexer(body);
+  const experienceClaims = [];
+  const prose = [article?.title, article?.summary,
+    ...tokens.filter((token) => token.type === 'paragraph' || token.type === 'heading').map((token) => token.text)]
+    .filter((value) => typeof value === 'string').join(' ');
+  for (const match of prose.matchAll(experiencePattern)) {
+    if (experienceClaims.length >= 5) break;
+    experienceClaims.push(prose.slice(Math.max(0, match.index - 45), Math.min(prose.length, match.index + match[0].length + 45)));
+  }
   // Review prose and headings separately from code, tables, lists and quotations.
   const blocks = tokens.filter((token) => token.type === 'paragraph').map((token) => token.text.trim());
   const seen = new Map();
@@ -59,7 +71,7 @@ export function articleQualitySignals(article) {
     }
   });
   const unresolvedCitations = [...unresolved].sort((a, b) => a - b).slice(0, 20);
-  return { repeatedWords, repeated, repeatedHeadings,
+  return { repeatedWords, repeated, repeatedHeadings, experienceClaims,
     missingSources: sources.length === 0, missingSummary: !String(article?.summary ?? '').trim(),
     invalidSources, duplicateSources, unresolvedCitations };
 }
@@ -128,7 +140,7 @@ export async function reviewArticleQuality({ origin = 'http://127.0.0.1:3100', c
       if (detail?.slug !== item.slug || typeof detail.body !== 'string') throw new Error('Invalid article detail.');
       scanned++;
       const signals = articleQualitySignals(detail);
-      if (signals.repeatedWords || signals.repeatedHeadings.length || signals.missingSources || signals.missingSummary ||
+      if (signals.repeatedWords || signals.repeatedHeadings.length || signals.experienceClaims.length || signals.missingSources || signals.missingSummary ||
           signals.invalidSources.length || signals.duplicateSources || signals.unresolvedCitations.length) {
         queue.push({ slug: item.slug, title: detail.title, articleUrl: origin + '/articles/' + item.slug, ...signals });
       }
