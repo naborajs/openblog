@@ -12,6 +12,7 @@ import { uploadCoverImage } from './media.mjs';
 import { createStore } from './store.mjs';
 import { buildNewsSitemap } from './seo.mjs';
 import { compressedStaticFile, staticEncoding } from './static-compression.mjs';
+import { themeInitHash } from './theme-init.mjs';
 import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, verifiedLocations } from './views.mjs';
 
@@ -40,6 +41,10 @@ const send = (res, status, type, body) => {
       res.setHeader('Content-Security-Policy', policy.replace("style-src 'self'",
         `style-src 'self' 'sha256-${viewTransitionOptInHash}'`));
       body = body.replace('<head>', `<head><style>${viewTransitionOptIn}</style>`);
+    }
+    const updatedPolicy = res.getHeader('Content-Security-Policy');
+    if (typeof updatedPolicy === 'string') {
+      res.setHeader('Content-Security-Policy', updatedPolicy.replace("script-src 'self'", `script-src 'self' 'sha256-${themeInitHash}'`));
     }
   }
   res.writeHead(status, { 'Content-Type': type });
