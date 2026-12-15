@@ -305,9 +305,10 @@ function readFallbackIntro() {
     .concat(guides);
 }
 
-async function articlesForTunnel(section, page) {
+async function articlesForTunnel(section, page, signal) {
+  const timeout = AbortSignal.timeout(1800);
   const response = await fetch(`/api/v1/articles?section=${encodeURIComponent(section)}&view=tunnel&limit=100&page=${page}`, {
-    cache: 'no-store', signal: AbortSignal.timeout(1800),
+    cache: 'no-store', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!response.ok) throw new Error('The current story archive is unavailable.');
   const payload = await response.json();
@@ -319,22 +320,24 @@ async function articlesForTunnel(section, page) {
   return { articles, more: payload.has_more === true };
 }
 
-async function readIntro() {
+async function readIntro(signal) {
   try {
     const sections = ['news', 'teaching', 'find-out'].map((name) => ({ name, page: 1, more: true, articles: [] }));
     // Match the flight's deck size. Fetch older pages only when the current
     // pages cannot supply enough distinct photos for the 3:1 news/blog mix.
     const deckSize = matchMedia('(max-width: 48rem), (prefers-reduced-data: reduce)').matches ? 120 : 160;
     for (let round = 0; round < 5; round++) {
+      if (signal?.aborted) return readFallbackIntro();
       const needs = tunnelDeckNeeds(sections[0].articles, [...sections[1].articles, ...sections[2].articles], deckSize);
       const pending = sections.filter((section, index) => section.more && (index === 0 ? needs.news : needs.blogs));
       if (!pending.length) break;
       await Promise.all(pending.map(async (section) => {
         try {
-          const result = await articlesForTunnel(section.name, section.page++);
+          const result = await articlesForTunnel(section.name, section.page++, signal);
           section.articles.push(...result.articles);
           section.more = result.more;
         } catch (error) {
+          if (signal?.aborted) throw error;
           if (section.page === 2) throw error;
           section.more = false;
         }
