@@ -32,27 +32,30 @@ export function periodEnding(end, days) {
   return { start, end, days };
 }
 
-export function summarizeRows(rows, site) {
+export function summarizeRows(rows, site, { scope = 'overall' } = {}) {
   site = sitePrefix(site);
-  if (!Array.isArray(rows)) throw new Error('Search Console returned invalid rows.');
+  if (!Array.isArray(rows) || !['overall', 'generativeAi'].includes(scope)) throw new Error('Search Console returned invalid rows or scope.');
+  const ai = scope === 'generativeAi';
   const grouped = new Map();
   for (const row of rows) {
-    const [page, query] = Array.isArray(row?.keys) ? row.keys : [];
-    if (!belongsToSite(page, site) || typeof query !== 'string' || !query || query.length > 1000 ||
-        ![row.clicks, row.impressions, row.position].every((n) => Number.isFinite(n) && n >= 0)) {
-      throw new Error('Search Console returned an invalid page/query row.');
+    const keys = Array.isArray(row?.keys) ? row.keys : [];
+    const [page, query = null] = keys;
+    if (keys.length !== (ai ? 1 : 2) || !belongsToSite(page, site) ||
+        (!ai && (typeof query !== 'string' || !query || query.length > 1000)) ||
+        ![row.clicks, row.impressions, ...(ai ? [] : [row.position])].every((n) => Number.isFinite(n) && n >= 0)) {
+      throw new Error('Search Console returned an invalid analytics row.');
     }
     const key = JSON.stringify([page, query]);
     const entry = grouped.get(key) ?? { page, query, clicks: 0, impressions: 0, positionTotal: 0 };
     entry.clicks += row.clicks;
     entry.impressions += row.impressions;
-    entry.positionTotal += row.position * row.impressions;
+    if (!ai) entry.positionTotal += row.position * row.impressions;
     grouped.set(key, entry);
   }
   return [...grouped.values()].map(({ positionTotal, ...row }) => ({ ...row,
     ctr: row.impressions ? row.clicks / row.impressions : null,
-    position: row.impressions ? positionTotal / row.impressions : null,
-  })).sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions || a.page.localeCompare(b.page) || a.query.localeCompare(b.query));
+    position: !ai && row.impressions ? positionTotal / row.impressions : null,
+  })).sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions || a.page.localeCompare(b.page) || (a.query ?? '').localeCompare(b.query ?? ''));
 }
 
 export function compareSnapshots(current, previous) {
@@ -101,14 +104,15 @@ export async function searchSnapshot({ site, period, scope = 'overall', token, i
   let capped = false;
   for (let startRow = 0; startRow < MAX_ROWS; startRow += 5000) {
     const result = await googleJson(endpoint, token, { startDate: period.start, endDate: period.end,
-      dimensions: ['page', 'query'], type: 'web', scope, dataState: 'final', rowLimit: 5000, startRow }, fetcher);
+      // Google does not provide query or position breakdowns for generative AI scope.
+      dimensions: scope === 'generativeAi' ? ['page'] : ['page', 'query'], type: 'web', scope, dataState: 'final', rowLimit: 5000, startRow }, fetcher);
     const rows = result.rows ?? [];
     if (!Array.isArray(rows) || rows.length > 5000) throw new Error('Invalid Search Console page.');
     raw.push(...rows);
     if (rows.length < 5000) break;
     if (raw.length === MAX_ROWS) capped = true;
   }
-  const rows = summarizeRows(raw, site);
+  const rows = summarizeRows(raw, site, { scope });
   const pages = [...new Set(rows.map((row) => row.page))].slice(0, inspect);
   const inspections = [];
   for (const page of pages) {
