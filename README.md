@@ -148,6 +148,17 @@ The ordinary search scope continues to report page/query rows and position.
 
 ### Reviewing article quality
 
+To check source-link availability in a bounded archive page, run
+`npm run audit:sources -- --origin https://blog.naborajs.me --limit 5 --page 1`.
+Use the returned `nextPage` with the same limit to continue. Checks are
+read-only, paced, and pin public DNS addresses. Redirects are reported without
+following them. Restricted responses may require manual review. An HTTP 200
+does not establish that the source supports the article's claims.
+
+The quality review also flags first-hand testing claims for an editor to
+verify against actual evidence. Proposed corrections are recorded under
+`editorial/reviews/` and require authorized publication.
+
 Automated publication checks exact repeated prose paragraphs of at least 100
 characters after case and whitespace normalization. Fenced code, headings,
 lists, tables and quotations are excluded. A rejected publication returns HTTP
