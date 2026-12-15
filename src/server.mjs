@@ -121,7 +121,7 @@ function articleSchema(origin, article) {
   const locations = verifiedLocations(article);
   return {
     '@context': 'https://schema.org',
-    '@type': article.section === 'news' ? 'NewsArticle' : 'Article',
+    '@type': article.section === 'news' ? 'NewsArticle' : 'BlogPosting',
     headline: article.title, description: article.summary, url, mainEntityOfPage: url, inLanguage: 'en',
     datePublished: dateIso(article.published_at), dateModified: dateIso(article.updated_at),
     author: { '@type': 'Person', name: article.author_name },
