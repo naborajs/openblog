@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { marked } from 'marked';
 
 const pageSize = 20;
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -29,8 +30,36 @@ export function articleQualitySignals(article) {
   const repeatedHeadings = [...headings].filter(([, count]) => count > 1)
     .slice(0, 10).map(([heading, count]) => ({ heading, count }));
   const sources = Array.isArray(article?.sources) ? article.sources : [];
+  const validSourceIndexes = new Set();
+  const sourceUrls = new Set();
+  const invalidSources = [];
+  let duplicateSources = 0;
+  for (const [index, source] of sources.entries()) {
+    let url;
+    try {
+      url = new URL(source?.url);
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Unsafe source URL');
+    } catch {
+      if (invalidSources.length < 12) invalidSources.push(index + 1);
+      continue;
+    }
+    validSourceIndexes.add(index + 1);
+    if (sourceUrls.has(url.href)) duplicateSources++;
+    sourceUrls.add(url.href);
+  }
+  const unresolved = new Set();
+  // Markdown code blocks and inline code are tokenized separately from prose.
+  marked.walkTokens(marked.lexer(body), (token) => {
+    if (token.type !== 'text' || token.tokens) return;
+    for (const match of token.text.matchAll(/(?<![!\\])\[(\d{1,3})\](?!\()/g)) {
+      const index = Number(match[1]);
+      if (!validSourceIndexes.has(index)) unresolved.add(index);
+    }
+  });
+  const unresolvedCitations = [...unresolved].sort((a, b) => a - b).slice(0, 20);
   return { repeatedWords, repeated, repeatedHeadings,
-    missingSources: sources.length === 0, missingSummary: !String(article?.summary ?? '').trim() };
+    missingSources: sources.length === 0, missingSummary: !String(article?.summary ?? '').trim(),
+    invalidSources, duplicateSources, unresolvedCitations };
 }
 
 function checkedOrigin(value) {
@@ -97,7 +126,8 @@ export async function reviewArticleQuality({ origin = 'http://127.0.0.1:3100', c
       if (detail?.slug !== item.slug || typeof detail.body !== 'string') throw new Error('Invalid article detail.');
       scanned++;
       const signals = articleQualitySignals(detail);
-      if (signals.repeatedWords || signals.repeatedHeadings.length || signals.missingSources || signals.missingSummary) {
+      if (signals.repeatedWords || signals.repeatedHeadings.length || signals.missingSources || signals.missingSummary ||
+          signals.invalidSources.length || signals.duplicateSources || signals.unresolvedCitations.length) {
         queue.push({ slug: item.slug, title: detail.title, articleUrl: origin + '/articles/' + item.slug, ...signals });
       }
       if (scanned === maxArticles) {
