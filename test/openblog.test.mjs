@@ -1041,6 +1041,19 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
   await db.exec(await readFile(new URL('../supabase/migrations/202612030001_article_engagement.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612090001_story_place_context.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612150001_article_search.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612150002_agent_citation_gate.sql', import.meta.url), 'utf8'));
+  for (const [body, sources, expected] of [
+    ['A claim [1][2].', [{}, {}], true],
+    ['Missing [3].', [{}, {}], false],
+    ['Invalid [0].', [{}], false],
+    ['Inline `[9]` and [1](https://example.org).', [{}], true],
+    ['```\n[9]\n```\n~~~\n[8]\n~~~', [], true],
+    ['No sources [1].', null, false],
+  ]) {
+    const result = await db.query('select blog.agent_citations_valid($1, $2::jsonb) as valid',
+      [body, JSON.stringify(sources)]);
+    assert.equal(result.rows[0].valid, expected, body);
+  }
   const invalidStoredLocation = await db.query(
     "select blog.valid_story_locations($1::jsonb, $2::jsonb) as valid",
     [JSON.stringify([{ name: 'Nowhere', latitude: 95, longitude: 0, source_url: sample.sources[0].url, verified: true }]), JSON.stringify(sample.sources)],
@@ -1211,6 +1224,13 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const autoPublishRequest = () => fetch(base + '/api/v1/drafts/' + validAuto.id + '/publish', {
       method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey, 'Content-Type': 'application/json' }, body: '{}',
     });
+    await db.exec('reset role;');
+    await db.query('update blog.posts set body = $1 where id = $2', [strictSample.body + '\n\nUnsupported claim [99].', validAuto.id]);
+    await db.exec('set role openblog_runtime;');
+    assert.equal((await autoPublishRequest()).status, 403, 'unresolved citations block publication');
+    await db.exec('reset role;');
+    await db.query('update blog.posts set body = $1 where id = $2', [strictSample.body, validAuto.id]);
+    await db.exec('set role openblog_runtime;');
     const autoPublished = await autoPublishRequest();
     assert.equal(autoPublished.status, 200);
     const publication = await autoPublished.json();
