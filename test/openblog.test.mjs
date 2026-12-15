@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -16,6 +16,7 @@ import { agentCoverInput, agentArticlePatchInput, articleInput } from '../src/co
 import { buildNewsSitemap } from '../src/seo.mjs';
 import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
+import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs';
 import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
@@ -550,6 +551,29 @@ test('news sitemap contains only current news and safely escapes text', () => {
   assert.match(xml, /A &amp; B &lt;report&gt;/);
   assert.equal((xml.match(/<news:news>/g) ?? []).length, 1);
   assert.doesNotMatch(xml, /old-report|future-report|current-guide/);
+});
+
+test('cover variants and tunnel thumbnails support nested Commons media', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'openblog-nested-cover-'));
+  const nested = join(directory, 'covers');
+  const name = `commons-${'b'.repeat(64)}-cover.webp`;
+  const source = join(nested, name);
+  const cacheKey = createHash('sha256').update(source).digest('hex');
+  t.after(async () => {
+    for (const suffix of ['', '-cover-360']) await unlink(join(tmpdir(), 'openblog-tunnel-v1', cacheKey + suffix + '.webp')).catch(() => {});
+    await unlink(source).catch(() => {});
+    await rmdir(nested).catch(() => {});
+    await rmdir(directory);
+  });
+  await mkdir(nested);
+  await writeFile(source, await sharp({ create: { width: 640, height: 360, channels: 3, background: '#235a8a' } }).webp().toBuffer());
+  const variant = await coverVariantImage(name, 360, directory);
+  assert(variant);
+  assert.equal((await sharp(variant).metadata()).width, 360);
+  const tile = await tunnelThumbnail(name, directory);
+  assert(tile);
+  assert((await sharp(tile).metadata()).width <= 420);
+  assert.equal(await coverVariantImage('../' + name, 360, directory), null);
 });
 
 test('news sitemap orders, deduplicates, caps and sanitizes entries', () => {
