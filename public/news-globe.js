@@ -312,7 +312,7 @@ async function articlesForTunnel(section) {
   for (let page = 1; page <= 5; page++) {
     let response;
     try {
-      response = await fetch(`/api/v1/articles?section=${encodeURIComponent(section)}&limit=100&page=${page}`, {
+      response = await fetch(`/api/v1/articles?section=${encodeURIComponent(section)}&view=tunnel&limit=100&page=${page}`, {
         cache: 'no-store', signal: AbortSignal.timeout(1800),
       });
     } catch (error) {
@@ -367,7 +367,7 @@ async function readIntro() {
 
 // The lead story can paint before the tunnel renderer and off-screen orbit load.
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  import('./news-tunnel.js?v=paint-first-20261215').then(({ mountNewsTunnel }) => {
+  import('./news-tunnel.js?v=compact-archive-20261215').then(({ mountNewsTunnel }) => {
     mountNewsTunnel(readTunnelNews, coverUrl, readIntro, readFallbackIntro, hasVerifiedTunnelPhoto);
   }).catch(() => { /* The news links remain available if animation cannot load. */ });
 }));
