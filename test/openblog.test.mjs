@@ -19,11 +19,61 @@ import { buildNewsSitemap, buildPageSeo } from '../src/seo.mjs';
 import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
 import { staticEncoding } from '../src/static-compression.mjs';
+import { parseVital, percentileUpperBound } from '../src/web-vitals.mjs';
 import { listCoverNames, warmCoverVariants } from '../scripts/warm-cover-variants.mjs';
 import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs';
 import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto, tunnelDeckNeeds } from '../public/tunnel-photo-rights.js';
+
+test('web vitals accept only bounded anonymous measurements and estimate p75', () => {
+  const input = { metric: 'LCP', page: 'article', device: 'mobile', value: 2100 };
+  assert.deepEqual(parseVital(input), { metric: 'LCP', page: 'article', device: 'mobile', bucket: 4 });
+  for (const invalid of [{ ...input, url: '/secret' }, { ...input, metric: {} }, { ...input, value: -1 },
+    { ...input, value: Infinity }, { ...input, value: 600001 }, { ...input, page: 'private' },
+    { ...input, metric: 'CLS', value: 11 }, null]) assert.equal(parseVital(invalid), null);
+  assert.deepEqual(percentileUpperBound('LCP', [{ bucket: 2, samples: '3' }, { bucket: 4, samples: '1' }]),
+    { samples: 4, upperBound: 1500 });
+  assert.equal(percentileUpperBound('INP', []), null);
+});
+
+test('web vitals are opt-in, origin checked, and reject extra fields', async (t) => {
+  const recorded = [];
+  const store = { ...createStore(), demo: false, recordWebVital: async (value) => { recorded.push(value); return true; } };
+  const app = createApp({ store, auth: null, origin: 'https://blog.example', webVitalsEnabled: true });
+  const base = await listen(app);
+  t.after(() => close(app));
+  assert.match(await (await fetch(base + '/about')).text(), /src="\/vitals.js/);
+  assert.equal((await fetch(base + '/vendor/web-vitals.js')).status, 200);
+  const post = (body, origin = 'https://blog.example') => fetch(base + '/vitals', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', origin }, body: JSON.stringify(body),
+  });
+  const input = { metric: 'CLS', page: 'news', device: 'desktop', value: 0.08 };
+  assert.equal((await post(input, 'https://evil.example')).status, 403);
+  assert.equal((await post({ ...input, url: '/private' })).status, 400);
+  assert.equal((await post(input)).status, 204);
+  assert.deepEqual(recorded, [{ metric: 'CLS', page: 'news', device: 'desktop', bucket: 4 }]);
+  const off = createApp({ store, auth: null, origin: 'https://blog.example' });
+  const offBase = await listen(off);
+  t.after(() => close(off));
+  assert.doesNotMatch(await (await fetch(offBase + '/about')).text(), /src="\/vitals.js/);
+  assert.equal((await fetch(offBase + '/vendor/web-vitals.js')).status, 404);
+});
+
+test('web vital histogram migration restricts roles and aggregates samples', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec('create role anon; create role authenticated; create role openblog_runtime; create schema blog;');
+    await db.exec(await readFile(new URL('../supabase/migrations/202612150003_web_vitals.sql', import.meta.url), 'utf8'));
+    const store = createStore(null, { query: (sql, values) => db.query(sql, values) });
+    const vital = parseVital({ metric: 'INP', page: 'home', device: 'mobile', value: 175 });
+    await store.recordWebVital(vital);
+    await store.recordWebVital(vital);
+    assert.equal((await db.query('select samples from blog.web_vital_histogram')).rows[0].samples, 2);
+    assert.equal((await db.query("select has_table_privilege('anon', 'blog.web_vital_histogram', 'select') as allowed")).rows[0].allowed, false);
+    assert.equal((await db.query("select relrowsecurity from pg_class where oid = 'blog.web_vital_histogram'::regclass")).rows[0].relrowsecurity, true);
+  } finally { await db.close(); }
+});
 
 test('cover cache inventory is bounded, resumable, and ignores unrelated files', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'openblog-cover-inventory-'));
