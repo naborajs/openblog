@@ -100,6 +100,30 @@ class OpenBlogSubmitTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "article body is missing"):
             submit.validate_publication({"section": "news", "locations": []}, "")
 
+    def test_geography_review_requires_consistent_source_evidence(self):
+        sources = [{"url": "https://example.org/report"}, {"url": "https://example.org/map"}]
+        review = {"decision": "verified", "reason": "The report identifies the affected city and the map confirms it.",
+                  "source_urls": [sources[0]["url"], sources[1]["url"]]}
+        locations = [{"source_url": sources[1]["url"]}]
+        submit.validate_geography_review(review, sources, locations)
+        unlocated = {"decision": "unlocated", "reason": "The announcement describes a worldwide change without a specific place.",
+                     "source_urls": [sources[0]["url"]]}
+        submit.validate_geography_review(unlocated, sources, [])
+        for invalid, places in (
+            (None, []),
+            ({**review, "extra": True}, locations),
+            ({**review, "decision": []}, locations),
+            ({**review, "reason": "Too short"}, locations),
+            ({**review, "source_urls": [sources[0]["url"], sources[0]["url"]]}, locations),
+            ({**review, "source_urls": ["https://other.example/map"]}, locations),
+            ({**review, "source_urls": [sources[0]["url"]]}, locations),
+            (review, []),
+            (unlocated, locations),
+        ):
+            with self.subTest(review=invalid, locations=places):
+                with self.assertRaises(ValueError):
+                    submit.validate_geography_review(invalid, sources, places)
+
     def test_media_upload_uses_expected_multipart_fields_and_auth(self):
         data = b"verified JPEG test bytes"
         digest = hashlib.sha256(data).hexdigest()
