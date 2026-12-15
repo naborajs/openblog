@@ -148,13 +148,13 @@ function distinctCoverStories(articles, limit, excluded = []) {
   }
   return stories;
 }
-function editorialBanner(article, { kicker, action = 'Read story', headingTag = 'h2' } = {}) {
+function editorialBanner(article, { kicker, action = 'Read story', headingTag = 'h2', eager = false } = {}) {
   if (!hasVerifiedCover(article)) return '';
   const safeHeadingTag = ['h2', 'h3'].includes(headingTag) ? headingTag : 'h2';
   const sectionClass = article.section === 'news' ? ' editorial-banner-news' : '';
   const titleId = `editorial-feature-${article.slug}`;
   return `<article class="editorial-banner${sectionClass} reveal"><a class="editorial-banner-link" href="${href(article.slug)}" aria-labelledby="${e(titleId)}">
-    ${cover(article, 'editorial-banner-cover', true)}<div class="editorial-banner-copy"><p class="eyebrow">${e(kicker || 'Featured story')}</p>
+    ${cover(article, 'editorial-banner-cover', eager)}<div class="editorial-banner-copy"><p class="eyebrow">${e(kicker || 'Featured story')}</p>
       <div class="story-meta">${sectionLabel(article)}${article.topic ? `<span>${e(article.topic)}</span>` : ''}${time(article.published_at)}</div>
       <${safeHeadingTag} id="${e(titleId)}">${e(article.title)}</${safeHeadingTag}><p>${e(article.summary)}</p><span class="read-label">${e(action)} <span aria-hidden="true">↗</span></span>
     </div></a>${imageCredit(article.cover_credit)}</article>`;
@@ -538,7 +538,7 @@ export function blogIndex(articles, pagination, { popular = [], liked = [] } = {
         <a href="/find-out"><strong>Find out</strong><span>Follow a question and see where it leads.</span></a>
         <a href="/news"><strong>News</strong><span>Read reporting with sources and context.</span></a>
       </nav></details></header>
-    ${featured ? editorialBanner(featured, { kicker: 'Featured reading', action: 'Read this article' }) : ''}
+  ${featured ? editorialBanner(featured, { kicker: 'Featured reading', action: 'Read this article', eager: true }) : ''}
     ${articles.length && (popular.length || liked.length) ? `<nav class="blog-index-nav" aria-label="Browse blog collections">
       <a href="#recent-blogs">Recent</a>${popular.length ? '<a href="#popular-blogs">Popular</a>' : ''}${liked.length ? '<a href="#most-liked-blogs">Most liked</a>' : ''}
     </nav>` : ''}
@@ -612,7 +612,7 @@ export function listing(title, subtitle, articles, { search, topic, pagination, 
     ? sectionBanner(section, title, subtitle)
     : `<section class="page-heading entrance"><h1>${e(title)}</h1><p>${e(subtitle)}</p></section>`;
   return `${sectionIntro}
-  ${featured ? editorialBanner(featured, { kicker: `Featured in ${sections[section]?.title || title}`, action: 'Read this article' }) : ''}
+ ${featured ? editorialBanner(featured, { kicker: `Featured in ${sections[section]?.title || title}`, action: 'Read this article', eager: true }) : ''}
   ${search !== undefined ? `<form action="/search" class="results-search"><label class="visually-hidden" for="results-query">Search articles</label>
     <input type="search" id="results-query" name="q" value="${e(search)}" placeholder="Search articles…" maxlength="100">
     ${topic ? `<input type="hidden" name="topic" value="${e(topic)}">` : ''}<button class="button primary">Search</button>
