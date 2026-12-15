@@ -22,7 +22,7 @@ import { staticEncoding } from '../src/static-compression.mjs';
 import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs';
 import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
-import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
+import { hasVerifiedTunnelPhoto, tunnelDeckNeeds } from '../public/tunnel-photo-rights.js';
 
 test('RSS feeds escape and order content and expose separate public archives', async () => {
   const articles = [
@@ -719,6 +719,15 @@ test('news front page groups topical stories, credits photos, and suppresses exa
   assert.doesNotMatch(exploreWithPlace, /Mapped from the latest five news reports/);
   const londonPageTwo = newsIndex([londonNews], { page: 2, more: true }, { place: 'London' });
   assert.match(londonPageTwo, /href="\/news\?place=London&amp;page=3"/);
+});
+
+test('tunnel deck demand counts distinct covers and fills either section shortage', () => {
+  const covers = (prefix, count) => Array.from({ length: count }, (_, index) => ({ cover: prefix + index }));
+  assert.deepEqual(tunnelDeckNeeds(covers('news', 90), covers('blog', 30), 120), { news: false, blogs: false });
+  assert.deepEqual(tunnelDeckNeeds(covers('news', 20), covers('blog', 100), 120), { news: true, blogs: false });
+  assert.deepEqual(tunnelDeckNeeds(covers('news', 110), covers('blog', 10), 120), { news: false, blogs: true });
+  assert.deepEqual(tunnelDeckNeeds(covers('news', 90), covers('news', 90), 120), { news: true, blogs: true });
+  assert.deepEqual(tunnelDeckNeeds([], [], 160), { news: true, blogs: true });
 });
 
 test('the opt-in tunnel projection preserves photo metadata and pagination', async () => {
