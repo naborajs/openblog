@@ -138,6 +138,18 @@ Website software is released under the [MIT License](LICENSE). Production articl
 
 The homepage Earth illustration is original conceptual artwork, not a live satellite image. The demo's four editorial images were generated for OpenBlog and converted to grayscale to match the black-and-white interface. The sample teaching video and captions were also created for this demo. Production articles and their separately licensed media do not ship in this repository.
 
+## Brand assets
+
+The OpenBlog mark combines an open-page silhouette with connected facets. During review we
+compared it with interlocking diamonds and a radial network. The book made the publication
+more recognizable at header size, while the other concepts read as a generic link or a dense
+network at favicon size. The concepts were compared at 16, 40 and 128px, and the selected mark was checked in light and dark headers.
+
+Edit `public/mark.svg` and run `node scripts/build-favicon.mjs` to regenerate the ICO and
+512px organization logo. `node scripts/build-favicon.mjs --check` verifies both generated
+files and runs as part of `npm test`. The organization logo is referenced in the site's
+structured data following [Google's organization guidance](https://developers.google.com/search/docs/appearance/structured-data/organization).
+
 ## Repository workflow
 
 On the OpenBlog repository, stage and commit each changed file separately using the maintainer's Git identity, then push each commit individually.
