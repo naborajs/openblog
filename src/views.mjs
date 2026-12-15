@@ -128,13 +128,13 @@ function coverPreload(article, className) {
   if (!article) return '';
   const sources = coverVariantSources(article);
   if (!sources) return '';
-  return `<link rel="preload" as="image" href="${e(article.cover_url)}" imagesrcset="${e(sources)}" imagesizes="${e(coverSizes(className))}" fetchpriority="high">`;
+  return `<link rel="preload" as="image" href="${e(coverPoster(article, 720))}" imagesrcset="${e(sources)}" imagesizes="${e(coverSizes(className))}" fetchpriority="high">`;
 }
 
 function cover(article, className = '', eager = false) {
   const sources = coverVariantSources(article);
   const media = article.cover_url
-    ? `<img src="${e(article.cover_url)}"${sources ? ` srcset="${e(sources)}" sizes="${e(coverSizes(className))}"` : ''} alt="${e(article.cover_alt)}" ${eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" width="1200" height="675">`
+    ? `<img src="${e(coverPoster(article, 720))}"${sources ? ` srcset="${e(sources)}" sizes="${e(coverSizes(className))}" data-cover-original="${e(article.cover_url)}"` : ''} alt="${e(article.cover_alt)}" ${eager ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" width="1200" height="675">`
     : '<div class="cover-placeholder"><span>Photo unavailable</span></div>';
   return `<div class="cover ${className}">${media}</div>`;
 }
