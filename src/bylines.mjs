@@ -19,6 +19,7 @@ export function readBylinePath(path) {
 
 export function bylineEntity(name, origin) {
   const path = bylinePath(name);
-  if (!path) return null;
-  return { '@type': name === 'OpenBlog Editorial' ? 'Organization' : 'Person', name, url: new URL(path, origin).href };
+  if (typeof name !== 'string' || !name.trim() || name.length > 120 || !name.isWellFormed()) return null;
+  return { '@type': name === 'OpenBlog Editorial' ? 'Organization' : 'Person', name,
+    ...(path ? { url: new URL(path, origin).href } : {}) };
 }
