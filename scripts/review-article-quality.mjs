@@ -8,7 +8,9 @@ const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // These signals prioritize editorial review. They do not establish factual accuracy.
 export function articleQualitySignals(article) {
   const body = typeof article?.body === 'string' ? article.body : '';
-  const blocks = body.split(/\n\s*\n/).map((block) => block.trim()).filter(Boolean);
+  const tokens = marked.lexer(body);
+  // Review prose and headings separately from code, tables, lists and quotations.
+  const blocks = tokens.filter((token) => token.type === 'paragraph').map((token) => token.text.trim());
   const seen = new Map();
   const repeated = [];
   let repeatedWords = 0;
@@ -23,8 +25,8 @@ export function articleQualitySignals(article) {
     }
   }
   const headings = new Map();
-  for (const match of body.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) {
-    const heading = match[1].trim().toLowerCase();
+  for (const token of tokens.filter((item) => item.type === 'heading')) {
+    const heading = token.text.trim().toLowerCase();
     headings.set(heading, (headings.get(heading) ?? 0) + 1);
   }
   const repeatedHeadings = [...headings].filter(([, count]) => count > 1)
@@ -49,7 +51,7 @@ export function articleQualitySignals(article) {
   }
   const unresolved = new Set();
   // Markdown code blocks and inline code are tokenized separately from prose.
-  marked.walkTokens(marked.lexer(body), (token) => {
+  marked.walkTokens(tokens, (token) => {
     if (token.type !== 'text' || token.tokens) return;
     for (const match of token.text.matchAll(/(?<![!\\])\[(\d{1,3})\](?!\()/g)) {
       const index = Number(match[1]);
