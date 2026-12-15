@@ -17,6 +17,7 @@ export function staticEncoding(header = '') {
   const quality = (name) => qualities.get(name) ?? qualities.get('*') ?? 0;
   const br = quality('br');
   const gz = quality('gzip');
+  if ((qualities.get('identity') ?? 0) > Math.max(br, gz)) return null;
   return br > 0 && br >= gz ? 'br' : gz > 0 ? 'gzip' : null;
 }
 
