@@ -11,9 +11,13 @@ const tagLevel = (node) => /^h[1-6]$/.test(node.tagName ?? '') ? Math.max(2, Num
 const escapePattern = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const ignoredTerms = new Set(['about', 'overview', 'summary', 'introduction', 'conclusion', 'news', 'update', 'guide', 'tutorial', 'article', 'everything']);
 
+// A final period can end a sentence, while dots within identifiers remain significant.
+const topicStart = '(?<![\\p{L}\\p{N}_+#.-])';
+const topicEnd = '(?![\\p{L}\\p{N}_+#-]|\\.(?=[\\p{L}\\p{N}_+#-]))';
+
 export function topicMatches(text, term) {
   if (!term) return false;
-  return new RegExp('(?<![\\p{L}\\p{N}_+#.-])' + escapePattern(term) + '(?![\\p{L}\\p{N}_+#.-])', 'iu').test(text);
+  return new RegExp(topicStart + escapePattern(term) + topicEnd, 'iu').test(text);
 }
 
 export function definitionTopic(title) {
@@ -54,7 +58,7 @@ function connectParagraphs(document, candidates, currentSlug) {
   const alternatives = [...terms].filter(([, slug]) => slug && !usedSlugs.has(slug))
     .map(([term]) => term).sort((a, b) => b.length - a.length).map(escapePattern);
   if (!alternatives.length) return;
-  const matching = new RegExp('(?<![\\p{L}\\p{N}_+#.-])(?:' + alternatives.join('|') + ')(?![\\p{L}\\p{N}_+#.-])', 'giu');
+  const matching = new RegExp(topicStart + '(?:' + alternatives.join('|') + ')' + topicEnd, 'giu');
   let added = 0;
   function visit(node, inParagraph = false) {
     if (['a', 'code', 'pre', 'blockquote'].includes(node.tagName) || added >= 12) return;
