@@ -1,3 +1,5 @@
+import { readBylinePath } from './bylines.mjs';
+
 const publication = 'OpenBlog';
 const archives = new Set(['/news', '/blogs', '/teaching', '/find-out']);
 const articleTypes = new Set(['Article', 'NewsArticle', 'BlogPosting']);
@@ -47,7 +49,7 @@ export function buildPageSeo({ origin, path, title, description, image, imageAlt
   canonical.pathname = requested.pathname;
   const place = canonical.pathname === '/news' ? (requested.searchParams.get('place') || '').trim().slice(0, 120) : '';
   if (place) canonical.searchParams.set('place', place);
-  const archive = archives.has(canonical.pathname);
+  const archive = archives.has(canonical.pathname) || Boolean(readBylinePath(canonical.pathname));
   const page = archive ? Number(requested.searchParams.get('page')) : 1;
   const isPaged = Number.isSafeInteger(page) && page > 1 && page <= 10_000;
   if (isPaged) canonical.searchParams.set('page', String(page));
