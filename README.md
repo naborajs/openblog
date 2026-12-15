@@ -25,6 +25,11 @@ The media audit checks API pagination, required alt text, photo-rights records, 
 
 The final audit JSON includes `articleMedia.storyGeography.researchQueue` for news lacking complete, source-backed place context. Each entry links to the public article and its API detail. An editor or research agent can review the cited sources and verify the place, coordinates, country and context before proposing an authorized update. Some reports have no specific geographic location; leave those unlocated. The audit performs no writes.
 
+`articleMedia.coverReviewQueue` lists every article needing cover review, with
+reasons and links to the article and API detail. Reused covers and external
+images are review signals. Check their relevance and rights before replacing
+them with a verified, appropriately licensed photo.
+
 For a smaller, resumable review, run `npm run audit:places -- --origin https://blog.naborajs.me --limit 5`. This reads each news detail and returns its cited sources and a `nextCursor`. Pass that value with `--cursor PAGE:OFFSET` to continue. Each run scans at most five pages. New publications can shift page positions, so deduplicate by slug when resuming. A structurally complete record still needs editorial verification of the source and location. The command never changes articles.
 
 ## Host on a VPS
