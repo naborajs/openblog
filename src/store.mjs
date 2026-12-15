@@ -4,6 +4,7 @@ import { demoArticles } from './demo.mjs';
 import { validByline } from './bylines.mjs';
 import { minimumIndexedTopicArticles, validTopic } from './topics.mjs';
 import { definitionTopic, topicMatches } from './connections.mjs';
+import { RequestError } from './content.mjs';
 
 const articleFields = [
   'section', 'title', 'topic', 'summary', 'body', 'cover_url', 'cover_alt',
@@ -412,8 +413,16 @@ export function createStore(databaseUrl, existingPool) {
     },
     async publishFromAgent(secret, draftId) {
       if (!pool) return null;
-      const published = await withIdentity(null, async (client) => (await client.query(
-        'select * from blog.publish_agent_draft($1, $2)', [hashKey(secret), draftId])).rows[0] ?? null);
+      let published;
+      try {
+        published = await withIdentity(null, async (client) => (await client.query(
+          'select * from blog.publish_agent_draft($1, $2)', [hashKey(secret), draftId])).rows[0] ?? null);
+      } catch (error) {
+        if (error.code === '23514' && error.constraint === 'agent_unique_prose') {
+          throw new RequestError(422, 'Remove repeated substantial paragraphs before publishing.');
+        }
+        throw error;
+      }
       if (published) invalidateCatalog();
       return published;
     },
