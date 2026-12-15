@@ -379,6 +379,15 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         res.setHeader('Allow', 'GET, HEAD, POST, PATCH');
         throw new RequestError(405, 'Method not allowed.');
       }
+      if ((method === 'GET' || method === 'HEAD') && path.endsWith('/')) {
+        const cleanPath = path.replace(/\/+$/, '') || '/';
+        const publicPath = basePages.some((page) => cleanPath === '/' + page) ||
+          (cleanPath.startsWith('/articles/') && isSlug(cleanPath.slice('/articles/'.length)));
+        if (cleanPath !== path && publicPath) {
+          res.writeHead(308, { Location: cleanPath + url.search });
+          return res.end();
+        }
+      }
       if (method === 'PATCH' && !path.startsWith('/api/v1/')) {
         res.setHeader('Allow', 'GET, HEAD, POST');
         throw new RequestError(405, 'Method not allowed.');
