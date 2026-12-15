@@ -12,6 +12,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { parseFragment } from 'parse5';
 import sharp from 'sharp';
 import { createAuth } from '../src/auth.mjs';
+import { bylineEntity, bylinePath, readBylinePath } from '../src/bylines.mjs';
 import { buildRssFeed } from '../src/feeds.mjs';
 import { definitionTopic, topicMatches } from '../src/connections.mjs';
 import { agentCoverInput, agentArticlePatchInput, articleInput } from '../src/content.mjs';
@@ -25,6 +26,35 @@ import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs
 import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto, tunnelDeckNeeds } from '../public/tunnel-photo-rights.js';
+
+test('public byline URLs round trip and reject unsafe names', () => {
+  for (const name of ['OpenBlog Editorial', 'José O’Neil', 'A & B']) {
+    assert.equal(readBylinePath(bylinePath(name)), name);
+  }
+  for (const name of ['..', 'A/B', 'A\\B', ' bad', '\ud800', 'A\nB']) assert.equal(bylinePath(name), null);
+  assert.equal(readBylinePath('/authors/%E0%A4'), null);
+  assert.equal(bylineEntity('OpenBlog Editorial', 'https://blog.example')['@type'], 'Organization');
+});
+
+test('byline archives paginate, use canonical metadata and appear in the sitemap', async (t) => {
+  const name = 'A & B';
+  const item = { slug: 'example', title: 'Example', summary: 'A report', section: 'news', topic: 'World',
+    author_name: name, published_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-02T00:00:00Z' };
+  const store = { ...createStore(), demo: false,
+    articlesByByline: async (credit, { offset }) => credit === name ? (offset ? [item] : Array(13).fill(item)) : [],
+    publicBylines: async () => [{ name, updated_at: item.updated_at }], sitemap: async () => [] };
+  const app = createApp({ store, auth: null, origin: 'https://blog.example' });
+  const base = await listen(app);
+  t.after(() => close(app));
+  const path = bylinePath(name);
+  const html = await (await fetch(base + path + '?page=2')).text();
+  assert.match(html, /Articles by A &amp; B/);
+  assert.match(html, /canonical" href="https:\/\/blog.example\/authors\/A%20%26%20B\?page=2"/);
+  assert.match(html, /CollectionPage/);
+  assert.match(await (await fetch(base + '/sitemap.xml')).text(), /\/authors\/A%20%26%20B/);
+  assert.equal((await fetch(base + '/authors/unknown')).status, 404);
+  assert.equal((await fetch(base + '/authors/%2F')).status, 404);
+});
 
 test('web vitals accept only bounded anonymous measurements and estimate p75', () => {
   const input = { metric: 'LCP', page: 'article', device: 'mobile', value: 2100 };
@@ -1811,6 +1841,11 @@ test('ranked search prefers title matches, filters drafts, and uses the publishe
       to_tsvector('english'::regconfig, coalesce(title, '') || ' ' || coalesce(topic, '') || ' ' ||
         coalesce(summary, '') || ' ' || coalesce(body, '')) @@ websearch_to_tsquery('english', 'database migration')`);
     assert.match(plan.rows.map((row) => row['QUERY PLAN']).join('\n'), /posts_published_search/);
+    await db.exec("update blog.posts set author_name = 'Public Credit' where slug in ('title', 'body', 'hidden')");
+    await db.exec(await readFile(new URL('../supabase/migrations/202612160001_byline_archive_index.sql', import.meta.url), 'utf8'));
+    assert.deepEqual((await store.articlesByByline('Public Credit')).map(({ slug }) => slug), ['body', 'title']);
+    assert.deepEqual((await store.articlesByByline('Public Credit', { limit: 1, offset: 1 })).map(({ slug }) => slug), ['title']);
+    assert.deepEqual((await store.publicBylines()).map(({ name }) => name), ['Public Credit']);
   } finally { await db.close(); }
 });
 
