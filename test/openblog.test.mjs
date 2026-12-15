@@ -1486,3 +1486,28 @@ test('topic links match sentence endings without splitting identifiers', () => {
   assert.match(html, /href="\/articles\/node-js"/);
   assert.doesNotMatch(html, /href="\/articles\/node"/);
 });
+
+test('ranked search prefers title matches, filters drafts, and uses the published index', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create schema blog;
+      create table blog.posts (slug text, title text, summary text, section text, topic text, body text,
+        cover_url text, cover_alt text, cover_credit jsonb, video_url text, sources jsonb, locations jsonb,
+        author_name text, published_at timestamptz, updated_at timestamptz, status text);
+      insert into blog.posts (slug, title, summary, section, topic, body, locations, published_at, status) values
+        ('title', 'Database migration', 'Intro', 'teaching', 'SQL', 'A guide', '[]', '2026-01-01', 'published'),
+        ('body', 'Release notes', 'Intro', 'news', 'Software', 'Database migration details', '[]', '2026-02-01', 'published'),
+        ('hidden', 'Database migration', 'Intro', 'news', 'SQL', 'Private draft', '[]', '2026-03-01', 'draft');`);
+    await db.exec(await readFile(new URL('../supabase/migrations/202612150001_article_search.sql', import.meta.url), 'utf8'));
+    const store = createStore(null, db);
+    assert.deepEqual((await store.articles({ search: 'database migration' })).map(({ slug }) => slug), ['title', 'body']);
+    assert.deepEqual((await store.articles({ search: 'database migration', section: 'news' })).map(({ slug }) => slug), ['body']);
+    assert.deepEqual((await store.articles({ search: 'migratio' })).map(({ slug }) => slug), ['title']);
+    assert.deepEqual(await store.articles({ search: 'database migration', limit: 1, offset: 2 }), []);
+    await db.exec('set enable_seqscan = off');
+    const plan = await db.query(`explain select slug from blog.posts where status = 'published' and
+      to_tsvector('english'::regconfig, coalesce(title, '') || ' ' || coalesce(topic, '') || ' ' ||
+        coalesce(summary, '') || ' ' || coalesce(body, '')) @@ websearch_to_tsquery('english', 'database migration')`);
+    assert.match(plan.rows.map((row) => row['QUERY PLAN']).join('\n'), /posts_published_search/);
+  } finally { await db.close(); }
+});
