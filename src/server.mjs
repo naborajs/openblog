@@ -18,7 +18,7 @@ import { themeInitHash } from './theme-init.mjs';
 import { minimumIndexedTopicArticles, readTopicPath, topicPath } from './topics.mjs';
 import { parseVital } from './web-vitals.mjs';
 import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
-import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, verifiedLocations } from './views.mjs';
+import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, topicDirectory, verifiedLocations } from './views.mjs';
 
 const publication = 'OpenBlog';
 const description = 'Follow current news, explore practical blogs, and learn through connected explanations.';
@@ -27,7 +27,7 @@ const feeds = new Map([
   ['/news/rss.xml', { title: 'OpenBlog News', homePath: '/news', description: 'Latest news and reporting from OpenBlog.', filters: { section: 'news' } }],
   ['/blogs/rss.xml', { title: 'OpenBlog Blogs', homePath: '/blogs', description: 'Latest guides, explainers and essays from OpenBlog.', filters: { blogOnly: true } }],
 ]);
-const basePages = ['', 'blogs', ...Object.keys(sections), 'about', 'policy', 'privacy', 'disclaimer', 'terms', 'contact', 'api'];
+const basePages = ['', 'blogs', 'topics', ...Object.keys(sections), 'about', 'policy', 'privacy', 'disclaimer', 'terms', 'contact', 'api'];
 const staticTypes = {
   '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
@@ -857,6 +857,10 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           schema: { '@context': 'https://schema.org', '@type': 'WebSite', name: publication, url: origin, description },
         });
       }
+      if (path === '/topics') {
+        return html({ title: 'Browse topics', description: 'Explore OpenBlog topics across news, teaching and articles.',
+          content: topicDirectory(await store.publicTopics()) });
+      }
       const topicArchive = readTopicPath(path);
       if (topicArchive) {
         const { section, topic } = topicArchive;
@@ -872,8 +876,10 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const description = 'Published ' + sections[section].title.toLowerCase() + ' articles about ' + topic + '.';
         return html({ title, description, path: canonical + (page > 1 ? '?page=' + page : ''),
           noindex: page === 1 && rows.length < minimumIndexedTopicArticles,
-          content: listing(title, description, rows.slice(0, pageSize),
-            { path: canonical, pagination: { page, more: rows.length > pageSize } }) });
+          content: `<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/topics">Topics</a><span>/</span>
+            <a href="/topics#topics-${escape(section)}">${escape(sections[section].title)}</a></nav>` +
+            listing(title, description, rows.slice(0, pageSize),
+              { path: canonical, pagination: { page, more: rows.length > pageSize } }) });
       }
       const byline = readBylinePath(path);
       if (byline) {
