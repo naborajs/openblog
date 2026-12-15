@@ -75,7 +75,7 @@ ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</scri
 </header>
 <div class="shell">
   <main id="main" class="main" tabindex="-1">${content}</main>
-  <footer class="footer"><span>OpenBlog</span><div><a href="/about">About</a><a href="/policy">Editorial policy</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/disclaimer">Disclaimer</a><a href="/contact">Contact</a><a href="/feed.xml">RSS</a><a href="https://naborajs.me/">Naboraj’s website</a></div></footer>
+  <footer class="footer"><span>OpenBlog</span><div><a href="/topics">Topics</a><a href="/about">About</a><a href="/policy">Editorial policy</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/disclaimer">Disclaimer</a><a href="/contact">Contact</a><a href="/feed.xml">RSS</a><a href="https://naborajs.me/">Naboraj’s website</a></div></footer>
 </div>
 <dialog class="search-dialog" closedby="any" aria-labelledby="search-title">
 <form action="/search" class="search-dialog-body"><label id="search-title" for="global-search">Search OpenBlog</label>
@@ -646,6 +646,21 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
         ${headlines.map(newsBrief).join('')}
       </section>` : ''}
     </section>${shelves}<section class="news-card-grid news-loaded-grid" data-edition-feed aria-label="More news"></section>` : emptyArticles}${pager('/news', pageParams, pagination)}`;
+}
+
+export function topicDirectory(topics) {
+  const groups = Object.entries(sections).map(([section, info]) => ({
+    section, info, topics: topics.filter((item) => item.section === section && topicPath(section, item.topic)),
+  })).filter((group) => group.topics.length);
+  return `<header class="page-heading entrance"><h1>Browse topics</h1>
+    <p>Explore subjects with at least three published articles, grouped by section.</p></header>
+    ${groups.length ? `<nav class="breadcrumbs" aria-label="Topic sections">${groups.map(({ section, info }) =>
+      `<a href="#topics-${e(section)}">${e(info.title)}</a>`).join('<span>/</span>')}</nav>
+      ${groups.map(({ section, info, topics: entries }) => `<section class="topic-directory" id="topics-${e(section)}">
+        <div class="section-head"><h2>${e(info.title)}</h2></div><ul class="topic-directory-list">
+        ${entries.map((entry) => `<li><a href="${e(topicPath(section, entry.topic))}"><strong>${e(entry.topic)}</strong>
+          <span>${Number(entry.article_count).toLocaleString('en')} articles</span></a></li>`).join('')}</ul></section>`).join('')}`
+      : '<div class="empty"><h2>No topic collections yet</h2><p>Browse <a href="/news">News</a> or <a href="/blogs">Blogs</a> for published stories.</p></div>'}`;
 }
 
 export function listing(title, subtitle, articles, { search, topic, pagination, path, section } = {}) {
