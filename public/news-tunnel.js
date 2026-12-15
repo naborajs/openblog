@@ -91,9 +91,9 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     }
   }
 
-  function prepare(stories, forWebGL = false) {
+  function prepare(stories, forWebGL = false, retain = false, highPriority = true) {
     const covers = new Set(stories.map((story) => story.cover).filter(Boolean));
-    for (const key of textures.keys()) if (!covers.has(key)) textures.delete(key);
+    if (!retain) for (const key of textures.keys()) if (!covers.has(key)) textures.delete(key);
     for (const [index, src] of [...covers].entries()) {
       if (textures.has(src)) continue;
       const img = new Image();
@@ -102,13 +102,22 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
         img.crossOrigin = 'anonymous';
       }
       img.decoding = 'async';
-      img.fetchPriority = index < 2 ? 'high' : 'auto';
+      img.fetchPriority = highPriority && index < 2 ? 'high' : 'auto';
       img.src = resolved;
       const texture = { img, readyAt: Infinity, decoded: null };
       texture.decoded = img.decode().then(() => {
         if (img.naturalWidth > 0) texture.readyAt = performance.now();
       }, () => {});
       textures.set(src, texture);
+    }
+  }
+
+  async function prepareFlight(stories, forWebGL) {
+    textures.clear();
+    // Yield between batches so image setup leaves scrolling and input responsive.
+    for (let start = 0; start < stories.length; start += 8) {
+      prepare(stories.slice(start, start + 8), forWebGL, true, start === 0);
+      if (start + 8 < stories.length) await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
 
@@ -347,8 +356,8 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
       }
     }
     if (!activeStories.length) { running = false; return; }
-    prepare(activeStories.slice(0, deckLimit), !fullArchive && !webglDisabled);
     const clockModule = import('./tunnel-clock.js?v=native-lens-recovery-20261215').catch(() => null);
+    await prepareFlight(activeStories.slice(0, deckLimit), !fullArchive && !webglDisabled);
     await warmFrame(fullArchive ? 24 : introSoftTarget(deckLimit), deckLimit);
     // Freeze the intro deck before playback so a late decode cannot move or repeat a tile.
     const decoded = [...textures.values()]
