@@ -292,6 +292,9 @@ test('responsive cover preloads match the image candidates and skip external cov
   assert.ok(preload && image);
   assert.equal(preload[1], image[1]);
   assert.equal(preload[2], image[2]);
+  assert.ok(page.includes('href="/cover-variant/720/' + hash + '-cover.jpg"'));
+  assert.ok(page.includes('src="/cover-variant/720/' + hash + '-cover.jpg"'));
+  assert.ok(page.includes('data-cover-original="/media/' + hash + '-cover.jpg"'));
   assert.doesNotMatch(render({ ...lead, cover_url: 'https://example.org/cover.jpg' }), /<link rel="preload" as="image"/);
 });
 
