@@ -247,6 +247,13 @@ export function createStore(databaseUrl, existingPool) {
         where p.status = 'published' and ${filter}
         order by ${order} desc, p.published_at desc, p.slug limit 3`)).rows;
     },
+    async articlesByByline(name, { limit = 12, offset = 0 } = {}) {
+      if (!pool) return demoArticles.filter((article) => article.author_name === name).slice(offset, offset + limit);
+      return (await pool.query(`select slug, title, summary, section, topic, cover_url, cover_alt, cover_credit,
+        video_url, sources, locations, author_name, published_at, updated_at
+        from blog.posts where status = 'published' and author_name = $1
+        order by published_at desc, slug limit $2 offset $3`, [name, limit, offset])).rows;
+    },
     async article(slug) {
       if (!pool) return demoArticles.find((article) => article.slug === slug);
       const result = await pool.query(
