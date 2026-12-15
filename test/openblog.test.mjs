@@ -13,7 +13,7 @@ import sharp from 'sharp';
 import { createAuth } from '../src/auth.mjs';
 import { definitionTopic, topicMatches } from '../src/connections.mjs';
 import { agentCoverInput, agentArticlePatchInput, articleInput } from '../src/content.mjs';
-import { buildNewsSitemap } from '../src/seo.mjs';
+import { buildNewsSitemap, buildPageSeo } from '../src/seo.mjs';
 import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
 import { staticEncoding } from '../src/static-compression.mjs';
@@ -21,6 +21,24 @@ import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs
 import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
+
+test('filtered news preserves its canonical page and internal search stays out of the index', () => {
+  const options = { origin: 'https://blog.naborajs.me', title: 'News', description: 'News reports.', demo: false };
+  const filtered = buildPageSeo({ ...options, path: '/news?utm_source=example&page=2&place=New%20Delhi' });
+  assert.equal(filtered.absolute, 'https://blog.naborajs.me/news?place=New+Delhi&page=2');
+  assert.equal(filtered.indexable, false);
+  assert.equal(filtered.followOnly, true);
+  const page = layout({ origin: options.origin, demo: false }, { ...options, path: '/news?place=London', content: '' });
+  assert.match(page, /name="robots" content="noindex,follow"/);
+  const search = buildPageSeo({ ...options, path: '/search?q=private+query&page=2' });
+  assert.equal(search.absolute, 'https://blog.naborajs.me/search');
+  assert.equal(search.indexable, false);
+  assert.equal(search.followOnly, true);
+  const archive = buildPageSeo({ ...options, path: '/news?page=2&utm_source=example' });
+  assert.equal(archive.absolute, 'https://blog.naborajs.me/news?page=2');
+  assert.equal(archive.indexable, true);
+  assert.equal(buildPageSeo({ ...options, path: '/news?place=London', demo: true }).followOnly, false);
+});
 
 test('responsive cover preloads match the image candidates and skip external covers', () => {
   const hash = 'a'.repeat(64);
