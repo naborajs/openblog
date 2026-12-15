@@ -142,6 +142,16 @@ Generative AI rows are grouped by page. Google does not provide query-level
 breakdowns or average position for this scope, so those fields are `null`.
 The ordinary search scope continues to report page/query rows and position.
 
+### Reviewing article quality
+
+Run `npm run audit:quality -- --origin https://blog.naborajs.me --max-articles 20`
+to inspect a bounded batch of published articles. Pass the returned
+`nextCursor` with `--cursor PAGE:OFFSET` to continue. Requests are read-only
+and paced. The queue flags repeated paragraphs or headings and missing
+summaries or sources for editorial review. A flag does not establish an error,
+and an unflagged article may still need fact-checking. Opinions and personal
+accounts may legitimately have no external sources.
+
 ### Researching cover photographs
 
 The candidate finder searches Wikimedia Commons for landscape JPEGs with
