@@ -11,6 +11,7 @@ import { sections } from './demo.mjs';
 import { uploadCoverImage } from './media.mjs';
 import { createStore } from './store.mjs';
 import { buildNewsSitemap } from './seo.mjs';
+import { compressedStaticFile, staticEncoding } from './static-compression.mjs';
 import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, verifiedLocations } from './views.mjs';
 
@@ -89,6 +90,20 @@ async function serveAsset(request, response, path, mediaDirectory) {
   const contentAddressed = /\/(?:[a-f0-9]{64}-cover|commons-[a-f0-9]{64}-cover)\.(?:jpe?g|png|webp)$/i.test(path);
   const headers = { 'Content-Type': type, 'Content-Length': info.size,
     'Cache-Control': contentAddressed ? 'public, max-age=31536000, immutable' : 'public, max-age=3600' };
+  if (/\.(?:css|js)$/i.test(path) && info.size <= 256 * 1024) {
+    headers.Vary = 'Accept-Encoding';
+    const encoding = staticEncoding(request.headers['accept-encoding']);
+    if (encoding) {
+      const compressed = await compressedStaticFile(file, info, encoding).catch(() => null);
+      if (compressed) {
+        headers['Content-Encoding'] = encoding;
+        headers['Content-Length'] = compressed.length;
+        response.writeHead(200, headers);
+        response.end(request.method === 'HEAD' ? undefined : compressed);
+        return true;
+      }
+    }
+  }
   let options;
   if (path.endsWith('.mp4')) {
     headers['Accept-Ranges'] = 'bytes';
