@@ -49,7 +49,7 @@ ${seo.displayImage ? `<meta property="og:image" content="${e(seo.displayImage)}"
 ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e(seo.imageAlt)}">` : ''}
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script src="/theme.js"></script>
-<link rel="stylesheet" href="/styles.css?v=editorial-grid-20261215"><script defer src="/interactions.js?v=archive-flight"></script>
+<link rel="stylesheet" href="/styles.css?v=motion-contrast-20261215"><script defer src="/interactions.js?v=archive-flight"></script>
 ${active === 'home' ? '<link rel="modulepreload" href="/tunnel-clock.js"><script type="module" src="/news-globe.js?v=verified-photo-rights-20261213"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
@@ -153,7 +153,7 @@ function editorialBanner(article, { kicker, action = 'Read story', headingTag = 
   const safeHeadingTag = ['h2', 'h3'].includes(headingTag) ? headingTag : 'h2';
   const sectionClass = article.section === 'news' ? ' editorial-banner-news' : '';
   const titleId = `editorial-feature-${article.slug}`;
-  return `<article class="editorial-banner${sectionClass} reveal"><a class="editorial-banner-link" href="${href(article.slug)}" aria-labelledby="${e(titleId)}">
+  return `<article class="editorial-banner${sectionClass} reveal"><a class="editorial-banner-link" href="${href(article.slug)}">
     ${cover(article, 'editorial-banner-cover', eager)}<div class="editorial-banner-copy"><p class="eyebrow">${e(kicker || 'Featured story')}</p>
       <div class="story-meta">${sectionLabel(article)}${article.topic ? `<span>${e(article.topic)}</span>` : ''}${time(article.published_at)}</div>
       <${safeHeadingTag} id="${e(titleId)}">${e(article.title)}</${safeHeadingTag}><p>${e(article.summary)}</p><span class="read-label">${e(action)} <span aria-hidden="true">↗</span></span>
