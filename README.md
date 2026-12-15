@@ -25,6 +25,8 @@ The media audit checks API pagination, required alt text, photo-rights records, 
 
 The final audit JSON includes `articleMedia.storyGeography.researchQueue` for news lacking complete, source-backed place context. Each entry links to the public article and its API detail. An editor or research agent can review the cited sources and verify the place, coordinates, country and context before proposing an authorized update. Some reports have no specific geographic location; leave those unlocated. The audit performs no writes.
 
+For a smaller, resumable review, run `npm run audit:places -- --origin https://blog.naborajs.me --limit 5`. This reads each news detail and returns its cited sources and a `nextCursor`. Pass that value with `--cursor PAGE:OFFSET` to continue. Each run scans at most five pages. New publications can shift page positions, so deduplicate by slug when resuming. A structurally complete record still needs editorial verification of the source and location. The command never changes articles.
+
 ## Host on a VPS
 
 1. Apply the checked-in SQL in `supabase/migrations/` to your self-hosted Supabase database as a migration administrator. If multiple apps share the database, add each migration to the team's ordered production migration history. The reader report table is write-only to the limited OpenBlog runtime login; public users cannot read or manage reports.
