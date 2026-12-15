@@ -568,6 +568,20 @@ async function auditArticleMedia() {
   if (duplicateGroups.length) warnings.push({ kind: 'reused-cover-images', groups: duplicateGroups.length,
     articles: articlesUsingDuplicateCovers, samples: duplicateGroups.slice(0, 5).map(([path, slugs]) => ({ path, count: slugs.length, slugs: slugs.slice(0, 6) })) });
   if (externalCovers.length) warnings.push({ kind: 'external-cover-images', count: externalCovers.length, sampleSlugs: externalCovers.slice(0, 8) });
+  const coverReasons = new Map();
+  const markCover = (slugs, reason) => {
+    for (const slug of slugs) coverReasons.set(slug, [...(coverReasons.get(slug) ?? []), reason]);
+  };
+  markCover(missingCover, 'missing-cover');
+  markCover(invalidAlt, 'invalid-alt');
+  markCover(incompleteRights, 'incomplete-rights');
+  markCover(externalCovers, 'external-cover');
+  for (const [, slugs] of duplicateGroups) markCover(slugs, 'reused-cover');
+  const coverReviewQueue = articles.filter((article) => coverReasons.has(article.slug)).map((article) => ({
+    slug: article.slug, title: article.title, reasons: coverReasons.get(article.slug),
+    articleUrl: new URL('/articles/' + encodeURIComponent(article.slug), origin).href,
+    detailUrl: new URL('/api/v1/articles/' + encodeURIComponent(article.slug), origin).href,
+  }));
   return {
     publishedArticles: articles.length,
     storyGeography: {
@@ -596,6 +610,7 @@ async function auditArticleMedia() {
     articlesUsingReusedCovers: articlesUsingDuplicateCovers,
     externalCovers: externalCovers.length,
     brokenCoverAssets: coverChecks.filter((result) => result.error || ![200, 206].includes(result.status) || !/^image\//i.test(result.contentType || '')).length,
+    coverReviewQueue,
     warnings,
   };
 }
