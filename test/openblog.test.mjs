@@ -22,6 +22,21 @@ import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } fr
 import { distributeRings } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
 
+test('responsive cover preloads match the image candidates and skip external covers', () => {
+  const hash = 'a'.repeat(64);
+  const lead = { ...editorialFixture('preload-news', `/media/${hash}-cover.jpg`), section: 'news' };
+  const render = (preloadCover) => layout({ origin: 'https://blog.naborajs.me', demo: false }, {
+    title: 'OpenBlog', description: 'News and guides.', path: '/', active: 'home', preloadCover, content: home([], [preloadCover]),
+  });
+  const page = render(lead);
+  const preload = /<link rel="preload" as="image"[^>]*imagesrcset="([^"]+)" imagesizes="([^"]+)" fetchpriority="high">/.exec(page);
+  const image = /class="cover home-feature-cover"><img[^>]*srcset="([^"]+)" sizes="([^"]+)"/.exec(page);
+  assert.ok(preload && image);
+  assert.equal(preload[1], image[1]);
+  assert.equal(preload[2], image[2]);
+  assert.doesNotMatch(render({ ...lead, cover_url: 'https://example.org/cover.jpg' }), /<link rel="preload" as="image"/);
+});
+
 const alice = { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', email: 'alice@example.test' };
 const ed = { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', email: 'editor@example.test' };
 const extra = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', email: 'extra@example.test' };
