@@ -855,3 +855,116 @@ function drawHands(
 }
 
 export default LensClock
+
+// The intro only needs a live, non-interactive clock. Mount it directly so the
+// introductory scene can share the dial renderer without shipping React.
+export function mountNativeLensClock(element: HTMLElement): () => void {
+  const size = 260
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const root = document.createElement("div")
+  root.setAttribute("role", "img")
+  root.setAttribute("aria-label", `Live clock showing local time in ${timeZone || "your time zone"}`)
+  Object.assign(root.style, { position: "relative", width: `${size}px`, height: `${size}px`, flex: "none", touchAction: "manipulation" })
+  const glCanvas = document.createElement("canvas")
+  const handsCanvas = document.createElement("canvas")
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  const W = Math.max(2, Math.round(size * dpr))
+  const R = W * DIAL
+  for (const canvas of [glCanvas, handsCanvas]) {
+    canvas.width = W
+    canvas.height = W
+    canvas.setAttribute("aria-hidden", "true")
+    Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", display: "block" })
+    root.append(canvas)
+  }
+  handsCanvas.style.pointerEvents = "none"
+  element.append(root)
+
+  const source = document.createElement("canvas")
+  const want = Math.min(2048, Math.max(512, 2 * R * 1.2))
+  const texN = Math.pow(2, Math.ceil(Math.log2(want)))
+  paintSource(source, texN)
+  let gl = initGL(glCanvas, source)
+  const hctx = handsCanvas.getContext("2d")
+  const ink = parseColor("#fbf7eb")
+  const accent = parseColor("#f22a0c")
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+  const t0 = performance.now()
+  let raf = 0
+  let disposed = false
+  let fallbackPainted = false
+  let parts: Parts | null = null
+
+  const frame = (now: number) => {
+    raf = 0
+    if (disposed || document.visibilityState === "hidden" || !hctx) return
+    const ms = Date.now()
+    const key = Math.floor(ms / 1000)
+    if (!parts || parts.key !== key) parts = partsAt(ms, timeZone)
+    const fraction = ((ms % 1000) + 1000) % 1000 / 1000
+    const seconds = parts.s + (motion.matches ? 0 : fraction)
+    const minutes = parts.m + (parts.s + fraction) / 60
+    const breath = motion.matches ? 0 : 0.5 - 0.5 * Math.cos(((now - t0) / 1000) * ((2 * Math.PI) / 5))
+    const a = (Math.PI / 2) * (1 - 0.03 * breath)
+    if (gl) {
+      const g = gl.gl
+      g.viewport(0, 0, W, W)
+      g.clearColor(0, 0, 0, 0)
+      g.clear(g.COLOR_BUFFER_BIT)
+      g.uniform2f(gl.u.uRes, W, W)
+      g.uniform1f(gl.u.uScale, R)
+      g.uniform1f(gl.u.uA, a)
+      g.uniform3f(gl.u.uHover, 0, 0, 0)
+      g.uniform3f(gl.u.uInk, ink[0], ink[1], ink[2])
+      g.uniform1f(gl.u.uTexN, texN)
+      g.drawArrays(g.TRIANGLES, 0, 3)
+    } else if (!fallbackPainted) {
+      paintFallback(glCanvas, source, Math.PI / 2, ink)
+      fallbackPainted = true
+    }
+    drawHands(hctx, W, R, ((parts.h % 12) + minutes / 60) * 30, minutes * 6, seconds * 6, ink, accent)
+    if (!motion.matches) raf = requestAnimationFrame(frame)
+    else if (!disposed) timer = window.setTimeout(kick, 1000 - fraction * 1000)
+  }
+  let timer = 0
+  function kick() {
+    window.clearTimeout(timer)
+    if (!disposed && !raf && document.visibilityState !== "hidden") raf = requestAnimationFrame(frame)
+  }
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") {
+      cancelAnimationFrame(raf)
+      raf = 0
+      window.clearTimeout(timer)
+    } else kick()
+  }
+  const onLost = (event: Event) => {
+    event.preventDefault()
+    gl = null
+    fallbackPainted = false
+  }
+  const onRestored = () => {
+    gl = initGL(glCanvas, source)
+    fallbackPainted = false
+    kick()
+  }
+  glCanvas.addEventListener("webglcontextlost", onLost)
+  glCanvas.addEventListener("webglcontextrestored", onRestored)
+  document.addEventListener("visibilitychange", onVisibility)
+  motion.addEventListener("change", kick)
+  kick()
+  return () => {
+    disposed = true
+    cancelAnimationFrame(raf)
+    window.clearTimeout(timer)
+    glCanvas.removeEventListener("webglcontextlost", onLost)
+    glCanvas.removeEventListener("webglcontextrestored", onRestored)
+    document.removeEventListener("visibilitychange", onVisibility)
+    motion.removeEventListener("change", kick)
+    if (gl) {
+      gl.gl.deleteTexture(gl.tex)
+      gl.gl.deleteProgram(gl.prog)
+    }
+    root.remove()
+  }
+}
