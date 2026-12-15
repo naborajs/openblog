@@ -53,3 +53,18 @@ test('read-only snapshot requests analytics and sampled indexed status without e
       ? Response.json({ sitemap: [] }) : Response.json({ rows: [row('guide', 1, 2, 3)] }) });
   assert.match(partial.inspections[0].error, /403/);
 });
+
+test('generative AI reporting uses page dimensions without inventing query or position data', async () => {
+  const period = periodEnding('2026-12-15', 7);
+  const fetcher = async (url, options) => {
+    if (url.endsWith('/sitemaps')) return Response.json({ sitemap: [] });
+    const body = JSON.parse(options.body);
+    assert.equal(body.scope, 'generativeAi');
+    assert.deepEqual(body.dimensions, ['page']);
+    return Response.json({ rows: [{ keys: [page], clicks: 2, impressions: 10 }, { keys: [page], clicks: 1, impressions: 5 }] });
+  };
+  const result = await searchSnapshot({ site, period, scope: 'generativeAi', token: 'test-token', fetcher });
+  assert.deepEqual(result.rows, [{ page, query: null, clicks: 3, impressions: 15, ctr: .2, position: null }]);
+  assert.equal(compareSnapshots(result, result)[0].positionImprovement, null);
+  assert.throws(() => summarizeRows([row('unsupported', 1, 2, 3)], site, { scope: 'generativeAi' }));
+});
