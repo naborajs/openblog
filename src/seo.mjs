@@ -7,16 +7,23 @@ const pageTypes = new Map([
 ]);
 
 export function buildNewsSitemap(origin, articles, now = Date.now()) {
-  const currentTime = now instanceof Date ? now.getTime() : Number(now);
+  const currentTime = now instanceof Date ? now.getTime() : typeof now === 'string' ? Date.parse(now) : Number(now);
   const cutoff = currentTime - 48 * 60 * 60 * 1000;
-  const escapeXml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+  const xmlText = (value) => String(value ?? '').replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '');
+  const escapeXml = (value) => xmlText(value).replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
   })[char]);
+  const seen = new Set();
   const entries = articles.filter((article) => {
     const published = Date.parse(article.published_at);
-    return article.section === 'news' && article.slug && article.title &&
+    return article.section === 'news' && article.slug && xmlText(article.title).trim() &&
       Number.isFinite(published) && published >= cutoff && published <= currentTime;
-  }).slice(0, 1000).map((article) => {
+  }).sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at) || String(a.slug).localeCompare(String(b.slug), 'en'))
+    .filter((article) => {
+      if (seen.has(article.slug)) return false;
+      seen.add(article.slug);
+      return true;
+    }).slice(0, 1000).map((article) => {
     const location = new URL('/articles/' + encodeURIComponent(article.slug), origin).href;
     const published = new Date(article.published_at).toISOString();
     return `<url><loc>${escapeXml(location)}</loc><news:news><news:publication><news:name>OpenBlog</news:name><news:language>en</news:language></news:publication><news:publication_date>${published}</news:publication_date><news:title>${escapeXml(article.title)}</news:title></news:news></url>`;
