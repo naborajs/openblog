@@ -389,9 +389,22 @@ function homeConnections(article, related, visibleSlugs = []) {
 }
 
 function homeCoverageMap(articles) {
-  const locations = articles.filter((article) => article.section === 'news')
-    .flatMap((article) => verifiedLocations(article).map((location) => ({ ...location, slug: article.slug, title: article.title })))
-    .slice(0, 12);
+  const places = new Map();
+  for (const article of articles.filter((item) => item.section === 'news')) {
+    for (const location of verifiedLocations(article)) {
+      const key = `${location.name.toLocaleLowerCase('en')}|${location.latitude}|${location.longitude}`;
+      let place = places.get(key);
+      if (!place) {
+        if (places.size >= 12) continue;
+        place = { ...location, slug: article.slug, title: article.title, reports: [] };
+        places.set(key, place);
+      }
+      if (place.reports.length < 3 && !place.reports.some((report) => report.slug === article.slug)) {
+        place.reports.push({ slug: article.slug, title: article.title });
+      }
+    }
+  }
+  const locations = [...places.values()];
   const markers = locations.map((location) => {
     const x = ((location.longitude + 180) / 360) * 800;
     const y = ((90 - location.latitude) / 180) * 360;
@@ -404,7 +417,10 @@ function homeCoverageMap(articles) {
         <image href="/media/world-land.svg" width="800" height="360" />
         ${markers}</svg></div>
       <div class="home-map-copy">${locations.length ? `<p class="eyebrow">${locations.length} verified ${locations.length === 1 ? 'location' : 'locations'}</p><p>Showing up to 12 verified places from recent newsroom coverage. Select a pin or open its report.</p><ul>${locations.map((location) =>
-        `<li><a href="${href(location.slug)}"><strong>${e(placeDisplayName(location))}</strong><span>${e(location.title)}</span></a><a class="map-source-link" href="${e(location.source_url)}" target="_blank" rel="noopener noreferrer">Location source ↗</a></li>`).join('')}</ul>` :
+        `<li><a href="${e(placeUrl(location.name))}"><strong>${e(placeDisplayName(location))}</strong><span>Browse news from this place ↗</span></a>
+          ${location.context ? `<p class="map-place-context">${e(location.context)}</p>` : ''}
+          ${location.reports.map((report) => `<a class="map-report-link" href="${href(report.slug)}">${e(report.title)}</a>`).join('')}
+          <a class="map-source-link" href="${e(location.source_url)}" target="_blank" rel="noopener noreferrer">Location source ↗</a></li>`).join('')}</ul>` :
         '<p class="eyebrow">Location view</p><h3>No verified places in this feed yet</h3><p>Map pins appear when a published report includes coordinates checked against its cited sources.</p>'}</div>
     </div><p class="map-credit">Base map: <a href="https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/">Natural Earth</a></p>
   </section>`;
