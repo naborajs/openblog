@@ -28,7 +28,7 @@ COVER_RE = re.compile(r"^[a-z0-9-]{3,112}-cover[.]jpg$")
 KEY_RE = re.compile(r"ob_[A-Za-z0-9_-]{43}")
 DRAFT_ID_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$", re.I)
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-ALLOWED = {"section","title","topic","summary","body","cover_file","cover_alt","video_url","video_captions","transcript","sources","related_slugs","locations"}
+ALLOWED = {"section","title","topic","summary","body","cover_file","cover_alt","video_url","video_captions","transcript","sources","related_slugs","locations","geography_review"}
 PLACEHOLDERS = re.compile(r"\b(?:lorem ipsum|todo:|citation needed|insert (?:source|citation|example)|to be added)\b", re.I)
 
 class NoRedirect(HTTPRedirectHandler):
@@ -245,6 +245,10 @@ def validate_publication(draft, credit_line):
         raise ValueError("sources must come from at least two distinct hosts")
     if "locations" in draft:
         draft["locations"] = validate_story_locations(draft["locations"], sources)
+    if draft.get("section") == "news":
+        validate_geography_review(draft.get("geography_review"), sources, draft["locations"])
+    elif "geography_review" in draft:
+        raise ValueError("geography_review is only allowed on news drafts")
     if credit_line.casefold() not in body.casefold():
         raise ValueError("the verified cover credit must be visible in the article body")
 
@@ -284,6 +288,39 @@ def validate_story_locations(locations, sources):
                         "context": context, "latitude": latitude, "longitude": longitude,
                         "source_url": source_url, "verified": True})
     return cleaned
+
+def validate_geography_review(review, sources, locations):
+    """Validate news geography_review metadata against draft sources and locations."""
+    if not isinstance(review, dict):
+        raise ValueError("news drafts must include a geography_review object")
+    if set(review) != {"decision", "reason", "source_urls"}:
+        raise ValueError("geography_review must contain exactly decision, reason, and source_urls")
+    decision = review["decision"]
+    if not isinstance(decision, str) or decision not in ("verified", "unlocated"):
+        raise ValueError("geography_review decision must be verified or unlocated")
+    raw_reason = review["reason"]
+    reason = raw_reason.strip() if isinstance(raw_reason, str) else ""
+    if not 20 <= len(reason) <= 320:
+        raise ValueError("geography_review reason must contain 20 to 320 characters")
+    source_urls = review["source_urls"]
+    if not isinstance(source_urls, list) or not 1 <= len(source_urls) <= 12:
+        raise ValueError("geography_review source_urls must list 1 to 12 exact draft source URLs")
+    draft_source_urls = {source.get("url") for source in sources if isinstance(source, dict)}
+    seen_urls = set()
+    for url in source_urls:
+        if not isinstance(url, str) or url not in draft_source_urls:
+            raise ValueError("geography_review source_urls must contain exact URLs from the draft sources")
+        if url in seen_urls:
+            raise ValueError("geography_review source_urls must be unique")
+        seen_urls.add(url)
+    if decision == "verified":
+        if not locations:
+            raise ValueError("verified geography_review requires at least one verified location")
+        for location in locations:
+            if location["source_url"] not in seen_urls:
+                raise ValueError("every location source_url must be listed in geography_review source_urls")
+    elif locations:
+        raise ValueError("unlocated geography_review requires locations to be empty")
 
 def api_request(method, path, key=None, payload=None, idempotency=None, multipart=None):
     if not path.startswith("/") or path.startswith("//"):
@@ -655,6 +692,7 @@ def main():
         payload = dict(draft)
         payload.pop("cover_file")
         payload.pop("cover_alt", None)
+        payload.pop("geography_review", None)
         payload["cover_alt"] = None
         payload["cover_url"] = None
         if args.dry_run:
