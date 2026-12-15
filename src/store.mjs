@@ -148,7 +148,8 @@ export function createStore(databaseUrl, existingPool) {
            ), matches as materialized (
              select ${fields}, ts_rank_cd(${vector}, search_query.terms)
                + case when to_tsvector('english', coalesce(title, '')) @@ search_query.terms then 1.0 else 0 end as score
-             from eligible cross join search_query where ${vector} @@ search_query.terms
+             from eligible cross join search_query
+             where querytree(search_query.terms) not in ('', 'T') and ${vector} @@ search_query.terms
            ), results as (
              select * from matches
              union all
