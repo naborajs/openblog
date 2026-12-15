@@ -92,11 +92,12 @@ function originOf(value) {
   return url.origin;
 }
 
-export async function auditSources({ origin = 'http://127.0.0.1:3100', limit = 5,
+export async function auditSources({ origin = 'http://127.0.0.1:3100', limit = 5, page = 1,
   fetcher = fetch, check = checkSource, paceMs = 400 } = {}) {
   origin = originOf(origin);
-  if (!Number.isInteger(limit) || limit < 1 || limit > 20 || !Number.isInteger(paceMs) || paceMs < 0) {
-    throw new Error('Use a limit from 1 to 20 and a nonnegative delay.');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20 || !Number.isInteger(page) || page < 1 || page > 10000 ||
+      !Number.isInteger(paceMs) || paceMs < 0) {
+    throw new Error('Use a limit from 1 to 20, page from 1 to 10000 and a nonnegative delay.');
   }
   async function read(path) {
     const response = await fetcher(origin + path, { redirect: 'error', signal: AbortSignal.timeout(10000) });
@@ -116,8 +117,10 @@ export async function auditSources({ origin = 'http://127.0.0.1:3100', limit = 5
     } finally { await reader.cancel().catch(() => {}); }
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   }
-  const listing = await read('/api/v1/articles?limit=' + limit);
-  if (!Array.isArray(listing.articles) || listing.articles.length > limit) throw new Error('Invalid article listing.');
+  const listing = await read('/api/v1/articles?limit=' + limit + '&page=' + page);
+  if (!Array.isArray(listing.articles) || listing.articles.length > limit || typeof listing.has_more !== 'boolean') {
+    throw new Error('Invalid article listing.');
+  }
   const results = [];
   const checked = new Map();
   for (const article of listing.articles) {
@@ -127,6 +130,7 @@ export async function auditSources({ origin = 'http://127.0.0.1:3100', limit = 5
     if (detail.slug !== article.slug || !Array.isArray(detail.sources) || detail.sources.length > 12) {
       throw new Error('Invalid article detail.');
     }
+    if (!detail.sources.length) results.push({ slug: article.slug, state: 'missing-sources' });
     for (const source of detail.sources) {
       const url = sourceUrl(source?.url);
       const key = url?.href;
@@ -142,7 +146,7 @@ export async function auditSources({ origin = 'http://127.0.0.1:3100', limit = 5
       results.push({ slug: article.slug, source: url.origin + url.pathname, ...checked.get(key) });
     }
   }
-  return { articles: listing.articles.length, uniqueSources: checked.size, results };
+  return { articles: listing.articles.length, uniqueSources: checked.size, nextPage: listing.has_more ? page + 1 : null, results };
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
@@ -150,8 +154,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     const options = {};
     for (let i = 2; i < process.argv.length; i += 2) {
       const flag = process.argv[i], value = process.argv[i + 1];
-      if (!value || !['--origin', '--limit'].includes(flag)) throw new Error('Usage: audit-source-links.mjs [--origin URL] [--limit 1-20]');
-      options[flag.slice(2)] = flag === '--limit' ? Number(value) : value;
+      if (!value || !['--origin', '--limit', '--page'].includes(flag)) throw new Error('Usage: audit-source-links.mjs [--origin URL] [--limit 1-20] [--page N]');
+      options[flag.slice(2)] = flag === '--origin' ? value : Number(value);
     }
     console.log(JSON.stringify(await auditSources(options), null, 2));
   } catch (error) {
