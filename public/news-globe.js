@@ -1,4 +1,3 @@
-import { mountNewsTunnel } from './news-tunnel.js?v=paint-first-20261215';
 import { hasVerifiedTunnelPhoto } from './tunnel-photo-rights.js?v=commons-photo-rights';
 
 const region = document.querySelector('[data-news-globe]');
@@ -265,21 +264,25 @@ async function refresh() {
       return item;
     }));
     region.querySelector('[data-news-empty]').hidden = Boolean(stories.length);
-    buildOrbit();
+    if (!reduce.matches) buildOrbit();
+    else { stage.replaceChildren(); tiles = []; sync(); }
   } catch { /* Keep the latest available headlines during a feed outage. */ }
   finally { refreshPending = false; }
 }
 
 new IntersectionObserver(([entry]) => {
   inView = entry.isIntersecting;
-  sync();
+  if (inView && !reduce.matches && !tiles.length) buildOrbit();
+  else sync();
   refresh();
 }).observe(region);
 new ResizeObserver(() => { if (!stage.hidden) paint(); }).observe(stage);
-reduce.addEventListener('change', sync);
+reduce.addEventListener('change', () => {
+  if (inView && !reduce.matches && !tiles.length) buildOrbit();
+  else sync();
+});
 document.addEventListener('visibilitychange', () => { sync(); refresh(); });
 setInterval(refresh, 60000);
-buildOrbit();
 const catalog = [...(document.querySelector('[data-tunnel-covers]')?.content.children ?? [])].map((item) => ({
   slug: item.dataset.slug, cover: coverUrl(item.dataset.cover), section: item.dataset.section, title: item.textContent,
 }));
@@ -353,4 +356,9 @@ async function readIntro() {
   }
 }
 
-mountNewsTunnel(readTunnelNews, coverUrl, readIntro, readFallbackIntro, hasVerifiedTunnelPhoto);
+// The lead story can paint before the tunnel renderer and off-screen orbit load.
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  import('./news-tunnel.js?v=paint-first-20261215').then(({ mountNewsTunnel }) => {
+    mountNewsTunnel(readTunnelNews, coverUrl, readIntro, readFallbackIntro, hasVerifiedTunnelPhoto);
+  }).catch(() => { /* The news links remain available if animation cannot load. */ });
+}));
