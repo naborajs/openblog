@@ -1249,3 +1249,12 @@ html { scroll-behavior: auto; }
 @media (prefers-reduced-motion: reduce) {
   .section-banner-photo, .section-banner-detail img { transition: none; }
 }
+
+.topic-directory { margin-block: 2.5rem; }
+.topic-directory-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; padding: 0; margin: 1rem 0; list-style: none; }
+.topic-directory-list a { display: flex; flex-direction: column; gap: .35rem; height: 100%; padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); color: var(--ink); text-decoration: none; transition: border-color .2s, background-color .2s; }
+.topic-directory-list a:hover, .topic-directory-list a:focus-visible { border-color: var(--accent); background: var(--accent-bg); }
+.topic-directory-list span { color: var(--muted); font-size: .875rem; }
+@media (prefers-reduced-motion: reduce) {
+  .topic-directory-list a { transition: none; }
+}
