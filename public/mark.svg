@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" role="img" aria-labelledby="openblog-mark-title">
-  <title id="openblog-mark-title">OpenBlog connected knowledge mesh</title>
+  <title id="openblog-mark-title">OpenBlog open book knowledge mesh</title>
   <rect width="48" height="48" rx="12" fill="#050506"/>
-  <g fill="none" stroke="#fff" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
-    <path d="m24 5.5 13.5 7.7v15.6L24 40.5l-13.5-7.7V17.2L24 5.5Z"/>
-    <path d="m10.5 17.2 13.5 5.2 13.5-9.2M10.5 32.8 24 22.4l13.5 6.4M24 5.5v16.9m0 0v18.1M10.5 17.2l8 12.2m19-16-8.1 15.2"/>
-    <path d="M18.3 29V20h2l7.4 8V19h2" stroke-width="1.8"/>
+  <rect x="0.5" y="0.5" width="47" height="47" rx="11.5" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1"/>
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 15 15 12l9 4.5L33 12l6 3v16.5L24 36 9 31.5V15Z" stroke-width="2.4"/>
+    <path d="M24 16.5V36" stroke-width="2.2"/>
+    <path d="M9 31.5 24 16.5 39 31.5M17.5 23 24 29.5 30.5 23M15 12l2.5 11M33 12l-2.5 11" stroke-width="1.75"/>
   </g>
-  <circle cx="10.5" cy="17.2" r="2.15" fill="#ff5964"/>
-  <circle cx="37.5" cy="13.2" r="2.15" fill="#8eafff"/>
-  <circle cx="37.5" cy="28.8" r="2.15" fill="#fff"/>
-  <circle cx="24" cy="22.4" r="1.55" fill="#8eafff"/>
+  <circle cx="17.5" cy="23" r="2.15" fill="#8eafff"/>
+  <circle cx="30.5" cy="23" r="2.15" fill="#8eafff"/>
+  <circle cx="24" cy="29.5" r="1.8" fill="#ffffff"/>
 </svg>
