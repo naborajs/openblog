@@ -2,6 +2,7 @@ import { marked } from 'marked';
 import { defaultTreeAdapter as tree, parseFragment, serialize } from 'parse5';
 import sanitizeHtml from 'sanitize-html';
 import { sections } from './demo.mjs';
+import { bylinePath } from './bylines.mjs';
 import { structureArticle } from './connections.mjs';
 import { buildPageSeo } from './seo.mjs';
 import { themeInitScript } from './theme-init.mjs';
@@ -777,12 +778,13 @@ export function articleView(article, related, canEdit = false, candidates = [], 
     ${outlineList(headings)}</nav>` : '';
 
   const isNews = article.section === 'news';
+  const authorPath = bylinePath(article.author_name);
   return `<div class="article-layout ${isNews ? 'news-reading' : 'blog-reading'}">
   <article class="article entrance">
     <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Explore</a><span>/</span><a href="/${isNews ? 'news' : 'blogs'}">${isNews ? 'News' : 'Blogs'}</a></nav>
     <header class="article-header"><div class="entry-meta">${time(article.published_at, 'Published')}${article.topic ? `<span>${e(article.topic)}</span>` : ''}</div>
       <h1>${e(article.title)}</h1><p>${e(article.summary)}</p>
-      <div class="byline"><span>By ${e(article.author_name)}</span>${Date.parse(article.updated_at) - Date.parse(article.published_at) > 60_000 ? `<span>${time(article.updated_at, 'Updated')}</span>` : ''}</div></header>
+      <div class="byline"><span>By ${authorPath ? `<a href="${e(authorPath)}">${e(article.author_name)}</a>` : e(article.author_name)}</span>${Date.parse(article.updated_at) - Date.parse(article.published_at) > 60_000 ? `<span>${time(article.updated_at, 'Updated')}</span>` : ''}</div></header>
     ${engagementEnabled && readership ? `<div class="article-readership" data-readership="${e(article.slug)}">
       <span><strong data-view-count>${Number(readership.views).toLocaleString('en')}</strong> views</span>
       <span><strong data-like-count>${Number(readership.likes).toLocaleString('en')}</strong> likes</span>
