@@ -9,9 +9,10 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env src/server.mjs",
     "start": "node --env-file-if-exists=.env src/server.mjs",
-    "test": "node scripts/build-favicon.mjs --check && node --test test/openblog.test.mjs test/lighthouse.test.mjs test/story-place-review.test.mjs test/search-visibility.test.mjs test/ai-citations.test.mjs test/article-quality-review.test.mjs",
+    "test": "node scripts/build-favicon.mjs --check && node --test test/openblog.test.mjs test/lighthouse.test.mjs test/story-place-review.test.mjs test/search-visibility.test.mjs test/ai-citations.test.mjs test/article-quality-review.test.mjs test/source-links.test.mjs",
     "audit:places": "node scripts/review-story-places.mjs",
     "audit:quality": "node scripts/review-article-quality.mjs",
+    "audit:sources": "node scripts/audit-source-links.mjs",
     "monitor:search": "node scripts/monitor-search-visibility.mjs",
     "audit:citations": "node scripts/audit-ai-citations.mjs",
     "test:browser": "node scripts/verify-browser.mjs",
