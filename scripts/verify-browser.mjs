@@ -278,7 +278,7 @@ try {
     }
     assert.equal(
       await page.locator('.news-front .image-credit, .news-card .image-credit').count(),
-      await page.locator('.news-front .cover img:is([src*="/media/covers/commons-"], [src*="/media/editorial-"]), .news-card .cover img:is([src*="/media/covers/commons-"], [src*="/media/editorial-"])').count(),
+      await page.locator('.news-front .cover img:is([src*="/media/covers/commons-"], [src*="/media/editorial-"], [data-cover-original*="/media/covers/commons-"], [data-cover-original*="/media/editorial-"]), .news-card .cover img:is([src*="/media/covers/commons-"], [src*="/media/editorial-"], [data-cover-original*="/media/covers/commons-"], [data-cover-original*="/media/editorial-"])').count(),
       `${name}: every Commons newsroom photo must show its attribution`,
     );
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
