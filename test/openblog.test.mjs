@@ -1512,6 +1512,31 @@ test('agent API rate limits bearer keys to 40 requests per minute and returns Re
   } finally { await close(server); }
 });
 
+test('contextual catalog shares concurrent reads and refreshes after a published edit', async () => {
+  let reads = 0;
+  let title = 'What is Supabase?';
+  const client = {
+    async query(sql) {
+      if (sql.startsWith('update blog.posts')) { title = 'What is PostgreSQL?'; return { rows: [{ slug: 'definition' }] }; }
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const store = createStore(null, {
+    async query() { reads++; return { rows: [{ slug: 'definition', title }] }; },
+    async connect() { return client; },
+  });
+  const article = { slug: 'guide', body: 'Supabase and PostgreSQL.' };
+  const [first, second] = await Promise.all([store.connectionCandidates(article), store.connectionCandidates(article)]);
+  assert.deepEqual(first, second);
+  assert.equal(reads, 1);
+  assert.equal(first[0].title, 'What is Supabase?');
+  await store.updatePublished({ id: 'editor' }, 'definition', {});
+  const refreshed = await store.connectionCandidates(article);
+  assert.equal(reads, 2);
+  assert.equal(refreshed[0].title, 'What is PostgreSQL?');
+});
+
 test('connection candidates retain Unicode case folds and ignore ambiguous terms', async () => {
   const rows = [
     { slug: 'system', title: 'What is System?' },
