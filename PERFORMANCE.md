@@ -62,3 +62,21 @@ reported `nextAfter` as `--after FILENAME` for the next batch. Retry any
 reported failures before advancing. Run as the same user and with the same
 temporary directory as the service. Cache files can be regenerated after a
 reboot. Check available disk space before warming the full archive.
+
+## Optional first-party field measurements
+
+Collection is off by default. Before enabling it, review the privacy notice and
+retention requirements, apply `202612150003_web_vitals.sql` to the OpenBlog
+schema through the authorized migration process, and verify runtime grants.
+Set `OPENBLOG_WEB_VITALS=1` in the service environment during an authorized
+release. No external analytics service is involved. The client honors Global
+Privacy Control and Do Not Track. It sends only metric, coarse page and device
+categories, and value. The server stores daily histogram counts. Ordinary
+infrastructure access logs may still contain request metadata.
+
+To report the last 28 days, provide the OpenBlog runtime `DATABASE_URL` in the
+environment and run `node scripts/report-web-vitals.mjs`. Reported p75 values
+are bucket upper bounds. Groups with fewer than 20 samples are marked
+insufficient. INP is available only for visits with qualifying interactions.
+Use an owner-managed retention schedule for old aggregate rows. Disable
+collection by removing the environment flag and restarting the service.
