@@ -213,21 +213,23 @@ function placeDisplayName(location) {
   return [...new Set(parts)].join(', ');
 }
 function newsMeta(article) {
-  const locations = verifiedLocations(article).slice(0, 1);
-  return `<div class="entry-meta"><span class="section-label news">News</span><span>${e(newsTopic(article))}</span>${time(article.published_at)}
-    ${locations.map((location) => `<span class="story-place-label"><a href="${e(placeUrl(location.name))}">${e(placeDisplayName(location))}</a></span>`).join('')}</div>`;
+  return `<div class="entry-meta"><span class="section-label news">News</span><span>${e(newsTopic(article))}</span>${time(article.published_at)}</div>`;
+}
+function newsPlaceLink(article) {
+  const location = verifiedLocations(article)[0];
+  return location ? `<p class="story-place-label"><a href="${e(placeUrl(location.name))}">More from ${e(placeDisplayName(location))}</a></p>` : '';
 }
 function newsBrief(article) {
   return `<article class="news-brief reveal"><a class="news-brief-link" href="${href(article.slug)}">
     ${cover(article, 'news-brief-cover')}
     <div class="news-brief-copy">${newsMeta(article)}<h3>${e(article.title)}</h3><p>${e(article.summary)}</p></div>
-  </a>${imageCredit(article.cover_credit)}</article>`;
+  </a>${newsPlaceLink(article)}${imageCredit(article.cover_credit)}</article>`;
 }
 function newsCard(article) {
   return `<article class="news-card reveal"><a class="news-card-link" href="${href(article.slug)}">
     ${cover(article, 'news-card-cover')}
     <div class="news-card-copy">${newsMeta(article)}<h3>${e(article.title)}</h3><p>${e(article.summary)}</p><span class="read-label">Read story</span></div>
-  </a>${imageCredit(article.cover_credit)}</article>`;
+  </a>${newsPlaceLink(article)}${imageCredit(article.cover_credit)}</article>`;
 }
 const sectionLabel = (article) => `<span class="section-label ${e(article.section)}">${e(sections[article.section]?.title)}</span>`;
 const sectionVisuals = {
@@ -623,7 +625,7 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
       <article class="news-feature"><a class="news-feature-link" href="${href(lead.slug)}">
         ${cover(lead, 'news-cover', true)}
         <div class="news-feature-text">${newsMeta(lead)}<h2>${e(lead.title)}</h2><p>${e(lead.summary)}</p><span class="read-label">Read story</span></div>
-      </a>${imageCredit(lead.cover_credit)}</article>
+      </a>${newsPlaceLink(lead)}${imageCredit(lead.cover_credit)}</article>
       ${headlines.length ? `<section class="news-headlines" aria-labelledby="news-headlines-title"><h2 id="news-headlines-title">More latest news</h2>
         ${headlines.map(newsBrief).join('')}
       </section>` : ''}
