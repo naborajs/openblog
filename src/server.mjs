@@ -420,6 +420,10 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         res.setHeader('Allow', 'GET, HEAD, POST, PATCH');
         throw new RequestError(405, 'Method not allowed.');
       }
+      if ((method === 'GET' || method === 'HEAD') &&
+          (path === '/search' || path === '/api/v1/articles') && url.searchParams.has('q')) {
+        rateLimit(request, 'article-search', 60);
+      }
       if ((method === 'GET' || method === 'HEAD') && path.endsWith('/')) {
         const cleanPath = path.replace(/\/+$/, '') || '/';
         const publicPath = basePages.some((page) => cleanPath === '/' + page) ||
