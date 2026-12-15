@@ -644,6 +644,10 @@ test('demo serves pages, media, and the public API without writing data', async 
     assert.equal(blogResponse.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
     assert.equal(blogResponse.headers.get('strict-transport-security'), 'max-age=31536000');
     const blogs = await blogResponse.text();
+    const blogArticle = await (await fetch(base + '/articles/how-knowledge-stays-connected')).text();
+    assert.match(blogArticle, /"@type":"BlogPosting"/);
+    const newsArticle = await (await fetch(base + '/articles/read-a-technology-release')).text();
+    assert.match(newsArticle, /"@type":"NewsArticle"/);
     const explore = await (await fetch(base + '/')).text();
     const news = await (await fetch(base + '/news')).text();
     const teaching = await (await fetch(base + '/teaching')).text();
