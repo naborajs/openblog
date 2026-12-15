@@ -39,6 +39,18 @@ test('ignores repeated code, quotations and list items when reviewing prose', ()
   assert.deepEqual(signals.repeatedHeadings, []);
 });
 
+test('queues first-hand testing claims for evidence review without declaring them false', () => {
+  const signals = articleQualitySignals({
+    title: 'Redis commands tested on this host',
+    body: 'The examples were tested on this host. The output is verbatim output.\n\n' +
+      '\x60\x60\x60\nverified here\n\x60\x60\x60',
+    summary: 'A guide', sources: [{ url: 'https://example.org' }],
+  });
+  assert.equal(signals.experienceClaims.length, 3);
+  assert(signals.experienceClaims.some((claim) => claim.includes('tested on this host')));
+  assert(!signals.experienceClaims.some((claim) => claim.includes('verified here')));
+});
+
 test('reviews bounded pages and resumes at the next article', async () => {
   const articles = Array.from({ length: 22 }, (_, i) => ({
     slug: 'story-' + i, title: 'Story ' + i, body: 'A unique article ' + i,
