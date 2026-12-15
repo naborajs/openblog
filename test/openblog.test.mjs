@@ -390,14 +390,18 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     assert.equal(externalTargetRequested, false);
     allowExternalRedirect = false;
     invalidCoverCredit = true;
-    const rightsWarning = await runAudit();
+    const rightsWarning = await runAudit(true);
     assert.equal(rightsWarning.code, 0, rightsWarning.stderr + rightsWarning.stdout);
     assert.match(rightsWarning.stdout, /"incompleteRightsRecords": 1/);
     assert.match(rightsWarning.stdout, /"kind": "incomplete-photo-rights"/);
+    assert.deepEqual(JSON.parse(rightsWarning.stdout).articleMedia.coverReviewQueue.map(({ slug, reasons }) => [slug, reasons]),
+      [['two', ['incomplete-rights']]]);
     invalidCoverCredit = false;
     reuseSecondCover = true;
-    const duplicateCover = await runAudit();
+    const duplicateCover = await runAudit(true);
     assert.equal(duplicateCover.code, 0, duplicateCover.stderr + duplicateCover.stdout);
+    assert.deepEqual(JSON.parse(duplicateCover.stdout).articleMedia.coverReviewQueue.map(({ slug, reasons }) => [slug, reasons]),
+      [['one', ['reused-cover']], ['two', ['incomplete-rights', 'reused-cover']]]);
     assert.match(duplicateCover.stdout, /"reusedCoverGroups": 1/);
     assert.match(duplicateCover.stdout, /"articlesUsingReusedCovers": 2/);
     reuseSecondCover = false;
