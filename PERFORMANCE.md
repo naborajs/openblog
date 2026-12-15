@@ -44,3 +44,21 @@ node scripts/check-lighthouse.mjs work/home-lh.json
 Create the ignored `work/` directory first. Lighthouse requires a local Chrome installation.
 Repeat each page several times and retain the range. The checker evaluates the engineering
 targets for scores, LCP and CLS; measure INP from field data separately.
+
+## Warm image variants
+
+The app generates responsive variants on demand. Before an authorized release,
+the runtime user can warm the same cache in bounded batches to reduce cold
+conversion latency. Run the inventory first from the app directory.
+
+```sh
+node scripts/warm-cover-variants.mjs --media-dir /home/ubuntu/apps/openblog/public/media --limit 25
+node scripts/warm-cover-variants.mjs --media-dir /home/ubuntu/apps/openblog/public/media --limit 25 --execute
+```
+
+The first command only inventories files. The second writes derived WebP files
+to the runtime's temporary cache, processing one conversion at a time. Use the
+reported `nextAfter` as `--after FILENAME` for the next batch. Retry any
+reported failures before advancing. Run as the same user and with the same
+temporary directory as the service. Cache files can be regenerated after a
+reboot. Check available disk space before warming the full archive.
