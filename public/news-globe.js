@@ -1,4 +1,4 @@
-import { hasVerifiedTunnelPhoto } from './tunnel-photo-rights.js?v=commons-photo-rights';
+import { hasVerifiedTunnelPhoto, tunnelDeckNeeds } from './tunnel-photo-rights.js?v=compact-deck-demand';
 
 const region = document.querySelector('[data-news-globe]');
 const stage = region.querySelector('[data-news-orbit]');
@@ -325,18 +325,9 @@ async function readIntro() {
     // Match the flight's deck size. Fetch older pages only when the current
     // pages cannot supply enough distinct photos for the 3:1 news/blog mix.
     const deckSize = matchMedia('(max-width: 48rem), (prefers-reduced-data: reduce)').matches ? 120 : 160;
-    const countDistinct = (items, excluded = new Set()) => {
-      const covers = new Set(excluded);
-      for (const item of items) covers.add(item.cover);
-      return covers;
-    };
     for (let round = 0; round < 5; round++) {
-      const newsCovers = countDistinct(sections[0].articles);
-      const allCovers = countDistinct([...sections[1].articles, ...sections[2].articles], newsCovers);
-      const blogCount = allCovers.size - newsCovers.size;
-      const needNews = newsCovers.size < Math.max(Math.ceil(deckSize * .75), deckSize - blogCount);
-      const needBlogs = blogCount < Math.max(Math.ceil(deckSize * .25), deckSize - newsCovers.size);
-      const pending = sections.filter((section, index) => section.more && (index === 0 ? needNews : needBlogs));
+      const needs = tunnelDeckNeeds(sections[0].articles, [...sections[1].articles, ...sections[2].articles], deckSize);
+      const pending = sections.filter((section, index) => section.more && (index === 0 ? needs.news : needs.blogs));
       if (!pending.length) break;
       await Promise.all(pending.map(async (section) => {
         try {
