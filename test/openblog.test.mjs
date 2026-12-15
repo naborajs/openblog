@@ -670,6 +670,22 @@ test('article validation and HTML rendering reject unsafe input', () => {
   assert.ok(view.indexOf('class="knowledge-map"') < view.indexOf('class="sources"'));
 });
 
+test('unsafe source URLs stay inert in citations and the source list', () => {
+  const sources = [
+    { title: 'Safe source', url: 'https://example.org/report' },
+    { title: 'Unsafe source', url: 'javascript:alert(1)' },
+    { title: 'Credentials', url: 'https://user:pass@example.org/' },
+  ];
+  const body = 'Evidence [1], [2], and [3].';
+  const rendered = markdown(body, [], 'safe-sources', sources).bodyHtml;
+  assert.match(rendered, /href="#source-1"/);
+  assert.doesNotMatch(rendered, /href="#source-[23]"/);
+  const view = articleView({ slug: 'safe-sources', section: 'news', title: 'Sources',
+    summary: 'Summary', body, sources, published_at: '2026-12-01T00:00:00Z' }, []);
+  assert.match(view, /Unsafe source \(link unavailable\)/);
+  assert.doesNotMatch(view, /javascript:alert|user:pass/);
+});
+
 test('news front page groups topical stories, credits photos, and suppresses exact duplicates', () => {
   const photo = (slug, title, summary, topic = 'News Analysis') => ({
     slug, title, summary, section: 'news', topic, published_at: '2026-11-27T00:00:00.000Z',
