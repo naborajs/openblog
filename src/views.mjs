@@ -43,6 +43,7 @@ export function layout(ctx, { title, description, content, path, image, imageAlt
 <meta name="color-scheme" content="light dark"><title>${e(seo.label)}</title><meta name="description" content="${e(description)}">
 <meta name="robots" content="${seo.indexable ? 'index,follow,max-image-preview:large' : seo.followOnly ? 'noindex,follow' : 'noindex, nofollow'}">
 <link rel="canonical" href="${e(seo.absolute)}"><link rel="alternate" type="application/rss+xml" title="OpenBlog" href="/feed.xml">
+<link rel="alternate" type="application/rss+xml" title="OpenBlog News" href="/news/rss.xml"><link rel="alternate" type="application/rss+xml" title="OpenBlog Blogs" href="/blogs/rss.xml">
 <meta property="og:site_name" content="OpenBlog"><meta property="og:title" content="${e(seo.pageTitle)}">
 <meta property="og:description" content="${e(description)}"><meta property="og:url" content="${e(seo.absolute)}">
 <meta property="og:type" content="${seo.isArticle ? 'article' : 'website'}">
