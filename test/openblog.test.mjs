@@ -1791,6 +1791,21 @@ test('ranked search prefers title matches, filters drafts, and uses the publishe
     assert.deepEqual((await store.articles({ search: 'migratio' })).map(({ slug }) => slug), ['title']);
     assert.deepEqual(await store.articles({ search: 'database migration', limit: 1, offset: 2 }), []);
     assert.deepEqual(await store.articles({ search: '-database' }), [], 'negative-only queries do not return unrelated articles');
+    const source = 'https://example.org/london';
+    const location = { name: 'London', latitude: 51.5, longitude: -0.12, verified: true, source_url: source };
+    for (const [slug, place, sources] of [
+      ['geo-good', location, [{ url: source }]],
+      ['geo-unverified', { ...location, verified: false }, [{ url: source }]],
+      ['geo-no-source', location, []],
+      ['geo-invalid-coordinates', { ...location, latitude: 'unknown' }, [{ url: source }]],
+    ]) {
+      await db.query(`insert into blog.posts (slug, title, section, body, sources, locations, published_at, status)
+        values ($1, 'Geographic report', 'news', 'Report', $2::jsonb, $3::jsonb, now(), 'published')`,
+      [slug, JSON.stringify(sources), JSON.stringify([place])]);
+    }
+    for (const search of ['', 'geographic']) {
+      assert.deepEqual((await store.articles({ search, place: 'London' })).map(({ slug }) => slug), ['geo-good']);
+    }
     await db.exec('set enable_seqscan = off');
     const plan = await db.query(`explain select slug from blog.posts where status = 'published' and
       to_tsvector('english'::regconfig, coalesce(title, '') || ' ' || coalesce(topic, '') || ' ' ||
