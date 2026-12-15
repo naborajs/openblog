@@ -23,6 +23,56 @@ const connectionSearchText = (article) => [...new Set(
   .slice(0, 32)
   .join(' OR ');
 
+function tokenizeSearchText(value) {
+  return String(value ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function searchDemoArticles(articles, search) {
+  const query = search.trim().toLowerCase();
+  if (!query) return articles;
+  const terms = [...new Set(tokenizeSearchText(query))];
+  const termSet = new Set(terms);
+  const matches = [];
+  if (terms.length) {
+    for (const article of articles) {
+      const fieldTokens = [article.title, article.topic, article.summary, article.body].map(tokenizeSearchText);
+      const fieldSets = fieldTokens.map((tokens) => new Set(tokens));
+      if (!terms.every((term) => fieldSets.some((set) => set.has(term)))) continue;
+      const [titleHits, topicHits, summaryHits] = fieldSets.slice(0, 3)
+        .map((set) => terms.filter((term) => set.has(term)).length);
+      let occurrences = 0;
+      for (const tokens of fieldTokens) {
+        for (const token of tokens) if (termSet.has(token)) occurrences++;
+      }
+      const score = (titleHits === terms.length ? 100 : 0)
+        + (titleHits ? 10 + (titleHits / terms.length) * 10 : 0)
+        + (topicHits / terms.length) * 2
+        + (summaryHits / terms.length)
+        + occurrences / (occurrences + 10);
+      matches.push({ article, score });
+    }
+  }
+  const results = matches.length
+    ? matches
+    : articles
+      .filter((article) => [article.title, article.summary, article.topic]
+        .filter((value) => typeof value === 'string' && value.length > 0)
+        .join(' ')
+        .toLowerCase()
+        .includes(query))
+      .map((article) => ({ article, score: 0 }));
+  return results
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      const dateDiff = (Date.parse(b.article.published_at) || 0) - (Date.parse(a.article.published_at) || 0);
+      if (dateDiff) return dateDiff;
+      const slugA = a.article.slug ?? '';
+      const slugB = b.article.slug ?? '';
+      return slugA < slugB ? -1 : slugA > slugB ? 1 : 0;
+    })
+    .map(({ article }) => article);
+}
+
 export function createStore(databaseUrl, existingPool) {
   const pool = existingPool ?? (databaseUrl && new Pool({ connectionString: databaseUrl, max: 5 }));
 
@@ -64,16 +114,14 @@ export function createStore(databaseUrl, existingPool) {
     async close() { await pool?.end(); },
     async articles({ section = '', topic = '', search = '', place = '', limit = 24, offset = 0, blogOnly = false } = {}) {
       if (!pool) {
-        const query = search.toLowerCase();
         const wantedPlace = place.trim().toLocaleLowerCase('en');
-        return demoArticles.filter((article) =>
+        const eligible = demoArticles.filter((article) =>
           (!section || article.section === section) && (!topic || article.topic === topic) && (!blogOnly || article.section !== 'news')
           && (!place || article.locations?.some((location) => location?.verified === true &&
             [location.name, location.region, location.country].some((value) => typeof value === 'string' &&
               (value.trim().toLocaleLowerCase('en') === wantedPlace ||
-                value.split(',').some((part) => part.trim().toLocaleLowerCase('en') === wantedPlace)))))
-          && (!query || [article.title, article.summary, article.topic].some((value) => value.toLowerCase().includes(query))))
-          .slice(offset, offset + limit);
+                value.split(',').some((part) => part.trim().toLocaleLowerCase('en') === wantedPlace))))));
+        return (search.trim() ? searchDemoArticles(eligible, search) : eligible).slice(offset, offset + limit);
       }
       if (search) {
         // Keep the vector expression identical to posts_published_search.
