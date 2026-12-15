@@ -1251,6 +1251,16 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
       method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey }, body: invalidRasterForm,
     });
     assert.equal(invalidRaster.status, 415, 'the declared MIME type must match raster file bytes');
+    const png = await sharp({ create: { width: 320, height: 180, channels: 3, background: '#345678' } }).png().toBuffer();
+    const truncatedForm = new FormData();
+    truncatedForm.append('file', new Blob([png.subarray(0, 33)], { type: 'image/png' }), 'truncated.png');
+    truncatedForm.append('slug', validAuto.slug);
+    truncatedForm.append('alt_text', 'A truncated image fixture.');
+    truncatedForm.append('cover_credit', JSON.stringify(coverCredit(createHash('sha256').update(png.subarray(0, 33)).digest('hex'))));
+    const truncatedUpload = await fetch(base + '/api/v1/media', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey }, body: truncatedForm,
+    });
+    assert.equal(truncatedUpload.status, 415, 'a valid image header cannot stand in for a decodable image');
     const oversizedForm = new FormData();
     oversizedForm.append('file', new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: 'image/jpeg' }), 'large.jpg');
     const oversizedUpload = await fetch(base + '/api/v1/media', {
