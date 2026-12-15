@@ -146,3 +146,17 @@ captures and observations private when they contain sensitive information. The
 report counts distinct observed answers and cited pages by engine, query and
 UTC day. It does not collect live answers or independently validate captures.
 Sample rates describe only the supplied observations.
+
+### Ranked article search
+
+Search uses PostgreSQL English full-text matching across the title, topic,
+summary, and body. Results are ranked by text relevance, then publication time.
+When no full-text results match the selected filters, the previous title,
+summary, and topic substring search remains available for partial words.
+Drafts are excluded. The in-memory demo uses a simpler search implementation.
+
+Apply `202612150001_article_search.sql` before deploying the search update.
+The migration adds a partial GIN index on published `blog.posts` only. Index
+creation can hold a write lock, so schedule it during a suitable maintenance
+window for a large archive and monitor disk space and write latency. The
+application still works before the index exists, with slower search queries.
