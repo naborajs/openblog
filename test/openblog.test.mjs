@@ -320,6 +320,11 @@ test('editorial feature banners use credited unique covers and keep the article 
   assert.match(sectionPage, /alt="Illustrative AI-generated learning artwork:/);
   assert.match(sectionPage, /Illustrative category artwork/);
   assert.match(sectionPage, /class="editorial-banner/);
+  const bannerImage = (html) => html.match(/class="cover editorial-banner-cover"><img[^>]+>/)?.[0];
+  assert.match(bannerImage(sectionPage), /loading="eager" fetchpriority="high"/);
+  const exploreBanner = bannerImage(home([featured], []));
+  assert.match(exploreBanner, /loading="lazy"/);
+  assert.doesNotMatch(exploreBanner, /fetchpriority="high"/);
   assert.equal((sectionPage.match(/href="\/articles\/feature-story"/g) ?? []).length, 1);
   assert.match(sectionPage, /href="\/articles\/supporting-story"/);
   assert.match(sectionPage, /href="\/articles\/duplicate-photo-story"/);
