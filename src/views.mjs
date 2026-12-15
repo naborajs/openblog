@@ -32,7 +32,7 @@ function navigation(active) {
     `<a href="${path}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`).join('');
 }
 
-export function layout(ctx, { title, description, content, path, image, imageAlt, schema, privatePage = false, active = '' }) {
+export function layout(ctx, { title, description, content, path, image, imageAlt, preloadCover, schema, privatePage = false, active = '' }) {
   const seo = buildPageSeo({ origin: ctx.origin, path, title, description, image, imageAlt, schema, privatePage, demo: ctx.demo });
   const articleTags = seo.isArticle ? [
     ['article:published_time', schema.datePublished], ['article:modified_time', schema.dateModified],
@@ -50,6 +50,7 @@ ${seo.displayImage ? `<meta property="og:image" content="${e(seo.displayImage)}"
 ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e(seo.imageAlt)}">` : ''}
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script>${themeInitScript}</script>
+${coverPreload(preloadCover, 'home-feature-cover')}
 <link rel="stylesheet" href="/styles.css?v=motion-contrast-20261215&amp;rev=place-context"><script defer src="/interactions.js?v=cover-recovery-20261215"></script>
   ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=deferred-lens-20261215"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
@@ -106,6 +107,13 @@ function coverSizes(className) {
   if (className.includes('connection-cover') || className.includes('ranked-cover')) return '(max-width: 45rem) 5rem, 6rem';
   if (className.includes('blog-entry-cover')) return '(max-width: 45rem) 7rem, 12rem';
   return '(max-width: 31rem) calc(100vw - 2rem), (max-width: 56rem) 45vw, 22rem';
+}
+
+function coverPreload(article, className) {
+  if (!article) return '';
+  const sources = coverVariantSources(article);
+  if (!sources) return '';
+  return `<link rel="preload" as="image" href="${e(article.cover_url)}" imagesrcset="${e(sources)}" imagesizes="${e(coverSizes(className))}" fetchpriority="high">`;
 }
 
 function cover(article, className = '', eager = false) {
