@@ -23,3 +23,14 @@ export function hasVerifiedTunnelPhoto(story) {
       !license.search && !license.hash && validLicensePath;
   } catch { return false; }
 }
+
+// Count unique covers with news taking precedence over a repeated blog cover.
+export function tunnelDeckNeeds(news, blogs, deckSize) {
+  const newsCovers = new Set(news.map((story) => story.cover).filter(Boolean));
+  const allCovers = new Set([...newsCovers, ...blogs.map((story) => story.cover).filter(Boolean)]);
+  const blogCount = allCovers.size - newsCovers.size;
+  return {
+    news: newsCovers.size < Math.max(Math.ceil(deckSize * .75), deckSize - blogCount),
+    blogs: blogCount < Math.max(Math.ceil(deckSize * .25), deckSize - newsCovers.size),
+  };
+}
