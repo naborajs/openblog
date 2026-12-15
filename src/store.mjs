@@ -75,6 +75,43 @@ export function createStore(databaseUrl, existingPool) {
           && (!query || [article.title, article.summary, article.topic].some((value) => value.toLowerCase().includes(query))))
           .slice(offset, offset + limit);
       }
+      if (search) {
+        // Keep the vector expression identical to posts_published_search.
+        const vector = "to_tsvector('english'::regconfig, coalesce(title, '') || ' ' || coalesce(topic, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(body, ''))";
+        const result = await pool.query(
+          `with search_query as (select websearch_to_tsquery('english', $3) as terms),
+           eligible as not materialized (
+             select slug, title, summary, section, topic, cover_url, cover_alt, cover_credit, video_url,
+               sources, locations, author_name, published_at, updated_at, body
+             from blog.posts where status = 'published'
+               and ($1 = '' or section = $1) and ($2 = '' or topic = $2)
+               and (not $6::boolean or section <> 'news')
+               and ($7 = '' or exists (
+                 select 1 from jsonb_array_elements(locations) as place_item(value)
+                  where lower(btrim(place_item.value ->> 'name')) = lower(btrim($7))
+                     or lower(btrim(coalesce(place_item.value ->> 'region', ''))) = lower(btrim($7))
+                     or lower(btrim(coalesce(place_item.value ->> 'country', ''))) = lower(btrim($7))
+                     or exists (
+                       select 1 from unnest(string_to_array(place_item.value ->> 'name', ',')) as name_part(part)
+                        where lower(btrim(name_part.part)) = lower(btrim($7))
+                     )
+               ))
+           ), matches as materialized (
+             select eligible.*, ts_rank_cd(${vector}, search_query.terms) as score
+             from eligible cross join search_query where ${vector} @@ search_query.terms
+           ), results as (
+             select * from matches
+             union all
+             select eligible.*, 0::real as score from eligible
+              where not exists (select 1 from matches)
+                and strpos(lower(concat_ws(' ', title, summary, topic)), lower($3)) > 0
+           )
+           select slug, title, summary, section, topic, cover_url, cover_alt, cover_credit, video_url,
+             sources, locations, author_name, published_at, updated_at
+           from results order by score desc, published_at desc, slug limit $4 offset $5`,
+          [section, topic, search, limit, offset, blogOnly, place]);
+        return result.rows;
+      }
       const result = await pool.query(
         `select slug, title, summary, section, topic, cover_url, cover_alt, cover_credit, video_url, sources, locations, author_name, published_at, updated_at
          from blog.posts where status = 'published'
