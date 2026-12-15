@@ -75,6 +75,28 @@ function searchDemoArticles(articles, search) {
 
 export function createStore(databaseUrl, existingPool) {
   const pool = existingPool ?? (databaseUrl && new Pool({ connectionString: databaseUrl, max: 5 }));
+  let catalog = null;
+  let catalogExpires = 0;
+  let catalogRequest = null;
+  let catalogVersion = 0;
+  function invalidateCatalog() {
+    catalogVersion++;
+    catalog = null;
+    catalogRequest = null;
+  }
+  async function connectionCatalog() {
+    if (catalog && Date.now() < catalogExpires) return catalog;
+    if (!catalogRequest) {
+      const version = catalogVersion;
+      const pending = pool.query(`select slug, title from blog.posts where status = 'published' order by slug limit 5001`)
+        .then(({ rows }) => {
+          if (version === catalogVersion) { catalog = rows; catalogExpires = Date.now() + 5000; }
+          return rows;
+        }).finally(() => { if (catalogRequest === pending) catalogRequest = null; });
+      catalogRequest = pending;
+    }
+    return catalogRequest;
+  }
 
   async function withIdentity(user, run) {
     const client = await pool.connect();
@@ -243,9 +265,7 @@ export function createStore(databaseUrl, existingPool) {
       return result.rows;
     },
     async connectionCandidates(article) {
-      const source = !pool ? demoArticles : (await pool.query(
-        `select slug, title from blog.posts where status = 'published' and slug <> $1 order by slug limit 5000`,
-        [article.slug])).rows;
+      const source = !pool ? demoArticles : (await connectionCatalog()).filter((item) => item.slug !== article.slug).slice(0, 5000);
       const seen = new Map();
       for (const candidate of source) {
         if (candidate.slug === article.slug) continue;
@@ -292,10 +312,12 @@ export function createStore(databaseUrl, existingPool) {
     async updatePublished(user, slug, article) {
       const fields = articleFields.map((field, index) => field + ' = $' + (index + 2));
       const values = articleFields.map((field) => jsonArticleFields.has(field) ? JSON.stringify(article[field]) : article[field]);
-      return withIdentity(user, async (client) => (await client.query(
+      const result = await withIdentity(user, async (client) => (await client.query(
         `update blog.posts set ${fields.join(', ')}, updated_at = now()
           where slug = $1 and status = 'published' and blog.is_editor() returning slug`,
         [slug, ...values])).rows[0]);
+      if (result) invalidateCatalog();
+      return result;
     },
     async submitFeedback(articleSlug, category, message) {
       if (!pool) return false;
@@ -305,7 +327,7 @@ export function createStore(databaseUrl, existingPool) {
       return result.rowCount === 1;
     },
     async saveDraft(user, member, article, id, publish = false) {
-      return withIdentity(user, async (client) => {
+      const saved = await withIdentity(user, async (client) => {
         if (!id) return createDraft(client, { id: user.id, name: member.name }, article);
         const fields = articleFields.map((field, index) => field + ' = $' + (index + 2));
         const values = articleFields.map((field) => jsonArticleFields.has(field) ? JSON.stringify(article[field]) : article[field]);
@@ -314,6 +336,8 @@ export function createStore(databaseUrl, existingPool) {
           where id = $1 and status = 'draft' returning id, slug`, [id, ...values]);
         return result.rows[0];
       });
+      if (saved && publish && id) invalidateCatalog();
+      return saved;
     },
     async createKey(user, name) {
       const secret = 'ob_' + randomBytes(32).toString('base64url');
@@ -336,8 +360,10 @@ export function createStore(databaseUrl, existingPool) {
     },
     async publishFromAgent(secret, draftId) {
       if (!pool) return null;
-      return withIdentity(null, async (client) => (await client.query(
+      const published = await withIdentity(null, async (client) => (await client.query(
         'select * from blog.publish_agent_draft($1, $2)', [hashKey(secret), draftId])).rows[0] ?? null);
+      if (published) invalidateCatalog();
+      return published;
     },
     async updateAgentCover(secret, slug, cover) {
       if (!pool) return null;
