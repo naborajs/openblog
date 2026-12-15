@@ -11,12 +11,13 @@ const pending = new Map();
 const queue = [];
 let running = 0;
 
-function sourceFile(name, mediaDirectory) {
+function sourceFiles(name, mediaDirectory) {
   if (/^(?:commons-)?[a-f0-9]{64}-cover\.(?:jpg|jpeg|png|webp)$/.test(name)) {
-    return resolve(mediaDirectory || publicMedia, name);
+    const root = mediaDirectory || publicMedia;
+    return [resolve(root, name), resolve(root, 'covers', name)];
   }
   const legacy = /^legacy\/([a-z0-9-]{1,120}-cover\.jpg)$/.exec(name);
-  return legacy ? resolve('/srv/openblog/covers', legacy[1]) : null;
+  return legacy ? [resolve('/srv/openblog/covers', legacy[1])] : [];
 }
 
 function pump() {
@@ -44,9 +45,11 @@ async function render(source, file, { width, height, quality, withoutEnlargement
 }
 
 async function renderVariant(name, mediaDirectory, variant, limitConversion) {
-  const source = sourceFile(name, mediaDirectory);
-  if (!source) return null;
-  const info = await lstat(source).catch(() => null);
+  let source, info;
+  for (const candidate of sourceFiles(name, mediaDirectory)) {
+    const stat = await lstat(candidate).catch(() => null);
+    if (stat?.isFile()) { source = candidate; info = stat; break; }
+  }
   if (!info?.isFile() || info.size > 16 * 1024 * 1024) return null;
   const key = createHash('sha256').update(source).digest('hex');
   const file = join(cacheRoot, key + (variant.cacheSuffix ? '-' + variant.cacheSuffix : '') + '.webp');
