@@ -11,7 +11,7 @@ import { sections } from './demo.mjs';
 import { uploadCoverImage } from './media.mjs';
 import { createStore } from './store.mjs';
 import { buildNewsSitemap } from './seo.mjs';
-import { compressedStaticFile, staticEncoding } from './static-compression.mjs';
+import { compressedPublicHtml, compressedStaticFile, staticEncoding } from './static-compression.mjs';
 import { themeInitHash } from './theme-init.mjs';
 import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, verifiedLocations } from './views.mjs';
@@ -45,6 +45,27 @@ const send = (res, status, type, body) => {
     const updatedPolicy = res.getHeader('Content-Security-Policy');
     if (typeof updatedPolicy === 'string') {
       res.setHeader('Content-Security-Policy', updatedPolicy.replace("script-src 'self'", `script-src 'self' 'sha256-${themeInitHash}'`));
+    }
+    const publicPage = String(res.getHeader('Cache-Control') || '').startsWith('public,') && !res.hasHeader('Set-Cookie');
+    if (publicPage) {
+      const vary = String(res.getHeader('Vary') || '').split(',').map((item) => item.trim()).filter(Boolean);
+      if (!vary.some((item) => item.toLowerCase() === 'accept-encoding' || item === '*')) vary.push('Accept-Encoding');
+      res.setHeader('Vary', vary.join(', '));
+      const request = res.req;
+      const encoding = staticEncoding(request?.headers['accept-encoding']);
+      if (encoding && request && !request.headers.cookie && !request.headers.authorization && !request.url.includes('?') &&
+          Buffer.byteLength(body) >= 1024 && Buffer.byteLength(body) <= 1_000_000) {
+        return compressedPublicHtml(body, encoding).then((compressed) => {
+          if (res.destroyed) return;
+          res.writeHead(status, { 'Content-Type': type, 'Content-Encoding': encoding, 'Content-Length': compressed.length });
+          res.end(compressed);
+        }).catch(() => {
+          if (!res.destroyed && !res.headersSent) {
+            res.writeHead(status, { 'Content-Type': type });
+            res.end(body);
+          }
+        });
+      }
     }
   }
   res.writeHead(status, { 'Content-Type': type });
