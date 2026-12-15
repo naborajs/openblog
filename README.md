@@ -95,6 +95,20 @@ The news workflow uses the free, keyless GDELT DOC 2.0 API for discovery and fal
 
 The running site's `/api` page documents public reading, connected articles, draft submission, and the restricted publish endpoint. Only a database administrator can approve a specific existing key for automatic publication; there is no API to grant that permission. Search crawlers can access published content, including OpenAI's search crawler. Structured data, canonicals, titles, summaries, and source links help discovery. Indexing and citations depend on each search product.
 
+### News geography review rollout
+
+The submission helper requires private `geography_review` metadata on every news draft. Use
+`{"decision":"verified","reason":"...","source_urls":["https://example.org/report"]}` when
+locations are supported, listing each location's exact source URL. Use `unlocated` with an empty
+`locations` array only when the sources do not establish a safe place; explain the gap in
+20–320 characters. Supply 1–12 distinct exact URLs from the draft sources. The helper removes
+this metadata before the API request. The example URL is illustrative.
+
+Update the Hermes job instructions and skill alongside the helper before resuming submissions.
+Existing staged news drafts need the new review field. Dry-run a real candidate first and check
+that the published location evidence is appropriate. These checks record the editorial decision
+and source references; they cannot independently establish factual accuracy.
+
 ### Search visibility monitoring
 
 `npm run monitor:search` reads Google Search Console analytics, submitted sitemap status and up to five indexed-URL inspections. Use a verified HTTPS URL-prefix property and OAuth credentials with the `webmasters.readonly` scope. Supply `GOOGLE_SEARCH_CONSOLE_ACCESS_TOKEN` privately, or supply `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and `GOOGLE_OAUTH_REFRESH_TOKEN` for refreshable runs. Never commit tokens or snapshots. Store output outside the repository or under ignored `work/`, with restricted access because search queries can be sensitive.
