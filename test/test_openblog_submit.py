@@ -124,6 +124,25 @@ class OpenBlogSubmitTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     submit.validate_geography_review(invalid, sources, places)
 
+    def test_published_location_revisions_require_source_linked_review(self):
+        sources = [{"url": "https://example.org/report"}]
+        location = {"name": "London", "country": "United Kingdom",
+                    "context": "The report identifies London as the affected city.",
+                    "latitude": 51.5072, "longitude": -0.1276,
+                    "source_url": sources[0]["url"], "verified": True}
+        review = {"decision": "verified", "reason": "The cited report identifies the affected city.",
+                  "source_urls": [sources[0]["url"]]}
+        revision = {"slug": "example-story", "expected_title": "Example", "locations": [location]}
+        with patch.object(submit, "read_public_article", return_value={"title": "Example", "sources": sources}), \
+                patch.object(submit, "patch_api") as write, patch("builtins.print"):
+            with self.assertRaisesRegex(ValueError, "geography_review"):
+                submit.update_published("example-story", revision, "test-key", dry_run=True)
+            with self.assertRaisesRegex(ValueError, "exact URLs"):
+                submit.update_published("example-story", {**revision, "geography_review": {
+                    **review, "source_urls": ["https://other.example/report"]}}, "test-key", dry_run=True)
+            submit.update_published("example-story", {**revision, "geography_review": review}, "test-key", dry_run=True)
+            write.assert_not_called()
+
     def test_media_upload_uses_expected_multipart_fields_and_auth(self):
         data = b"verified JPEG test bytes"
         digest = hashlib.sha256(data).hexdigest()
