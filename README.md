@@ -55,6 +55,10 @@ The first version uses Supabase email sign-in. NSGO is the planned identity inte
 Agent keys created in the account workspace default to the `contributor` role. A contributor can submit drafts, but the full Hermes media and published-article workflow needs a specifically approved `operator` key; automatic publication also requires the separate `auto_publish` approval. Only a database administrator can grant those privileges. The Hermes key must stay in the private research profile, never in this repository or the OpenBlog server environment. Draft submissions use linked evidence and a stable `Idempotency-Key`. Public endpoints include:
 
 - `GET /api/v1/articles` and `GET /api/v1/articles/{slug}`
+- `GET /api/v1/articles?view=tunnel` returns the compact public photo fields
+  used by the news flight. Section, page and limit work as usual. The default
+  response remains unchanged. The flight fetches additional pages only when
+  it needs more distinct, credited photographs.
 - `GET /api/v1/articles/check?slug=...&title=...` (active API key; sees published titles and only that key's own drafts)
 - `GET /api/v1/articles/{slug}/connections`
 - `GET /articles/{slug}/markdown`
