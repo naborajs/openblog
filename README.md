@@ -151,8 +151,10 @@ The ordinary search scope continues to report page/query rows and position.
 Run `npm run audit:quality -- --origin https://blog.naborajs.me --max-articles 20`
 to inspect a bounded batch of published articles. Pass the returned
 `nextCursor` with `--cursor PAGE:OFFSET` to continue. Requests are read-only
-and paced. The queue flags repeated paragraphs or headings and missing
-summaries or sources for editorial review. A flag does not establish an error,
+and paced. The queue flags repeated paragraphs or headings, missing
+summaries or sources, unsafe or duplicate source URLs, and numbered citations
+without a matching HTTPS source. Code blocks and inline code are excluded
+from citation checks. A flag does not establish an error,
 and an unflagged article may still need fact-checking. Opinions and personal
 accounts may legitimately have no external sources.
 
