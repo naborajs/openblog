@@ -814,6 +814,12 @@ test('demo serves pages, media, and the public API without writing data', async 
     const markResponse = await fetch(base + '/mark.svg');
     assert.match(markResponse.headers.get('content-type'), /image\/svg/);
     assert.match(await markResponse.text(), /OpenBlog connected knowledge mesh/);
+    const logoResponse = await fetch(base + '/openblog-logo.png');
+    assert.equal(logoResponse.status, 200);
+    assert.match(logoResponse.headers.get('content-type'), /image\/png/);
+    const logo = await sharp(Buffer.from(await logoResponse.arrayBuffer())).metadata();
+    assert.equal(logo.width, 512);
+    assert.equal(logo.height, 512);
     for (const section of ['news', 'blogs', 'teaching', 'find-out', 'agents']) {
       for (const width of [640, 1200]) {
         const image = await fetch(base + `/images/sections/${section}-${width}.webp`);
