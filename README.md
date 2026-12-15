@@ -142,6 +142,32 @@ Generative AI rows are grouped by page. Google does not provide query-level
 breakdowns or average position for this scope, so those fields are `null`.
 The ordinary search scope continues to report page/query rows and position.
 
+### Researching cover photographs
+
+The candidate finder searches Wikimedia Commons for landscape JPEGs with
+attribution-only or public-domain metadata. Results require editorial review.
+It never uploads, publishes, or marks a photo as approved.
+
+~~~sh
+python scripts/find-commons-covers.py --query "notebook writing notes" --limit 3
+python scripts/find-commons-covers.py --query "notebook writing notes" --limit 3 \
+  --stage-dir "$HOME/.hermes/cover-review" \
+  --slug zettelkasten-research-72 --title "Why I Use Zettelkasten for Research"
+~~~
+
+Use a private directory outside the repository. Existing files are never
+overwritten. Inspect the actual image and the linked Commons file page for
+relevance, creator, license, and any additional rights concerns. Reject
+screenshots, diagrams, generated art, and misleading imagery. Record a
+descriptive `cover_alt`, `media_type: photograph`, a specific `visual_review`
+and `relevance`, and set `rights_verified` only after that review. Copy the
+selected JPEG and matching JSON record to the research profile's
+`blog_images/covers/` and `blog_images/credits/` respectively.
+
+The submission helper rechecks Commons metadata and the downloaded image hash
+before an authorized upload. Use its dry-run mode first. The selected photo is
+illustrative unless the source establishes that it depicts the reported event.
+
 ### Advertising
 
 Publish original articles on the live domain before applying for [AdSense review](https://support.google.com/adsense/answer/7299563). When adding ads, update the privacy notice with the providers and cookie uses, and configure a [Google-certified consent platform](https://support.google.com/adsense/answer/13554116) for traffic in the EEA, the UK, and Switzerland. OpenBlog currently serves no ads.
