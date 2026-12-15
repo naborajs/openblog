@@ -63,6 +63,17 @@ test('topic archives separate sections and only index substantial coverage', asy
   assert.match(await (await fetch(base + topicPath('news', 'Small'))).text(), /noindex,follow/);
   assert.equal((await fetch(base + topicPath('teaching', 'AI & security'))).status, 404);
   assert.match(await (await fetch(base + '/sitemap.xml')).text(), /\/topics\/news\/AI%20%26%20security/);
+  assert.match(await (await fetch(base + '/sitemap.xml')).text(), /<loc>https:\/\/blog\.example\/topics<\/loc>/);
+});
+
+test('empty topic directories stay out of the sitemap', async (t) => {
+  const store = { ...createStore(), demo: false, sitemap: async () => [],
+    publicBylines: async () => [], publicTopics: async () => [] };
+  const app = createApp({ store, auth: null, origin: 'https://blog.example' });
+  const base = await listen(app);
+  t.after(() => close(app));
+  assert.match(await (await fetch(base + '/topics')).text(), /noindex,follow/);
+  assert.doesNotMatch(await (await fetch(base + '/sitemap.xml')).text(), /<loc>https:\/\/blog\.example\/topics<\/loc>/);
 });
 
 test('byline archives paginate, use canonical metadata and appear in the sitemap', async (t) => {
