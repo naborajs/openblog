@@ -71,7 +71,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     const request = new AbortController();
     archiveRequest = request;
     try {
-      const response = await fetch(`/api/v1/articles?section=news&limit=${archivePageSize}&page=${archivePage + 1}`, {
+      const response = await fetch(`/api/v1/articles?section=news&view=tunnel&limit=${archivePageSize}&page=${archivePage + 1}`, {
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
       });
       if (!response.ok) throw new Error('Archive unavailable');
