@@ -815,14 +815,16 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         return send(res, 200, 'application/xml; charset=utf-8', buildNewsSitemap(origin, recentNews));
       }
       if (path === '/sitemap.xml') {
-        const pages = store.demo ? [] : [...basePages.map((section) => ({ path: '/' + section })),
+        const pages = store.demo ? [] : [...basePages.filter((section) => section !== 'topics').map((section) => ({ path: '/' + section })),
           ...(await store.sitemap()).map(({ slug, updated_at }) => ({ path: '/articles/' + slug, updated_at }))];
         if (!store.demo && pages.length < 50000) {
           for (const { name, updated_at } of (await store.publicBylines()).slice(0, 50000 - pages.length)) {
             pages.push({ path: bylinePath(name), updated_at });
           }
           if (pages.length < 50000) {
-            for (const { section, topic, updated_at } of (await store.publicTopics()).slice(0, 50000 - pages.length)) {
+            const topics = await store.publicTopics();
+            if (topics.length) pages.push({ path: '/topics' });
+            for (const { section, topic, updated_at } of topics.slice(0, 50000 - pages.length)) {
               pages.push({ path: topicPath(section, topic), updated_at });
             }
           }
