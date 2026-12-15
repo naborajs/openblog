@@ -32,20 +32,24 @@ test('comparison distinguishes missing observations from zero and rejects mismat
 test('read-only snapshot requests analytics and sampled indexed status without exposing credentials', async () => {
   const calls = [];
   const fetcher = async (url, options) => {
-    calls.push({ url, options, body: JSON.parse(options.body) });
+    calls.push({ url, options, body: options.body ? JSON.parse(options.body) : null });
     assert.equal(options.headers.Authorization, 'Bearer test-token');
     assert.equal(options.redirect, 'error');
     if (url.includes('index:inspect')) return Response.json({ inspectionResult: { indexStatusResult: {
       verdict: 'PASS', coverageState: 'Submitted and indexed', googleCanonical: page } } });
+    if (url.endsWith('/sitemaps')) return Response.json({ sitemap: [{ path: site + 'sitemap.xml', errors: '0', isPending: false }] });
     return Response.json({ rows: [row('guide', 2, 10, 4)] });
   };
   const result = await searchSnapshot({ site, period: periodEnding('2026-12-15', 7), token: 'test-token', inspect: 1, fetcher });
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.deepEqual(calls[0].body.dimensions, ['page', 'query']);
   assert.equal(calls[1].body.inspectionUrl, page);
   assert.equal(result.inspections[0].verdict, 'PASS');
+  assert.equal(calls[2].options.method, 'GET');
+  assert.equal(result.sitemaps.entries[0].path, site + 'sitemap.xml');
   assert.doesNotMatch(JSON.stringify(result), /test-token/);
   const partial = await searchSnapshot({ site, period: periodEnding('2026-12-15', 7), token: 'test-token', inspect: 1,
-    fetcher: async (url) => url.includes('index:inspect') ? Response.json({}, { status: 403 }) : Response.json({ rows: [row('guide', 1, 2, 3)] }) });
+    fetcher: async (url) => url.includes('index:inspect') ? Response.json({}, { status: 403 }) : url.endsWith('/sitemaps')
+      ? Response.json({ sitemap: [] }) : Response.json({ rows: [row('guide', 1, 2, 3)] }) });
   assert.match(partial.inspections[0].error, /403/);
 });
