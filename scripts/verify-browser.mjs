@@ -10,6 +10,15 @@ const browser = await chromium.launch({ headless: true, executablePath: process.
 const desktopStops = new Set(['home', 'api', 'blogs', 'teaching', 'find-out', 'news', 'search-dialog', 'search-results', 'article-top', 'article-section', 'article-nested', 'article-feedback', 'article-dark', 'about', 'policy', 'privacy']);
 const compactStops = new Set(['home', 'api', 'blogs', 'teaching', 'find-out', 'news', 'search-results', 'article-top', 'article-nested', 'article-feedback', 'article-dark']);
 
+async function loadImage(image) {
+  await image.scrollIntoViewIfNeeded({ timeout: 10000 });
+  await image.evaluate((element) => Promise.race([
+    element.decode(),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Image decoding timed out: ' + element.currentSrc)), 10000)),
+  ]));
+  assert(await image.evaluate((element) => element.naturalWidth > 0), 'image should load');
+}
+
 try {
   for (const [name, width, height] of [['desktop', 1440, 1000], ['tablet', 820, 1180], ['mobile', 390, 844]]) {
       const context = await browser.newContext({
@@ -63,11 +72,10 @@ try {
       if (name === 'tablet' && !compactStops.has(stop)) return;
       if (name === 'desktop' && !desktopStops.has(stop)) return;
         if (stop === 'home') {
-          await page.locator('.home-hero-art img').evaluate((img) => img.decode());
-          await page.locator('.home-feature-card .cover img').evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
+          for (const image of await page.locator('.home-hero-art img, .home-feature-card .cover img').all()) await loadImage(image);
         }
         if (stop === 'teaching' || stop === 'find-out') {
-          await page.locator('.editorial-banner-cover img').evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
+          for (const image of await page.locator('.editorial-banner-cover img').all()) await loadImage(image);
         }
         if (fullPage) await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         const activeTheme = await page.evaluate(() => document.documentElement.dataset.theme ||
@@ -146,13 +154,13 @@ try {
     assert(await page.locator('.home-agent-link').getAttribute('href') === '/api');
     assert.match(await page.locator('.home-freshness').textContent(), /Latest story|latest news will appear|latest story will appear/i);
     for (const image of await page.locator('.home-feature-card .cover img').all()) {
-      await image.evaluate((element) => element.decode());
+      await loadImage(image);
       assert(await image.evaluate((element) => element.naturalWidth > 0));
       assert((await image.getAttribute('alt'))?.length > 0);
     }
     assert.equal(await page.locator('.explore-shelf .editorial-banner').count(), 2);
     for (const image of await page.locator('.explore-shelf .editorial-banner-cover img').all()) {
-      await image.evaluate((element) => element.decode());
+      await loadImage(image);
       assert(await image.evaluate((element) => element.naturalWidth > 0));
       assert((await image.getAttribute('alt'))?.length > 0);
     }
