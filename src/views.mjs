@@ -1,7 +1,8 @@
-import { marked } from 'marked';
+import { Marked, marked } from 'marked';
 import { defaultTreeAdapter as tree, parseFragment, serialize } from 'parse5';
 import sanitizeHtml from 'sanitize-html';
 import { sections } from './demo.mjs';
+import { articleChart } from './article-chart.mjs';
 import { bylinePath } from './bylines.mjs';
 import { structureArticle } from './connections.mjs';
 import { buildPageSeo } from './seo.mjs';
@@ -727,9 +728,15 @@ function linkSourceCitations(html, sources) {
 }
 
 export function markdown(body, candidates = [], slug, sources = []) {
-  const html = sanitizeHtml(marked.parse(body, { async: false }), {
-    allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'figure', 'figcaption'],
-    allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title', 'loading'], code: ['class'] },
+  const parser = body.includes('chart') ? new Marked({ renderer: { code({ text, lang }) {
+    if (lang?.trim() !== 'chart') return false;
+    return articleChart(text, sources) || false;
+  } } }) : marked;
+  const html = sanitizeHtml(parser.parse(body, { async: false }), {
+    allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'figure', 'figcaption', 'meter'],
+    allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title', 'loading'], code: ['class'],
+      figure: ['class'], meter: ['min', 'max', 'value', 'aria-label'], th: ['scope'] },
+    allowedClasses: { figure: ['article-chart'] },
     allowedSchemes: ['http', 'https', 'mailto'],
     allowProtocolRelative: false,
     transformTags: { img: (name, attribs) => ({ tagName: name, attribs: { ...attribs, loading: 'lazy' } }) },
