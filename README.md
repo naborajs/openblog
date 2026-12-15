@@ -121,3 +121,28 @@ The homepage Earth illustration is original conceptual artwork, not a live satel
 ## Repository workflow
 
 On the OpenBlog repository, stage and commit each changed file separately using the maintainer's Git identity, then push each commit individually.
+
+### Recorded AI citation observations
+
+To summarize a manually reviewed or provider-exported sample, run
+`npm run --silent audit:citations -- --input work/ai-observations.json`.
+Use `--site https://blog.naborajs.me/` to override the default property.
+The input is a JSON array, for example
+
+~~~json
+[
+  {
+    "engine": "Example assistant",
+    "query": "How does publishing work?",
+    "observedAt": "2026-12-15T10:00:00Z",
+    "captureRef": "private/answer-001.json",
+    "citedUrls": ["https://blog.naborajs.me/articles/example"]
+  }
+]
+~~~
+
+Use an empty `citedUrls` array for an observed answer with no citations. Keep
+captures and observations private when they contain sensitive information. The
+report counts distinct observed answers and cited pages by engine, query and
+UTC day. It does not collect live answers or independently validate captures.
+Sample rates describe only the supplied observations.
