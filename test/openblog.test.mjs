@@ -183,6 +183,8 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     assert.match(valid.stdout, /"newsArticles": 1/);
     assert.match(valid.stdout, /"newsWithPlaceContext": 0/);
     assert.match(valid.stdout, /"newsWithoutPlaceContext": 1/);
+    assert.match(valid.stdout, /"reason": "missing-locations"/);
+    assert.match(valid.stdout, /"detailUrl": "http:\/\/127\.0\.0\.1:\d+\/api\/v1\/articles\//);
     missingNewsTitle = true;
     const missingNewsTitleAudit = await runAudit();
     assert.equal(missingNewsTitleAudit.code, 1, missingNewsTitleAudit.stderr + missingNewsTitleAudit.stdout);
@@ -208,6 +210,7 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     const incompleteLocation = await runAudit();
     assert.equal(incompleteLocation.code, 0, incompleteLocation.stderr + incompleteLocation.stdout);
     assert.match(incompleteLocation.stdout, /"newsWithPlaceContext": 0/);
+    assert.match(incompleteLocation.stdout, /"reason": "incomplete-context-or-evidence"/);
     incompleteStoryLocation = false;
     invalidStoryLocation = true;
     const invalidLocation = await runAudit();
