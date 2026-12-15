@@ -19,10 +19,29 @@ import { buildNewsSitemap, buildPageSeo } from '../src/seo.mjs';
 import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
 import { staticEncoding } from '../src/static-compression.mjs';
+import { listCoverNames, warmCoverVariants } from '../scripts/warm-cover-variants.mjs';
 import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs';
 import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto, tunnelDeckNeeds } from '../public/tunnel-photo-rights.js';
+
+test('cover cache inventory is bounded, resumable, and ignores unrelated files', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'openblog-cover-inventory-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const first = 'a'.repeat(64) + '-cover.jpg';
+  const second = 'commons-' + 'b'.repeat(64) + '-cover.webp';
+  await mkdir(join(directory, 'covers'));
+  await writeFile(join(directory, first), 'fixture');
+  await writeFile(join(directory, 'covers', second), 'fixture');
+  await writeFile(join(directory, 'unrelated.jpg'), 'ignored');
+  assert.deepEqual((await listCoverNames(directory)).names, [first, second]);
+  const page = await warmCoverVariants({ directory, limit: 1 });
+  assert.equal(page.mode, 'inventory');
+  assert.equal(page.nextAfter, first);
+  assert.equal((await warmCoverVariants({ directory, after: first, limit: 1 })).nextAfter, null);
+  await assert.rejects(warmCoverVariants({ directory, after: '../bad' }), /valid cover filename/);
+  await assert.rejects(warmCoverVariants({ directory, limit: 0 }), /limit/);
+});
 
 test('RSS feeds escape and order content and expose separate public archives', async () => {
   const articles = [
