@@ -860,7 +860,15 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         if (!article) throw new RequestError(404, 'Published article not found.');
         if (post[2]) {
           res.setHeader('Link', '<' + urlOf(origin, '/articles/' + article.slug) + '>; rel="canonical"');
-          const referenceList = article.sources.map(({ title, url }) => '- ' + title + ' — ' + url).join('\n');
+          const referenceList = (Array.isArray(article.sources) ? article.sources : []).map((source, index) => {
+            const title = String(source?.title || 'Source').replace(/\s+/g, ' ').replace(/[\\[\]<>*_\x60]/g, '\\$&');
+            let url;
+            try {
+              const parsed = new URL(source?.url);
+              if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) url = parsed.href;
+            } catch { /* Preserve the citation number when its URL is unavailable. */ }
+            return `${index + 1}. ${url ? `[${title}](<${url}>)` : `${title} (link unavailable)`}`;
+          }).join('\n');
           return send(res, 200, 'text/markdown; charset=utf-8',
             ['# ' + article.title, article.summary, 'By ' + article.author_name + ' · ' + dateIso(article.published_at), article.body,
               referenceList ? '## Sources\n\n' + referenceList : '', article.transcript ? '## Video transcript\n\n' + article.transcript : '',
