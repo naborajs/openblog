@@ -10,6 +10,8 @@ const origin = originUrl.origin;
 const concurrency = Math.min(6, Math.max(1, Number.parseInt(process.env.OPENBLOG_AUDIT_CONCURRENCY || '4', 10) || 4));
 const timeoutMs = Math.min(30_000, Math.max(1_000, Number.parseInt(process.env.OPENBLOG_AUDIT_TIMEOUT_MS || '10000', 10) || 10_000));
 const maxPages = Number.parseInt(process.env.OPENBLOG_AUDIT_MAX_PAGES || '0', 10) || 0;
+const jsonOnly = process.env.OPENBLOG_AUDIT_JSON_ONLY === '1';
+const progress = (...args) => { if (!jsonOnly) console.log(...args); };
 const failures = [];
 const seoWarnings = [];
 
@@ -367,7 +369,7 @@ let pageUrls = [...new Set(await collectSitemapPages(rootSitemapUrl))];
 const partial = maxPages > 0 && pageUrls.length > maxPages;
 if (partial) pageUrls = pageUrls.slice(0, maxPages);
 if (!pageUrls.length && !disallowsAll) failures.push({ kind: 'sitemap-pages', url: rootSitemapUrl, error: 'Crawlable site sitemap contains no page URLs.' });
-console.log(`Audit origin ${origin}; sitemap pages ${pageUrls.length}${partial ? ' (partial limit)' : ''}.`);
+progress(`Audit origin ${origin}; sitemap pages ${pageUrls.length}${partial ? ' (partial limit)' : ''}.`);
 
 const idsByPath = new Map();
 const linkOccurrences = [];
@@ -406,7 +408,7 @@ for (let start = 0; start < pageUrls.length; start += 24) {
       uniqueTargets.add(target.href);
     }
   }
-  console.log(`Pages ${Math.min(start + batch.length, pageUrls.length)}/${pageUrls.length}; internal targets ${uniqueTargets.size}; failures ${failures.length}.`);
+  progress(`Pages ${Math.min(start + batch.length, pageUrls.length)}/${pageUrls.length}; internal targets ${uniqueTargets.size}; failures ${failures.length}.`);
 }
 
 for (const urls of descriptionsByText.values()) {
@@ -428,7 +430,7 @@ for (const link of linkOccurrences) {
 }
 
 const targets = [...uniqueTargets];
-console.log(`Checking ${targets.length} unique same-origin targets using GET.`);
+progress(`Checking ${targets.length} unique same-origin targets using GET.`);
 for (let start = 0; start < targets.length; start += 40) {
   const batch = targets.slice(start, start + 40);
   const results = await runBatch(batch, concurrency, async (target) => {
@@ -442,7 +444,7 @@ for (let start = 0; start < targets.length; start += 40) {
       failures.push({ kind: 'internal-link', target: result.target ?? result.input, status: result.status, error: result.error });
     }
   }
-  console.log(`Targets ${Math.min(start + batch.length, targets.length)}/${targets.length}; failures ${failures.length}.`);
+  progress(`Targets ${Math.min(start + batch.length, targets.length)}/${targets.length}; failures ${failures.length}.`);
 }
 
 async function auditArticleMedia() {
@@ -599,8 +601,8 @@ async function auditArticleMedia() {
 }
 
 const articleMedia = await auditArticleMedia();
-console.log(`Article media: ${articleMedia.publishedArticles} articles; ${articleMedia.uniqueCoverAssets} unique first-party cover assets checked.`);
-console.log(`Story places: ${articleMedia.storyGeography.newsWithPlaceContext}/${articleMedia.storyGeography.newsArticles} news articles have structured place context.`);
+progress(`Article media: ${articleMedia.publishedArticles} articles; ${articleMedia.uniqueCoverAssets} unique first-party cover assets checked.`);
+progress(`Story places: ${articleMedia.storyGeography.newsWithPlaceContext}/${articleMedia.storyGeography.newsArticles} news articles have structured place context.`);
 
 const summary = {
   origin,
@@ -616,5 +618,5 @@ const summary = {
   seoWarnings,
   articleMedia,
 };
-console.log(`FINAL ${JSON.stringify(summary, null, 2)}`);
+console.log(jsonOnly ? JSON.stringify(summary, null, 2) : `FINAL ${JSON.stringify(summary, null, 2)}`);
 if (failures.length || partial) process.exitCode = 1;
