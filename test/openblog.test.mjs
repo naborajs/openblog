@@ -547,6 +547,19 @@ test('news sitemap contains only current news and safely escapes text', () => {
   assert.doesNotMatch(xml, /old-report|future-report|current-guide/);
 });
 
+test('news sitemap orders, deduplicates, caps and sanitizes entries', () => {
+  const now = '2026-12-15T12:00:00Z';
+  const rows = Array.from({ length: 1002 }, (_, index) => ({ section: 'news', slug: `story-${index}`,
+    title: `Story ${index}\u0001 & context`, published_at: new Date(Date.parse(now) - (1002 - index) * 1000).toISOString() }));
+  rows.push({ ...rows[1001], title: 'Older duplicate', published_at: '2026-12-15T10:00:00Z' });
+  const xml = buildNewsSitemap('https://example.org', rows, now);
+  assert.equal((xml.match(/<url>/g) || []).length, 1000);
+  assert(xml.indexOf('/story-1001<') < xml.indexOf('/story-1000<'));
+  assert.equal((xml.match(/\/story-1001</g) || []).length, 1);
+  assert(!xml.includes('\u0001'));
+  assert(xml.includes('&amp; context'));
+});
+
 test('article markup excludes unverified and unsupported locations', async () => {
   const store = createStore();
   const slug = 'how-knowledge-stays-connected';
