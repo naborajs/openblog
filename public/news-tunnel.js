@@ -17,7 +17,7 @@ const ease = (value) => clamp(value) ** 2 * (3 - 2 * clamp(value));
 function imageSource(src) {
   const url = new URL(src, location.href);
   if (url.origin !== location.origin) return src;
-  const original = /^\/media\/((?:commons-)?[a-f0-9]{64}-cover\.(?:jpg|jpeg|png|webp))$/.exec(url.pathname);
+  const original = /^\/media\/(?:covers\/)?((?:commons-)?[a-f0-9]{64}-cover\.(?:jpg|jpeg|png|webp))$/.exec(url.pathname);
   if (original) return '/tunnel-cover/' + original[1];
   const legacy = /^\/media\/covers\/([a-z0-9-]{1,120}-cover\.jpg)$/.exec(url.pathname);
   return legacy ? '/tunnel-cover/legacy/' + legacy[1] : src;
