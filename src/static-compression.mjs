@@ -26,7 +26,7 @@ export function compressedStaticFile(file, stat, encoding) {
   const key = `${file}|${stat.size}|${stat.mtimeMs}|${encoding}`;
   if (!cache.has(key)) {
     const task = readFile(file).then((data) => encoding === 'br'
-      ? brotli(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } })
+      ? brotli(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } })
       : gzipAsync(data)).catch((error) => { cache.delete(key); throw error; });
     cache.set(key, task);
     if (cache.size > 32) cache.delete(cache.keys().next().value);
