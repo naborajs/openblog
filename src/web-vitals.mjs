@@ -9,7 +9,7 @@ export function parseVital(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
       Object.keys(input).sort().join(',') !== 'device,metric,page,value') return null;
   const { metric, page, device, value } = input;
-  if (!Object.hasOwn(vitalBounds, metric) || !['home', 'news', 'blogs', 'article', 'other'].includes(page) ||
+  if (typeof metric !== 'string' || !Object.hasOwn(vitalBounds, metric) || !['home', 'news', 'blogs', 'article', 'other'].includes(page) ||
       !['mobile', 'desktop'].includes(device) || typeof value !== 'number' || !Number.isFinite(value) ||
       value < 0 || value > vitalBounds[metric].at(-1)) return null;
   return { metric, page, device, bucket: vitalBounds[metric].findIndex((bound) => value <= bound) };
