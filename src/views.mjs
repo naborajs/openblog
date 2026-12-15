@@ -54,7 +54,7 @@ ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/favicon.ico?v=mesh-20261215" type="image/x-icon" sizes="16x16 32x32 48x48 64x64"><link rel="icon" href="/mark.svg?v=mesh-20261215" type="image/svg+xml"><script>${themeInitScript}</script>
 ${coverPreload(preloadCover, 'home-feature-cover')}
-<link rel="stylesheet" href="/styles.css?v=mesh-identity-20261215"><script defer src="/interactions.js?v=cover-recovery-20261215"></script>
+<link rel="stylesheet" href="/styles.css?v=topic-directory-20261216"><script defer src="/interactions.js?v=cover-recovery-20261215"></script>
   ${ctx.webVitalsEnabled && seo.indexable ? '<script type="module" src="/vitals.js?v=1"></script>' : ''}
   ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=cancel-intro-20261215"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
