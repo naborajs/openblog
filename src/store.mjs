@@ -250,8 +250,18 @@ export function createStore(databaseUrl, existingPool) {
         order by ${order} desc, p.published_at desc, p.slug limit 3`)).rows;
     },
     async publicTopics() {
-      if (!pool) return [];
-      const { rows } = await pool.query(`select section, topic, max(updated_at) as updated_at
+      if (!pool) {
+        const groups = new Map();
+        for (const article of demoArticles) {
+          if (!validTopic(article.section, article.topic)) continue;
+          const key = JSON.stringify([article.section, article.topic]);
+          const group = groups.get(key) ?? { section: article.section, topic: article.topic, article_count: 0 };
+          group.article_count++;
+          groups.set(key, group);
+        }
+        return [...groups.values()].filter((group) => group.article_count >= minimumIndexedTopicArticles);
+      }
+      const { rows } = await pool.query(`select section, topic, count(*)::int as article_count, max(updated_at) as updated_at
         from blog.posts where status = 'published' and topic is not null
         group by section, topic having count(*) >= $1 order by section, topic limit 1000`, [minimumIndexedTopicArticles]);
       return rows.filter(({ section, topic }) => validTopic(section, topic));
