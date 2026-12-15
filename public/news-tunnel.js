@@ -101,7 +101,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
         img.crossOrigin = 'anonymous';
       }
       img.decoding = 'async';
-      img.fetchPriority = index < firstFlightPhotos + panelCount ? 'high' : 'auto';
+      img.fetchPriority = index < 2 ? 'high' : 'auto';
       img.src = resolved;
       const texture = { img, readyAt: Infinity, decoded: null };
       texture.decoded = img.decode().then(() => {
@@ -345,7 +345,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     }
     if (!activeStories.length) { running = false; return; }
     prepare(activeStories.slice(0, deckLimit), !fullArchive && !webglDisabled);
-    const clockModule = import('./tunnel-clock.js').catch(() => null);
+    const clockModule = import('./tunnel-clock.js?v=native-lens-20261215').catch(() => null);
     let readyClock;
     await Promise.all([
       warmFrame(fullArchive ? 24 : introSoftTarget(deckLimit), deckLimit),
