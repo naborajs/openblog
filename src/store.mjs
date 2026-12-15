@@ -204,6 +204,14 @@ export function createStore(databaseUrl, existingPool) {
          order by published_at desc, slug limit $4 offset $5`, [section, topic, search, limit, offset, blogOnly, place]);
       return result.rows;
     },
+    async recordWebVital({ metric, page, device, bucket }) {
+      if (!pool) return false;
+      await pool.query(`insert into blog.web_vital_histogram (day, metric, page, device, bucket, samples)
+        values ((now() at time zone 'UTC')::date, $1, $2, $3, $4, 1)
+        on conflict (day, metric, page, device, bucket)
+        do update set samples = blog.web_vital_histogram.samples + 1`, [metric, page, device, bucket]);
+      return true;
+    },
     async readership(slug) {
       if (!pool) return { views: 0, likes: 0 };
       return (await pool.query('select views, likes from blog.article_readership where slug = $1', [slug])).rows[0];
