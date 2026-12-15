@@ -248,3 +248,11 @@ The migration adds a partial GIN index on published `blog.posts` only. Index
 creation can hold a write lock, so schedule it during a suitable maintenance
 window for a large archive and monitor disk space and write latency. The
 application still works before the index exists, with slower search queries.
+
+Apply `202612150002_agent_citation_gate.sql` to enable the additional
+publication check for numbered prose citations. Agent drafts with references
+outside their source list remain drafts. The check skips fenced and inline
+code and explicit Markdown links. Existing published articles are unchanged.
+The migration preserves the existing key approval, ownership, cover and
+publication checks. Review and apply it through the normal database
+administrator migration process before relying on the new gate.
