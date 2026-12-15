@@ -52,7 +52,7 @@ ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e
 <link rel="icon" href="/mark.svg" type="image/svg+xml"><script>${themeInitScript}</script>
 ${coverPreload(preloadCover, 'home-feature-cover')}
 <link rel="stylesheet" href="/styles.css?v=motion-contrast-20261215&amp;rev=place-context"><script defer src="/interactions.js?v=cover-recovery-20261215"></script>
-  ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=paint-first-20261215"></script>' : ''}
+  ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=deferred-orbit-20261215"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
