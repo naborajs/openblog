@@ -6,6 +6,7 @@ import { bylinePath } from './bylines.mjs';
 import { structureArticle } from './connections.mjs';
 import { buildPageSeo } from './seo.mjs';
 import { themeInitScript } from './theme-init.mjs';
+import { topicPath } from './topics.mjs';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
 
 export const escape = (value = '') => String(value ?? '').replace(/[&<>"']/g, (char) => ({
@@ -33,8 +34,8 @@ function navigation(active) {
     `<a href="${path}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`).join('');
 }
 
-export function layout(ctx, { title, description, content, path, image, imageAlt, preloadCover, schema, privatePage = false, active = '' }) {
-  const seo = buildPageSeo({ origin: ctx.origin, path, title, description, image, imageAlt, schema, privatePage, demo: ctx.demo });
+export function layout(ctx, { title, description, content, path, image, imageAlt, preloadCover, schema, privatePage = false, noindex = false, active = '' }) {
+  const seo = buildPageSeo({ origin: ctx.origin, path, title, description, image, imageAlt, schema, privatePage, noindex, demo: ctx.demo });
   const articleTags = seo.isArticle ? [
     ['article:published_time', schema.datePublished], ['article:modified_time', schema.dateModified],
     ['article:section', schema.articleSection],
@@ -779,10 +780,11 @@ export function articleView(article, related, canEdit = false, candidates = [], 
 
   const isNews = article.section === 'news';
   const authorPath = bylinePath(article.author_name);
+  const subjectPath = topicPath(article.section, article.topic);
   return `<div class="article-layout ${isNews ? 'news-reading' : 'blog-reading'}">
   <article class="article entrance">
     <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Explore</a><span>/</span><a href="/${isNews ? 'news' : 'blogs'}">${isNews ? 'News' : 'Blogs'}</a></nav>
-    <header class="article-header"><div class="entry-meta">${time(article.published_at, 'Published')}${article.topic ? `<span>${e(article.topic)}</span>` : ''}</div>
+    <header class="article-header"><div class="entry-meta">${time(article.published_at, 'Published')}${article.topic ? `<span>${subjectPath ? `<a href="${e(subjectPath)}">${e(article.topic)}</a>` : e(article.topic)}</span>` : ''}</div>
       <h1>${e(article.title)}</h1><p>${e(article.summary)}</p>
       <div class="byline"><span>By ${authorPath ? `<a href="${e(authorPath)}">${e(article.author_name)}</a>` : e(article.author_name)}</span>${Date.parse(article.updated_at) - Date.parse(article.published_at) > 60_000 ? `<span>${time(article.updated_at, 'Updated')}</span>` : ''}</div></header>
     ${engagementEnabled && readership ? `<div class="article-readership" data-readership="${e(article.slug)}">
