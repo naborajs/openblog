@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { isIP } from 'node:net';
 import { extname, resolve } from 'node:path';
@@ -14,6 +14,7 @@ import { createStore } from './store.mjs';
 import { buildNewsSitemap } from './seo.mjs';
 import { compressedPublicHtml, compressedStaticFile, staticEncoding } from './static-compression.mjs';
 import { themeInitHash } from './theme-init.mjs';
+import { parseVital } from './web-vitals.mjs';
 import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, verifiedLocations } from './views.mjs';
 
@@ -89,14 +90,14 @@ function clientAddress(request) {
   return trustedProxyAddress && isIP(trustedProxyAddress) ? trustedProxyAddress : peer;
 }
 
-async function readBody(request, expected) {
+async function readBody(request, expected, maximumBytes = 320_000) {
   const type = request.headers['content-type']?.split(';')[0];
   if (type !== expected) throw new RequestError(415, 'Use the expected request content type.');
   const pieces = [];
   let bytes = 0;
   for await (const part of request) {
     bytes += part.length;
-    if (bytes > 320_000) {
+    if (bytes > maximumBytes) {
       request.resume();
       throw new RequestError(413, 'This submission is too large.');
     }
@@ -246,7 +247,7 @@ function information(path, contactEmail, feedbackSubmitted = false, feedbackEnab
   return data ? { title: data[0], description: data[1], content: plainPage(...data) } : null;
 }
 
-export function createApp({ store, auth, origin, coverOrigin = origin, contactEmail = '', mediaDirectory }) {
+export function createApp({ store, auth, origin, coverOrigin = origin, contactEmail = '', mediaDirectory, webVitalsEnabled = false }) {
   const limits = new Map();
   const readershipSalt = randomBytes(32);
   const maximumRateLimitBuckets = 10_000;
@@ -416,7 +417,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
     res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' https:; media-src 'self' https:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-    const ctx = { origin, demo: store.demo };
+    const ctx = { origin, demo: store.demo, webVitalsEnabled: webVitalsEnabled && !store.demo };
     let url;
     try {
       url = new URL(request.url, origin);
@@ -425,6 +426,21 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       if (!['GET', 'POST', 'HEAD', 'PATCH'].includes(method)) {
         res.setHeader('Allow', 'GET, HEAD, POST, PATCH');
         throw new RequestError(405, 'Method not allowed.');
+      }
+      if (ctx.webVitalsEnabled && (method === 'GET' || method === 'HEAD') && path === '/vendor/web-vitals.js') {
+        const module = await readFile(new URL(import.meta.resolve('web-vitals')));
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('Content-Length', module.length);
+        return send(res, 200, 'text/javascript; charset=utf-8', method === 'HEAD' ? undefined : module);
+      }
+      if (ctx.webVitalsEnabled && method === 'POST' && path === '/vitals') {
+        if (request.headers.origin !== origin) throw new RequestError(403, 'Send measurements from OpenBlog.');
+        rateLimit(request, 'web-vitals', 60);
+        const vital = parseVital(await readBody(request, 'application/json', 1024));
+        if (!vital) throw new RequestError(400, 'Invalid measurement.');
+        if (!await store.recordWebVital(vital)) throw new RequestError(503, 'Measurements unavailable.');
+        res.writeHead(204, { 'Cache-Control': 'no-store' });
+        return res.end();
       }
       if ((method === 'GET' || method === 'HEAD') &&
           (path === '/search' || path === '/api/v1/articles') && url.searchParams.has('q')) {
@@ -941,7 +957,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
 
   const store = createStore(DATABASE_URL);
   const auth = createAuth(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, origin);
-  const app = createApp({ store, auth, origin, contactEmail: CONTACT_EMAIL });
+  const app = createApp({ store, auth, origin, contactEmail: CONTACT_EMAIL,
+    webVitalsEnabled: process.env.OPENBLOG_WEB_VITALS === '1' });
   app.listen(port, host, () => console.log(`OpenBlog available at http://${host}:${port}${store.demo ? ' (demo)' : ''}`));
   const close = () => app.close(() => store.close().finally(() => process.exit()));
   process.on('SIGTERM', close);
