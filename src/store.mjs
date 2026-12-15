@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { Pool } from 'pg';
 import { demoArticles } from './demo.mjs';
+import { validByline } from './bylines.mjs';
 import { definitionTopic, topicMatches } from './connections.mjs';
 
 const articleFields = [
@@ -246,6 +247,13 @@ export function createStore(databaseUrl, existingPool) {
         from blog.posts p join blog.article_readership r using (slug)
         where p.status = 'published' and ${filter}
         order by ${order} desc, p.published_at desc, p.slug limit 3`)).rows;
+    },
+    async publicBylines() {
+      if (!pool) return [...new Set(demoArticles.map((article) => article.author_name))].filter(validByline)
+        .map((name) => ({ name }));
+      const { rows } = await pool.query(`select author_name as name, max(updated_at) as updated_at
+        from blog.posts where status = 'published' group by author_name order by author_name limit 1000`);
+      return rows.filter((row) => validByline(row.name));
     },
     async articlesByByline(name, { limit = 12, offset = 0 } = {}) {
       if (!pool) return demoArticles.filter((article) => article.author_name === name).slice(offset, offset + limit);
