@@ -815,7 +815,12 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       if (path === '/sitemap.xml') {
         const pages = store.demo ? [] : [...basePages.map((section) => ({ path: '/' + section })),
           ...(await store.sitemap()).map(({ slug, updated_at }) => ({ path: '/articles/' + slug, updated_at }))];
-        const entries = pages.map((item) => `<url><loc>${xml(urlOf(origin, item.path))}</loc>${item.updated_at ? `<lastmod>${dateIso(item.updated_at)}</lastmod>` : ''}</url>`).join('');
+        if (!store.demo && pages.length < 50000) {
+          for (const { name, updated_at } of (await store.publicBylines()).slice(0, 50000 - pages.length)) {
+            pages.push({ path: bylinePath(name), updated_at });
+          }
+        }
+        const entries = pages.slice(0, 50000).map((item) => `<url><loc>${xml(urlOf(origin, item.path))}</loc>${item.updated_at ? `<lastmod>${dateIso(item.updated_at)}</lastmod>` : ''}</url>`).join('');
         return send(res, 200, 'application/xml; charset=utf-8', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`);
       }
       if (feeds.has(path)) {
