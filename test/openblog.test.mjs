@@ -721,6 +721,18 @@ test('news front page groups topical stories, credits photos, and suppresses exa
   assert.match(londonPageTwo, /href="\/news\?place=London&amp;page=3"/);
 });
 
+test('the story map explains incomplete legacy location context', () => {
+  const story = { ...editorialFixture('legacy-place', '/media/example.jpg', 'news'),
+    sources: [{ url: 'https://example.org/report' }],
+    locations: [{ name: 'London', latitude: 51.5, longitude: -0.12, verified: true,
+      source_url: 'https://example.org/report' }] };
+  assert.match(home([], [story]), /Location context is incomplete\. Check the linked source for details\./);
+  story.locations[0].country = 'United Kingdom';
+  story.locations[0].context = 'The report describes an event in London.';
+  assert.match(home([], [story]), /The report describes an event in London\./);
+  assert.doesNotMatch(home([], [story]), /Location context is incomplete/);
+});
+
 test('news sitemap contains only current news and safely escapes text', () => {
   const now = Date.parse('2026-12-08T12:00:00.000Z');
   const xml = buildNewsSitemap('https://blog.naborajs.me', [
