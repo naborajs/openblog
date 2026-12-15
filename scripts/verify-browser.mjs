@@ -159,6 +159,14 @@ try {
       assert((await image.getAttribute('alt'))?.length > 0);
     }
     assert.equal(await page.locator('.explore-shelf .editorial-banner').count(), 2);
+    for (const banner of await page.locator('.explore-shelf .editorial-banner').all()) {
+      const separated = await banner.evaluate((element) => {
+        const cover = element.querySelector('.editorial-banner-cover').getBoundingClientRect();
+        const copy = element.querySelector('.editorial-banner-copy').getBoundingClientRect();
+        return cover.right <= copy.left + 1 || cover.bottom <= copy.top + 1;
+      });
+      assert(separated, `${name}: editorial cover must not overlap its text`);
+    }
     for (const image of await page.locator('.explore-shelf .editorial-banner-cover img').all()) {
       await loadImage(image);
       assert(await image.evaluate((element) => element.naturalWidth > 0));
