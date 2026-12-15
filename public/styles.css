@@ -642,6 +642,9 @@ textarea { resize: vertical; }
 .home-map-copy li a { display: grid; gap: .08rem; padding: .46rem 0; text-decoration: none; }
 .home-map-copy li strong { color: var(--ink); }
 .home-map-copy li span { color: var(--muted); font-size: .78rem; }
+.home-map-copy .map-place-context { margin: 0 0 .2rem; color: var(--muted); font-size: .84rem; line-height: 1.45; }
+.home-map-copy li .map-report-link { display: block; padding: .2rem 0; color: var(--accent); font-size: .85rem; line-height: 1.4; }
+.home-map-copy li :is(.map-report-link, .map-source-link):is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: .2em; }
 .home-media-card { display: grid; grid-template-columns: minmax(12rem, .9fr) minmax(0, 1.1fr); align-items: center; gap: 1rem; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; }
 .home-media-cover { aspect-ratio: 16 / 9; }
 .home-media-copy { display: flex; align-items: center; gap: .75rem; padding: 1rem; }
