@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { articleQualitySignals, reviewArticleQuality } from '../scripts/review-article-quality.mjs';
+
+test('flags repeated paragraphs and headings without treating them as proof of errors', () => {
+  const paragraph = 'Research notes connect observations to their original sources and help readers find context.';
+  const signals = articleQualitySignals({
+    body: '## Introduction\n\n' + paragraph + '\n\n## Introduction\n\n' + paragraph,
+    summary: 'A summary', sources: [{ url: 'https://example.org' }],
+  });
+  assert.ok(signals.repeatedWords > 0);
+  assert.deepEqual(signals.repeatedHeadings, [{ heading: 'introduction', count: 2 }]);
+  assert.equal(signals.repeated.length, 1);
+  assert.equal(signals.missingSources, false);
+  assert.equal(signals.missingSummary, false);
+  assert.equal(articleQualitySignals({ body: 'Short' }).missingSources, true);
+});
+
+test('reviews bounded pages and resumes at the next article', async () => {
+  const articles = Array.from({ length: 22 }, (_, i) => ({
+    slug: 'story-' + i, title: 'Story ' + i, body: 'A unique article ' + i,
+    summary: 'Summary', sources: i === 20 ? [] : [{ url: 'https://example.org' }],
+  }));
+  const fetcher = async (url, options) => {
+    assert.equal(options.redirect, 'error');
+    const parsed = new URL(url);
+    if (parsed.pathname === '/api/v1/articles') {
+      const page = Number(parsed.searchParams.get('page'));
+      return Response.json({ articles: articles.slice((page - 1) * 20, page * 20), has_more: page * 20 < articles.length });
+    }
+    return Response.json(articles.find((article) => parsed.pathname.endsWith('/' + article.slug)));
+  };
+  const options = { origin: 'https://example.org', fetcher, paceMs: 0 };
+  const first = await reviewArticleQuality({ ...options, cursor: '1:19', maxArticles: 2 });
+  assert.equal(first.scanned, 2);
+  assert.equal(first.nextCursor, '2:1');
+  assert.deepEqual(first.queue.map((item) => item.slug), ['story-20']);
+  const last = await reviewArticleQuality({ ...options, cursor: first.nextCursor, maxArticles: 2 });
+  assert.equal(last.nextCursor, null);
+  assert.equal(last.scanned, 1);
+});
+
+test('rejects unsafe origins, bounds and mismatched details', async () => {
+  await assert.rejects(reviewArticleQuality({ origin: 'http://example.org' }), /origin/);
+  await assert.rejects(reviewArticleQuality({ cursor: '1:20' }), /bounds/);
+  await assert.rejects(reviewArticleQuality({ maxArticles: 101 }), /bounds/);
+  const fetcher = async (url) => Response.json(url.includes('?')
+    ? { articles: [{ slug: 'story' }], has_more: false } : { slug: 'other', body: '' });
+  await assert.rejects(reviewArticleQuality({ fetcher, paceMs: 0 }), /Invalid article detail/);
+});
