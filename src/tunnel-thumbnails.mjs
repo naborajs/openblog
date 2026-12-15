@@ -11,10 +11,26 @@ const pending = new Map();
 const queue = [];
 let running = 0;
 
+const bundledArtwork = new Set([
+  'editorial-desk.webp',
+  'editorial-laptop.webp',
+  'editorial-library.webp',
+  'editorial-servers.webp',
+  'connected.webp',
+  'laptop.webp',
+  'library.webp',
+  'rings.webp',
+  'servers.webp',
+  'openblog-earth-hero.webp',
+]);
+
 function sourceFiles(name, mediaDirectory) {
   if (/^(?:commons-)?[a-f0-9]{64}-cover\.(?:jpg|jpeg|png|webp)$/.test(name)) {
     const root = mediaDirectory || publicMedia;
     return [resolve(root, name), resolve(root, 'covers', name)];
+  }
+  if (bundledArtwork.has(name)) {
+    return [resolve(publicMedia, name)];
   }
   const legacy = /^legacy\/([a-z0-9-]{1,120}-cover\.jpg)$/.exec(name);
   return legacy ? [resolve('/srv/openblog/covers', legacy[1])] : [];
