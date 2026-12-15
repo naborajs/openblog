@@ -77,7 +77,8 @@ export function buildPageSeo({ origin, path, title, description, image, imageAlt
   const website = { '@id': siteRoot + '#website' };
   const pageId = { '@id': absolute + '#webpage' };
   const graph = [
-    { '@type': 'Organization', ...publisher, name: publication, url: siteRoot },
+    { '@type': 'Organization', ...publisher, name: publication, url: siteRoot,
+      logo: { '@type': 'ImageObject', url: new URL('/openblog-logo.png', origin).href, width: 512, height: 512 } },
     { '@type': 'WebSite', ...website, name: publication, url: siteRoot, inLanguage: 'en', publisher,
       ...(schema?.['@type'] === 'WebSite' && schema.description ? { description: schema.description } : {}) },
   ];
