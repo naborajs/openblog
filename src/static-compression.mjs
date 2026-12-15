@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
 
 const brotli = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 const cache = new Map();
+const htmlCache = new Map();
 
 export function staticEncoding(header = '') {
   const qualities = new Map();
@@ -32,4 +34,23 @@ export function compressedStaticFile(file, stat, encoding) {
     if (cache.size > 32) cache.delete(cache.keys().next().value);
   }
   return cache.get(key);
+}
+
+// The caller must restrict this cache to public, non-personalized HTML.
+export function compressedPublicHtml(html, encoding) {
+  if (typeof html !== 'string' || !['br', 'gzip'].includes(encoding)) throw new TypeError('Invalid HTML compression input.');
+  const data = Buffer.from(html);
+  if (data.length > 1_000_000) throw new RangeError('Public HTML exceeds the compression limit.');
+  const key = createHash('sha256').update(data).digest('hex') + '|' + encoding;
+  if (htmlCache.has(key)) {
+    const task = htmlCache.get(key);
+    htmlCache.delete(key);
+    htmlCache.set(key, task);
+    return task;
+  }
+  const task = (encoding === 'br' ? brotli(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } })
+    : gzipAsync(data, { level: 4 })).catch((error) => { htmlCache.delete(key); throw error; });
+  htmlCache.set(key, task);
+  if (htmlCache.size > 16) htmlCache.delete(htmlCache.keys().next().value);
+  return task;
 }
