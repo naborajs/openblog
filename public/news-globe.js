@@ -369,7 +369,7 @@ async function readIntro(signal) {
 
 // The lead story can paint before the tunnel renderer and off-screen orbit load.
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  import('./news-tunnel.js?v=compact-archive-20261215').then(({ mountNewsTunnel }) => {
+  import('./news-tunnel.js?v=cancel-intro-20261215').then(({ mountNewsTunnel }) => {
     mountNewsTunnel(readTunnelNews, coverUrl, readIntro, readFallbackIntro, hasVerifiedTunnelPhoto);
   }).catch(() => { /* The news links remain available if animation cannot load. */ });
 }));
