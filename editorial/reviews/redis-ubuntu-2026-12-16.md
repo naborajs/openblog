@@ -28,6 +28,10 @@ disposable local instance before describing it as observed output.
 
 ## Improve the security and persistence guidance
 
+The article's current Redis security URL returned HTTP 404 during the
+2026-12-16 source-link check. The replacement security URL below returned
+HTTP 200, as did the linked persistence and list references.
+
 Use the [Redis security guide](https://redis.io/docs/latest/operate/oss_and_stack/management/security/)
 to explain trusted-network access, protected mode, ACLs and TLS. Avoid
 suggesting a password alone makes public exposure safe. Link the
