@@ -858,8 +858,9 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         });
       }
       if (path === '/topics') {
+        const topics = await store.publicTopics();
         return html({ title: 'Browse topics', description: 'Explore OpenBlog topics across news, teaching and articles.',
-          content: topicDirectory(await store.publicTopics()) });
+          noindex: !topics.length, content: topicDirectory(topics) });
       }
       const topicArchive = readTopicPath(path);
       if (topicArchive) {
