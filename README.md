@@ -95,6 +95,19 @@ The news workflow uses the free, keyless GDELT DOC 2.0 API for discovery and fal
 
 The running site's `/api` page documents public reading, connected articles, draft submission, and the restricted publish endpoint. Only a database administrator can approve a specific existing key for automatic publication; there is no API to grant that permission. Search crawlers can access published content, including OpenAI's search crawler. Structured data, canonicals, titles, summaries, and source links help discovery. Indexing and citations depend on each search product.
 
+### Search visibility monitoring
+
+`npm run monitor:search` reads Google Search Console analytics, submitted sitemap status and up to five indexed-URL inspections. Use a verified HTTPS URL-prefix property and OAuth credentials with the `webmasters.readonly` scope. Supply `GOOGLE_SEARCH_CONSOLE_ACCESS_TOKEN` privately, or supply `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and `GOOGLE_OAUTH_REFRESH_TOKEN` for refreshable runs. Never commit tokens or snapshots. Store output outside the repository or under ignored `work/`, with restricted access because search queries can be sensitive.
+
+~~~sh
+umask 077
+mkdir -p work
+npm run --silent monitor:search -- --site https://blog.naborajs.me/ --days 7 --inspect 5 > work/search-current.json
+npm run --silent monitor:search -- --site https://blog.naborajs.me/ --days 7 --inspect 5 --baseline work/search-current.json > work/search-next.json
+~~~
+
+Use a prior, nonoverlapping period for comparisons. The default end date is three days ago to allow for reporting lag; override it with `--end YYYY-MM-DD`. `--scope generativeAi` requests Google’s generative AI performance where available. Google may omit anonymized queries and return only top rows, so missing observations do not establish a ranking loss or deindexing. URL inspection reflects Google's indexed version. The script exits nonzero on API or inspection failures. Google’s generative AI scope measures Google performance and does not track citations from other assistants. See [Search Analytics](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) and [URL Inspection](https://developers.google.com/webmaster-tools/v1/urlInspection.index/inspect).
+
 ### Advertising
 
 Publish original articles on the live domain before applying for [AdSense review](https://support.google.com/adsense/answer/7299563). When adding ads, update the privacy notice with the providers and cookie uses, and configure a [Google-certified consent platform](https://support.google.com/adsense/answer/13554116) for traffic in the EEA, the UK, and Switzerland. OpenBlog currently serves no ads.
