@@ -91,7 +91,8 @@ function coverVariantSources(article) {
   const firstParty = url.protocol === 'https:' && url.hostname === 'blog.naborajs.me';
   const localPreview = ['localhost', '127.0.0.1'].includes(url.hostname);
   if (!rootRelative && !firstParty && !localPreview) return '';
-  const match = /^\/media\/(?:covers\/)?((?:commons-)?[a-f0-9]{64}-cover\.(?:jpe?g|png|webp))$/i.exec(url.pathname);
+  const match = /^\/media\/(?:covers\/)?((?:commons-)?[a-f0-9]{64}-cover\.(?:jpe?g|png|webp))$/i.exec(url.pathname) ||
+    /^\/media\/((?:editorial-(?:desk|laptop|library|servers)|connected|laptop|library|rings|servers|openblog-earth-hero)\.webp)$/.exec(url.pathname);
   if (!match) return '';
   const name = encodeURIComponent(match[1]);
   return [360, 720, 1200].map((width) => `/cover-variant/${width}/${name} ${width}w`).join(', ');
