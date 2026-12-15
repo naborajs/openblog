@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { createAuth } from './auth.mjs';
 import { agentArticlePatchInput, agentCoverInput, articleInput, isId, isSlug, RequestError, text } from './content.mjs';
 import { sections } from './demo.mjs';
+import { buildRssFeed } from './feeds.mjs';
 import { uploadCoverImage } from './media.mjs';
 import { createStore } from './store.mjs';
 import { buildNewsSitemap } from './seo.mjs';
@@ -18,6 +19,11 @@ import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, fee
 
 const publication = 'OpenBlog';
 const description = 'Follow current news, explore practical blogs, and learn through connected explanations.';
+const feeds = new Map([
+  ['/feed.xml', { title: 'OpenBlog', homePath: '/', description, filters: {} }],
+  ['/news/rss.xml', { title: 'OpenBlog News', homePath: '/news', description: 'Latest news and reporting from OpenBlog.', filters: { section: 'news' } }],
+  ['/blogs/rss.xml', { title: 'OpenBlog Blogs', homePath: '/blogs', description: 'Latest guides, explainers and essays from OpenBlog.', filters: { blogOnly: true } }],
+]);
 const basePages = ['', 'blogs', ...Object.keys(sections), 'about', 'policy', 'privacy', 'disclaimer', 'terms', 'contact', 'api'];
 const staticTypes = {
   '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -779,12 +785,13 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const entries = pages.map((item) => `<url><loc>${xml(urlOf(origin, item.path))}</loc>${item.updated_at ? `<lastmod>${dateIso(item.updated_at)}</lastmod>` : ''}</url>`).join('');
         return send(res, 200, 'application/xml; charset=utf-8', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`);
       }
-      if (path === '/feed.xml') {
-        const entries = (await store.articles({ limit: 25 })).map((item) => {
-          const link = xml(urlOf(origin, '/articles/' + item.slug));
-          return `<item><title>${xml(item.title)}</title><link>${link}</link><guid>${link}</guid><description>${xml(item.summary)}</description><pubDate>${new Date(item.published_at).toUTCString()}</pubDate></item>`;
-        }).join('');
-        return send(res, 200, 'application/rss+xml; charset=utf-8', `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>OpenBlog</title><link>${xml(origin)}</link><description>${xml(description)}</description>${entries}</channel></rss>`);
+      if (feeds.has(path)) {
+        if (method !== 'GET' && method !== 'HEAD') throw new RequestError(405, 'Method not allowed.');
+        const { filters, ...options } = feeds.get(path);
+        const articles = await store.articles({ ...filters, limit: 30 });
+        res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+        if (store.demo) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        return send(res, 200, 'application/rss+xml; charset=utf-8', buildRssFeed(origin, articles, { ...options, path }));
       }
 
       const html = (options) => {
