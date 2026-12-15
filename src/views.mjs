@@ -41,7 +41,7 @@ export function layout(ctx, { title, description, content, path, image, imageAlt
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>${e(seo.label)}</title><meta name="description" content="${e(description)}">
-<meta name="robots" content="${seo.indexable ? 'index,follow,max-image-preview:large' : 'noindex, nofollow'}">
+<meta name="robots" content="${seo.indexable ? 'index,follow,max-image-preview:large' : seo.followOnly ? 'noindex,follow' : 'noindex, nofollow'}">
 <link rel="canonical" href="${e(seo.absolute)}"><link rel="alternate" type="application/rss+xml" title="OpenBlog" href="/feed.xml">
 <meta property="og:site_name" content="OpenBlog"><meta property="og:title" content="${e(seo.pageTitle)}">
 <meta property="og:description" content="${e(description)}"><meta property="og:url" content="${e(seo.absolute)}">
