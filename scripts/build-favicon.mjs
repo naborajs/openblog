@@ -3,6 +3,7 @@ import sharp from 'sharp';
 
 const source = new URL('../public/mark.svg', import.meta.url);
 const destination = new URL('../public/favicon.ico', import.meta.url);
+const logoDestination = new URL('../public/openblog-logo.png', import.meta.url);
 const sizes = [16, 32, 48, 64];
 
 const svg = await readFile(source);
@@ -23,11 +24,17 @@ for (let index = 0; index < sizes.length; index++) {
   offset += images[index].length;
 }
 const icon = Buffer.concat([directory, ...images]);
+const logo = await sharp(svg, { density: 768 }).resize(512, 512).png().toBuffer();
 if (process.argv.includes('--check')) {
-  if (!(await readFile(destination)).equals(icon)) {
-    console.error('favicon.ico differs from mark.svg; run node scripts/build-favicon.mjs');
-    process.exitCode = 1;
+  for (const [file, expected] of [[destination, icon], [logoDestination, logo]]) {
+    let actual;
+    try { actual = await readFile(file); } catch { actual = Buffer.alloc(0); }
+    if (!actual.equals(expected)) {
+      console.error(file.pathname + ' differs from mark.svg; run node scripts/build-favicon.mjs');
+      process.exitCode = 1;
+    }
   }
 } else {
   await writeFile(destination, icon);
+  await writeFile(logoDestination, logo);
 }
