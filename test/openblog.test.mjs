@@ -16,6 +16,7 @@ import { agentCoverInput, agentArticlePatchInput, articleInput } from '../src/co
 import { buildNewsSitemap } from '../src/seo.mjs';
 import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
+import { staticEncoding } from '../src/static-compression.mjs';
 import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs';
 import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
@@ -67,6 +68,14 @@ function close(server) {
   return new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 }
 const sessionCookie = (email) => 'ob_access=' + actors.find((user) => user.email === email).id;
+
+test('static compression negotiates accepted encodings and identity', () => {
+  assert.equal(staticEncoding('br, gzip'), 'br');
+  assert.equal(staticEncoding('br;q=0, gzip;q=0.8'), 'gzip');
+  assert.equal(staticEncoding('gzip;q=0, br;q=0'), null);
+  assert.equal(staticEncoding('br;q=0.4, identity;q=1'), null);
+  assert.equal(staticEncoding('*;q=0.5, br;q=0'), 'gzip');
+});
 
 test('public link audit follows sitemap indexes and refuses redirects outside its origin', async () => {
   let allowExternalRedirect = false;
@@ -643,6 +652,17 @@ test('demo serves pages, media, and the public API without writing data', async 
     const blogResponse = await fetch(base + '/blogs');
     assert.equal(blogResponse.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
     assert.equal(blogResponse.headers.get('strict-transport-security'), 'max-age=31536000');
+    const plainCss = await (await fetch(base + '/styles.css', { headers: { 'Accept-Encoding': 'identity' } })).text();
+    for (const encoding of ['br', 'gzip']) {
+      const compressedCss = await fetch(base + '/styles.css', { headers: { 'Accept-Encoding': encoding } });
+      assert.equal(compressedCss.headers.get('content-encoding'), encoding);
+      assert.equal(compressedCss.headers.get('vary'), 'Accept-Encoding');
+      assert(Number(compressedCss.headers.get('content-length')) < Buffer.byteLength(plainCss));
+      assert.equal(await compressedCss.text(), plainCss);
+      const head = await fetch(base + '/styles.css', { method: 'HEAD', headers: { 'Accept-Encoding': encoding } });
+      assert.equal(head.headers.get('content-length'), compressedCss.headers.get('content-length'));
+      assert.equal(await head.text(), '');
+    }
     const blogs = await blogResponse.text();
     const blogArticle = await (await fetch(base + '/articles/how-knowledge-stays-connected')).text();
     assert.match(blogArticle, /"@type":"BlogPosting"/);
