@@ -95,6 +95,12 @@ The news workflow uses the free, keyless GDELT DOC 2.0 API for discovery and fal
 
 The running site's `/api` page documents public reading, connected articles, draft submission, and the restricted publish endpoint. Only a database administrator can approve a specific existing key for automatic publication; there is no API to grant that permission. Search crawlers can access published content, including OpenAI's search crawler. Structured data, canonicals, titles, summaries, and source links help discovery. Indexing and citations depend on each search product.
 
+For machine-readable output, set `OPENBLOG_AUDIT_JSON_ONLY=1`. Standard output then contains
+one JSON document without progress messages. Check the exit status as well as the report.
+For example, in PowerShell, set `$env:OPENBLOG_AUDIT_JSON_ONLY='1'` before running
+`node scripts/audit-public-links.mjs`. Remove the environment variable afterward to restore
+progress output.
+
 ### News geography review rollout
 
 The submission helper requires private `geography_review` metadata on every news draft. Use
