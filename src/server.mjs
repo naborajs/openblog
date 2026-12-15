@@ -776,7 +776,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const blogs = [...teaching, ...findOut].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
         const connectedNews = news[0] ? await store.related(news[0], 'news') : [];
         return html({
-          title: publication, description, active: 'home', content: home(blogs, news, connectedNews, trending), image: '/media/openblog-earth-hero.webp',
+          title: publication, description, active: 'home', content: home(blogs, news, connectedNews, trending), image: '/media/openblog-earth-hero.webp', preloadCover: news[0],
           schema: { '@context': 'https://schema.org', '@type': 'WebSite', name: publication, url: origin, description },
         });
       }
