@@ -12,7 +12,7 @@ import { uploadCoverImage } from './media.mjs';
 import { createStore } from './store.mjs';
 import { buildNewsSitemap } from './seo.mjs';
 import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
-import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage } from './views.mjs';
+import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, verifiedLocations } from './views.mjs';
 
 const publication = 'OpenBlog';
 const description = 'Follow current news, explore practical blogs, and learn through connected explanations.';
@@ -118,6 +118,7 @@ function urlOf(origin, path) { return new URL(path, origin).href; }
 
 function articleSchema(origin, article) {
   const url = urlOf(origin, '/articles/' + article.slug);
+  const locations = verifiedLocations(article);
   return {
     '@context': 'https://schema.org',
     '@type': article.section === 'news' ? 'NewsArticle' : 'Article',
@@ -128,7 +129,7 @@ function articleSchema(origin, article) {
     articleSection: sections[article.section].title,
     ...(article.cover_url ? { image: [urlOf(origin, article.cover_url)] } : {}),
     ...(article.sources.length ? { citation: article.sources.map(({ url }) => url) } : {}),
-    ...(article.locations?.length ? { contentLocation: article.locations.map((location) => {
+    ...(locations.length ? { contentLocation: locations.map((location) => {
       const { name, region, country, context, latitude, longitude } = location;
       const address = {
         '@type': 'PostalAddress',
