@@ -146,6 +146,32 @@ Generative AI rows are grouped by page. Google does not provide query-level
 breakdowns or average position for this scope, so those fields are `null`.
 The ordinary search scope continues to report page/query rows and position.
 
+### Sourced article charts
+
+Articles can include a fenced `chart` block containing JSON. Use the
+one-based index of a real HTTPS source in the article's source list. The
+following values are illustrative only.
+
+````markdown
+```chart
+{
+  "type": "bar",
+  "title": "Example requests by region",
+  "unit": "requests",
+  "source": 1,
+  "data": [
+    { "label": "North", "value": 12 },
+    { "label": "South", "value": 6 }
+  ]
+}
+```
+````
+
+Charts show the values in a table with a zero-based visual scale. They accept
+2–12 unique categories and finite, nonnegative values. Invalid or unsourced
+blocks remain readable code. Editors must verify that the cited source
+supports the values before publication.
+
 ### Reviewing article quality
 
 To check source-link availability in a bounded archive page, run
