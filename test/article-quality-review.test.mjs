@@ -27,6 +27,18 @@ test('flags unsafe or repeated sources and missing numbered citations in prose',
   assert.deepEqual(signals.unresolvedCitations, [3]);
 });
 
+test('ignores repeated code, quotations and list items when reviewing prose', () => {
+  const text = 'A repeated example contains enough text to be detected if treated as a prose paragraph.';
+  const fence = '\x60\x60\x60';
+  const signals = articleQualitySignals({
+    body: [fence, '## Example', text, '', text, fence, '', '> ' + text, '', '> ' + text,
+      '', '- ' + text, '', '- ' + text].join('\n'),
+    summary: 'Summary', sources: [{ url: 'https://example.org' }],
+  });
+  assert.equal(signals.repeatedWords, 0);
+  assert.deepEqual(signals.repeatedHeadings, []);
+});
+
 test('reviews bounded pages and resumes at the next article', async () => {
   const articles = Array.from({ length: 22 }, (_, i) => ({
     slug: 'story-' + i, title: 'Story ' + i, body: 'A unique article ' + i,
