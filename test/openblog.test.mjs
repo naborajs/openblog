@@ -1199,6 +1199,17 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
   await db.exec(await readFile(new URL('../supabase/migrations/202612090001_story_place_context.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612150001_article_search.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612150002_agent_citation_gate.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612160003_agent_unique_prose.sql', import.meta.url), 'utf8'));
+  const repeatedParagraph = 'A substantial paragraph describing how the evidence was collected and which limitations apply to the reported result.';
+  for (const [body, expected] of [
+    [repeatedParagraph + '\n\n' + repeatedParagraph.toUpperCase(), true],
+    [repeatedParagraph + '\n\nA different paragraph.', false],
+    ['~~~\n' + repeatedParagraph + '\n\n' + repeatedParagraph + '\n~~~', false],
+    ['\x60\x60\x60text\n' + repeatedParagraph + '\n\n' + repeatedParagraph + '\n\x60\x60\x60', false],
+  ]) {
+    const result = await db.query('select blog.agent_has_repeated_prose($1) as repeated', [body]);
+    assert.equal(result.rows[0].repeated, expected);
+  }
   for (const [body, sources, expected] of [
     ['A claim [1][2].', [{}, {}], true],
     ['Missing [3].', [{}, {}], false],
@@ -1385,6 +1396,13 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     await db.query('update blog.posts set body = $1 where id = $2', [strictSample.body + '\n\nUnsupported claim [99].', validAuto.id]);
     await db.exec('set role openblog_runtime;');
     assert.equal((await autoPublishRequest()).status, 403, 'unresolved citations block publication');
+    await db.exec('reset role;');
+    await db.query('update blog.posts set body = $1 where id = $2',
+      [strictSample.body + '\n\n' + repeatedParagraph + '\n\n' + repeatedParagraph, validAuto.id]);
+    await db.exec('set role openblog_runtime;');
+    const repeatedResponse = await autoPublishRequest();
+    assert.equal(repeatedResponse.status, 422);
+    assert.match((await repeatedResponse.json()).error, /repeated substantial paragraphs/);
     await db.exec('reset role;');
     await db.query('update blog.posts set body = $1 where id = $2', [strictSample.body, validAuto.id]);
     await db.exec('set role openblog_runtime;');
