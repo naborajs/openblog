@@ -78,6 +78,7 @@ export function createStore(databaseUrl, existingPool) {
       if (search) {
         // Keep the vector expression identical to posts_published_search.
         const vector = "to_tsvector('english'::regconfig, coalesce(title, '') || ' ' || coalesce(topic, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(body, ''))";
+        const fields = 'slug, title, summary, section, topic, cover_url, cover_alt, cover_credit, video_url, sources, locations, author_name, published_at, updated_at';
         const result = await pool.query(
           `with search_query as (select websearch_to_tsquery('english', $3) as terms),
            eligible as not materialized (
@@ -97,12 +98,13 @@ export function createStore(databaseUrl, existingPool) {
                      )
                ))
            ), matches as materialized (
-             select eligible.*, ts_rank_cd(${vector}, search_query.terms) as score
+             select ${fields}, ts_rank_cd(${vector}, search_query.terms)
+               + case when to_tsvector('english', coalesce(title, '')) @@ search_query.terms then 1.0 else 0 end as score
              from eligible cross join search_query where ${vector} @@ search_query.terms
            ), results as (
              select * from matches
              union all
-             select eligible.*, 0::real as score from eligible
+             select ${fields}, 0::real as score from eligible
               where not exists (select 1 from matches)
                 and strpos(lower(concat_ws(' ', title, summary, topic)), lower($3)) > 0
            )
