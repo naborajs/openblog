@@ -1464,3 +1464,18 @@ test('connection candidates retain Unicode case folds and ignore ambiguous terms
   assert.deepEqual(result.map(({ slug }) => slug).sort(), ['cafe', 'kernel', 'system']);
   assert.deepEqual(await store.connectionCandidates({ slug: 'self', body: 'Nothing relevant.' }), []);
 });
+
+test('topic links match sentence endings without splitting identifiers', () => {
+  for (const [text, term, expected] of [
+    ['Use Supabase.', 'Supabase', true], ['Supabase... Next', 'Supabase', true],
+    ['Node.js', 'Node', false], ['Node.js.', 'Node.js', true],
+    ['my-Supabase', 'Supabase', false], ['C++.', 'C++', true],
+  ]) assert.equal(topicMatches(text, term), expected, text);
+  const html = markdown('Use Supabase. Then read about Node.js.', [
+    { slug: 'supabase', title: 'What is Supabase?' }, { slug: 'node', title: 'What is Node?' },
+    { slug: 'node-js', title: 'What is Node.js?' },
+  ], 'current').bodyHtml;
+  assert.match(html, /href="\/articles\/supabase"/);
+  assert.match(html, /href="\/articles\/node-js"/);
+  assert.doesNotMatch(html, /href="\/articles\/node"/);
+});
