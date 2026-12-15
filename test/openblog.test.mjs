@@ -23,6 +23,20 @@ import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } fr
 import { distributeRings } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
 
+test('organization structured data references the published 512px brand logo', async () => {
+  const result = buildPageSeo({
+    origin: 'https://blog.example.org', path: '/', title: 'OpenBlog',
+    description: 'News and guides', schema: { '@type': 'WebSite' }, demo: false,
+  });
+  const organization = result.metadata['@graph'].find((entry) => entry['@type'] === 'Organization');
+  assert.equal(organization.logo.url, 'https://blog.example.org/openblog-logo.png');
+  const image = await sharp(await readFile(new URL('../public/openblog-logo.png', import.meta.url))).metadata();
+  assert.equal(image.format, 'png');
+  assert.equal(image.width, organization.logo.width);
+  assert.equal(image.height, organization.logo.height);
+  assert.ok(image.width >= 112);
+});
+
 test('public HTML compresses while credentials and query responses remain uncompressed', async (t) => {
   const store = createStore();
   const app = createApp({ store, auth: null, origin: 'http://localhost:3100' });
