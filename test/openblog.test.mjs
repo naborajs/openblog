@@ -664,6 +664,11 @@ test('demo serves pages, media, and the public API without writing data', async 
       assert.equal(await head.text(), '');
     }
     const blogs = await blogResponse.text();
+    const themeScript = blogs.match(/<script>([^<]*openblog-theme[\s\S]*?)<\/script>/)?.[1];
+    assert(themeScript, 'the theme initializer runs before styles');
+    const themeHash = createHash('sha256').update(themeScript).digest('base64');
+    assert(blogResponse.headers.get('content-security-policy').includes(`'sha256-${themeHash}'`));
+    assert.doesNotMatch(blogs, /<script src="\/theme\.js">/);
     const blogArticle = await (await fetch(base + '/articles/how-knowledge-stays-connected')).text();
     assert.match(blogArticle, /"@type":"BlogPosting"/);
     const newsArticle = await (await fetch(base + '/articles/read-a-technology-release')).text();
