@@ -388,6 +388,27 @@ try {
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route + ' overflowed');
       if (['about', 'policy', 'privacy'].includes(route)) await capture(route);
     }
+    if (name === 'desktop') {
+      const recovery = await context.newPage();
+      await recovery.goto(url + '/blogs');
+      await recovery.evaluate(() => {
+        for (const [id, src] of [['recover-cover', '/media/laptop.webp'], ['missing-cover', '/missing-original.jpg']]) {
+          const box = document.createElement('div');
+          box.className = 'cover';
+          box.id = id;
+          const image = document.createElement('img');
+          image.src = src;
+          image.srcset = '/missing-variant.webp 360w';
+          box.append(image);
+          document.body.append(box);
+        }
+      });
+      await recovery.waitForFunction(() => document.querySelector('#recover-cover img')?.naturalWidth > 0 &&
+        document.querySelector('#missing-cover .cover-placeholder'));
+      assert.equal(await recovery.locator('#recover-cover img').getAttribute('srcset'), null);
+      assert.equal(await recovery.locator('#missing-cover').innerText(), 'Photo unavailable');
+      await recovery.close();
+    }
     assert.deepEqual(errors, []);
     await context.close();
     console.log(name + ' browser checks passed');
