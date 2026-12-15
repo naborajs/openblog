@@ -74,6 +74,17 @@ New API keys have role `contributor`. A database administrator can promote one e
 
 API requests that carry a bearer key are limited to 40 requests per minute per key; unauthenticated public reads are limited by client IP. The limiter is in-memory and resets when the Node process restarts. The CSP already permits images and media from this origin; uploaded images do not require `data:` URLs.
 
+### Lighthouse performance checks
+
+Run Lighthouse against the public site or a local preview, then evaluate its JSON report against the project targets. In PowerShell, set `CHROME_PATH` to a Chromium executable and run the following commands.
+
+```powershell
+npx --yes lighthouse@13.8.0 https://blog.naborajs.me/ --chrome-flags="--headless" --output=json --output-path="$env:TEMP/openblog-lighthouse.json" --no-enable-error-reporting
+npm run audit:lighthouse -- "$env:TEMP/openblog-lighthouse.json"
+```
+
+The checker exits with status 1 for missed targets and 2 for an invalid report. Run several times under comparable conditions before interpreting changes. Lighthouse measures lab LCP and CLS; use real-user monitoring for field INP. The demo intentionally sends `noindex`, so its SEO score is not representative of production.
+
 ### Automated discovery sources
 
 The news workflow uses the free, keyless GDELT DOC 2.0 API for discovery and falls back to publisher or public-agency RSS feeds when it is unavailable or rate-limited. GDELT results are leads, not fact-checking evidence. An optional [Currents API](https://currentsapi.services/en/docs/) integration can provide up to 250 headline requests per day; its free plan requires an API key and attributes commercial use with links to original articles. To enable it, create a key in your own Currents account and save it on the VPS at `~/.hermes/profiles/research/secrets/currents_api_key` with mode `0600`. The helper sends the key in an HTTPS authorization header, never prints it, and uses Currents only as a private discovery lead. The agent must verify the original publisher and primary sources and must not reuse API previews or images. If no key file exists, the optional provider stays disabled and GDELT/RSS continue. NewsAPI.org's free Developer plan is restricted to development and testing, so it is not used in production. Photo discovery uses the Wikimedia Commons API without a stored credential; each file's reuse terms are checked individually before it is self-hosted.
