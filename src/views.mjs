@@ -440,7 +440,9 @@ function homeCoverageMap(articles) {
         ${markers}</svg></div>
       <div class="home-map-copy">${locations.length ? `<p class="eyebrow">${locations.length} verified ${locations.length === 1 ? 'location' : 'locations'}</p><p>Showing up to 12 verified places from recent newsroom coverage. Select a pin or open its report.</p><ul>${locations.map((location) =>
         `<li><a href="${e(placeUrl(location.name))}"><strong>${e(placeDisplayName(location))}</strong><span>Browse news from this place ↗</span></a>
-          ${location.context ? `<p class="map-place-context">${e(location.context)}</p>` : ''}
+          ${location.context?.trim() && location.country?.trim()
+            ? `<p class="map-place-context">${e(location.context)}</p>`
+            : '<p class="map-place-context">Location context is incomplete. Check the linked source for details.</p>'}
           ${location.reports.map((report) => `<a class="map-report-link" href="${href(report.slug)}">${e(report.title)}</a>`).join('')}
           <a class="map-source-link" href="${e(location.source_url)}" target="_blank" rel="noopener noreferrer">Location source ↗</a></li>`).join('')}</ul>` :
         '<p class="eyebrow">Location view</p><h3>No verified places in this feed yet</h3><p>Map pins appear when a published report includes coordinates checked against its cited sources.</p>'}</div>
