@@ -45,6 +45,8 @@ export function buildPageSeo({ origin, path, title, description, image, imageAlt
   const requested = new URL(path, origin);
   const canonical = new URL(origin);
   canonical.pathname = requested.pathname;
+  const place = canonical.pathname === '/news' ? (requested.searchParams.get('place') || '').trim().slice(0, 120) : '';
+  if (place) canonical.searchParams.set('place', place);
   const archive = archives.has(canonical.pathname);
   const page = archive ? Number(requested.searchParams.get('page')) : 1;
   const isPaged = Number.isSafeInteger(page) && page > 1 && page <= 10_000;
@@ -60,9 +62,11 @@ export function buildPageSeo({ origin, path, title, description, image, imageAlt
   const label = absolute === siteRoot && title === publication
     ? 'OpenBlog | News, practical guides, and connected ideas'
     : pageTitle === publication ? publication : `${pageTitle} | ${publication}`;
-  const indexable = !privatePage && !demo && requested.origin === canonical.origin;
+  const filtered = Boolean(place) || canonical.pathname === '/search';
+  const indexable = !privatePage && !demo && !filtered && requested.origin === canonical.origin;
   const result = {
     absolute, label, pageTitle, displayImage, isArticle, indexable,
+    followOnly: filtered && !privatePage && !demo && requested.origin === canonical.origin,
     imageAlt: articleImage ? imageAlt : !isArticle ? 'OpenBlog editorial artwork' : '',
     // A noindex preview may still expose its existing article schema for editors and validators.
     metadata: isArticle && !indexable ? schema : null,
