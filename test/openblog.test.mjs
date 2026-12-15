@@ -23,6 +23,29 @@ import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } fr
 import { distributeRings } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
 
+test('public HTML compresses while credentials and query responses remain uncompressed', async (t) => {
+  const store = createStore();
+  const app = createApp({ store, auth: null, origin: 'http://localhost:3100' });
+  const base = await listen(app);
+  t.after(async () => { await close(app); await store.close(); });
+  const identity = await fetch(base + '/news', { headers: { 'Accept-Encoding': 'identity' } });
+  const html = await identity.text();
+  assert.equal(identity.headers.get('content-encoding'), null);
+  assert.match(identity.headers.get('vary'), /Accept-Encoding/i);
+  for (const encoding of ['gzip', 'br']) {
+    const compressed = await fetch(base + '/news', { headers: { 'Accept-Encoding': encoding } });
+    assert.equal(compressed.headers.get('content-encoding'), encoding);
+    assert.ok(Number(compressed.headers.get('content-length')) < Buffer.byteLength(html));
+    assert.equal(await compressed.text(), html);
+  }
+  for (const [path, extra] of [['/news', { cookie: 'session=example' }], ['/news', { authorization: 'Bearer example' }],
+    ['/news?place=London', {}], ['/account', {}]]) {
+    const response = await fetch(base + path, { headers: { 'Accept-Encoding': 'gzip', ...extra } });
+    assert.equal(response.headers.get('content-encoding'), null, path);
+    await response.text();
+  }
+});
+
 test('news card titles and place links remain separate in the parsed document', () => {
   const location = { name: 'London', country: 'United Kingdom', context: 'The report concerns London.',
     latitude: 51.5, longitude: -.12, verified: true, source_url: 'https://example.org/report' };
