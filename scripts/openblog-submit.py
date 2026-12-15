@@ -209,6 +209,45 @@ def commons_cover(filename, alt, slug, title):
     }
     return data, hashlib.sha256(data).hexdigest(), credit_line, credit
 
+def repeated_prose_paragraph(body):
+    """Detect exact repeated prose while ignoring fenced code and Markdown blocks."""
+    seen = set()
+    fence = None
+    lines = []
+    paragraphs = []
+    for line in body.splitlines():
+        marker = re.match(r"^\s{0,3}(```+|~~~+)", line)
+        if marker:
+            if lines:
+                paragraphs.append("\n".join(lines))
+                lines = []
+            if fence is None:
+                fence = marker.group(1)[0]
+            elif marker.group(1)[0] == fence:
+                fence = None
+            continue
+        if fence is not None:
+            continue
+        if not line.strip():
+            if lines:
+                paragraphs.append("\n".join(lines))
+                lines = []
+        else:
+            lines.append(line)
+    if lines:
+        paragraphs.append("\n".join(lines))
+    for paragraph in paragraphs:
+        if re.search(r"(?m)^\s*(?:#{1,6}\s|>|[-*+]\s|\d+\.\s|\|)", paragraph):
+            continue
+        normalized = " ".join(paragraph.casefold().split())
+        if len(normalized) < 100:
+            continue
+        if normalized in seen:
+            return True
+        seen.add(normalized)
+    return False
+
+
 def validate_publication(draft, credit_line):
     if draft.get("section") == "news" and "locations" not in draft:
         raise ValueError("news drafts must explicitly include a locations array; use [] when no place is safely verified")
@@ -221,6 +260,8 @@ def validate_publication(draft, credit_line):
     minimum_headings = 2 if draft["section"] == "news" else 3
     if len(re.findall(r"(?m)^#{2,3}[ \t]+", body)) < minimum_headings:
         raise ValueError(f"article needs at least {minimum_headings} useful section headings")
+    if repeated_prose_paragraph(body):
+        raise ValueError("article repeats a substantial prose paragraph; remove duplicated boilerplate")
     sources = draft.get("sources")
     if not isinstance(sources, list) or len(sources) < 3 or len(sources) > 12:
         raise ValueError("article needs three to twelve specific source links")
