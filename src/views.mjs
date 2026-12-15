@@ -661,8 +661,16 @@ export function listing(title, subtitle, articles, { search, topic, pagination, 
   ${pager(path, { ...(search ? { q: search } : {}), ...(topic ? { topic } : {}) }, pagination)}`;
 }
 
-function linkSourceCitations(html, sourceCount) {
-  if (!sourceCount) return html;
+function safeSourceUrl(value) {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+
+function linkSourceCitations(html, sources) {
+  if (!sources.length) return html;
   const document = parseFragment(html);
   const citation = /\[(\d{1,2})\]/g;
   const visit = (node) => {
@@ -677,7 +685,7 @@ function linkSourceCitations(html, sourceCount) {
       let linked = false;
       for (const match of value.matchAll(citation)) {
         const number = Number(match[1]);
-        if (number < 1 || number > sourceCount) continue;
+        if (number < 1 || number > sources.length || !safeSourceUrl(sources[number - 1]?.url)) continue;
         tree.insertTextBefore(node, value.slice(offset, match.index), child);
         const link = tree.createElement('a', 'http://www.w3.org/1999/xhtml', [
           { name: 'href', value: `#source-${number}` },
@@ -707,7 +715,7 @@ export function markdown(body, candidates = [], slug, sources = []) {
     allowProtocolRelative: false,
     transformTags: { img: (name, attribs) => ({ tagName: name, attribs: { ...attribs, loading: 'lazy' } }) },
   });
-  return structureArticle(linkSourceCitations(html, sources.length), candidates, slug);
+  return structureArticle(linkSourceCitations(html, sources), candidates, slug);
 }
 
 function outlineList(headings) {
@@ -790,7 +798,9 @@ export function articleView(article, related, canEdit = false, candidates = [], 
       </video>${article.transcript ? `<details><summary>Read the transcript</summary><p>${e(article.transcript)}</p></details>` : ''}</section>` : ''}
     ${knowledgeMap(article, related)}
     ${article.sources?.length ? `<section class="sources" aria-labelledby="article-sources-title"><h2 id="article-sources-title">Sources</h2><ol>${article.sources.map((source, index) =>
-      `<li id="source-${index + 1}"><a href="${e(source.url)}" rel="noopener noreferrer">${e(source.title)}</a></li>`).join('')}</ol></section>` : ''}
+      `<li id="source-${index + 1}">${safeSourceUrl(source?.url)
+        ? `<a href="${e(safeSourceUrl(source.url))}" rel="noopener noreferrer">${e(source.title || source.url)}</a>`
+        : `${e(source?.title || 'Source')} (link unavailable)`}</li>`).join('')}</ol></section>` : ''}
     <div class="article-tools"><a href="${href(article.slug)}/markdown">Markdown version</a> <button type="button" class="button" data-copy-link>${icon('link')} Copy link</button>${canEdit ? ` <a class="button" href="/account${href(article.slug)}">Edit article</a>` : ''}</div>
     ${feedbackForm(article.slug, feedbackSubmitted, feedbackEnabled)}
   </article><aside class="article-aside">${toc}</aside>
