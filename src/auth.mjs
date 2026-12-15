@@ -9,7 +9,7 @@ export function createAuth(url, apiKey, publicOrigin) {
 
   async function call(path, { method = 'GET', token, payload } = {}) {
     const response = await fetch(new URL('/auth/v1/' + path, url), {
-      method,
+      method, redirect: 'error',
       headers: { apikey: apiKey, 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
       body: payload ? JSON.stringify(payload) : undefined,
       signal: AbortSignal.timeout(8000),
