@@ -878,6 +878,7 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
   await db.exec(await readFile(new URL('../supabase/migrations/202611300001_verified_story_locations.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612030001_article_engagement.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612090001_story_place_context.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612150001_article_search.sql', import.meta.url), 'utf8'));
   const invalidStoredLocation = await db.query(
     "select blog.valid_story_locations($1::jsonb, $2::jsonb) as valid",
     [JSON.stringify([{ name: 'Nowhere', latitude: 95, longitude: 0, source_url: sample.sources[0].url, verified: true }]), JSON.stringify(sample.sources)],
@@ -1249,6 +1250,12 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     assert.equal(afterAgentPatch.cover_credit.sha256, imageDigest);
     assert.equal(afterAgentPatch.summary, 'A revised summary that stays within the approved article fields.');
     assert.equal(afterAgentPatch.body, '## Revised explanation\n\nThe body has been carefully updated.');
+    const bodySearch = await (await fetch(base + '/api/v1/articles?q=carefully+updated')).json();
+    assert.ok(bodySearch.articles.some((item) => item.slug === validAuto.slug), 'search includes published article bodies');
+    const filteredBodySearch = await store.articles({ search: 'carefully updated', section: 'teaching' });
+    assert.equal(filteredBodySearch.some((item) => item.slug === validAuto.slug), afterAgentPatch.section === 'teaching');
+    const partialSearch = await store.articles({ search: 'revised summ' });
+    assert.ok(partialSearch.some((item) => item.slug === validAuto.slug), 'partial title or summary search remains available');
     assert.deepEqual(afterAgentPatch.related_slugs, []);
     assert.deepEqual(afterAgentPatch.locations, [{ name: 'London', region: 'Greater London', country: 'United Kingdom',
       context: 'The cited report identifies London as the location of the announced work.',
