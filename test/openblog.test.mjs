@@ -12,6 +12,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { parseFragment } from 'parse5';
 import sharp from 'sharp';
 import { createAuth } from '../src/auth.mjs';
+import { buildRssFeed } from '../src/feeds.mjs';
 import { definitionTopic, topicMatches } from '../src/connections.mjs';
 import { agentCoverInput, agentArticlePatchInput, articleInput } from '../src/content.mjs';
 import { buildNewsSitemap, buildPageSeo } from '../src/seo.mjs';
@@ -22,6 +23,41 @@ import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs
 import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
+
+test('RSS feeds escape and order content and expose separate public archives', async () => {
+  const articles = [
+    { slug: 'older', title: 'Older', summary: 'Older summary', section: 'teaching', published_at: '2026-12-01T00:00:00Z' },
+    { slug: 'newer', title: 'A & B <report>', summary: 'A\u0001 summary', author_name: 'A & B', section: 'news', published_at: '2026-12-02T00:00:00Z' },
+    { slug: 'newer', title: 'Duplicate', published_at: '2025-01-01' },
+    { slug: '../bad', title: 'Invalid', published_at: '2026-12-03' },
+    { slug: 'bad-date', title: 'Invalid', published_at: 'not a date' },
+  ];
+  const xml = buildRssFeed('https://blog.example', articles, { title: 'News', path: '/news/rss.xml', homePath: '/news' });
+  assert.match(xml, /A &amp; B &lt;report&gt;/);
+  assert.match(xml, /<link>https:\/\/blog\.example\/news<\/link>/);
+  assert.match(xml, /href="https:\/\/blog\.example\/news\/rss\.xml"/);
+  assert.match(xml, /<dc:creator>A &amp; B<\/dc:creator>/);
+  assert.doesNotMatch(xml, /\u0001|Duplicate|bad-date|\.\.\/bad/);
+  assert.equal((xml.match(/<item>/g) || []).length, 2);
+  assert(xml.indexOf('/articles/newer') < xml.indexOf('/articles/older'));
+  const store = { demo: false, async articles({ section, blogOnly }) {
+    return articles.slice(0, 2)
+      .filter((item) => section ? item.section === section : blogOnly ? item.section !== 'news' : true);
+  } };
+  const server = createApp({ store, auth: null, origin: 'https://blog.example' });
+  const base = await listen(server);
+  try {
+    for (const [path, present, absent] of [['/news/rss.xml', 'newer', 'older'], ['/blogs/rss.xml', 'older', 'newer']]) {
+      const response = await fetch(base + path);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type'), /application\/rss\+xml/);
+      const feed = await response.text();
+      assert(feed.includes('/articles/' + present));
+      assert(!feed.includes('/articles/' + absent));
+      assert.equal((await fetch(base + path, { method: 'HEAD' })).status, 200);
+    }
+  } finally { await close(server); }
+});
 
 test('organization structured data references the published 512px brand logo', async () => {
   const result = buildPageSeo({
