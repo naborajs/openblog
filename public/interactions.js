@@ -5,7 +5,7 @@ function recoverCoverImage(image) {
     image.dataset.coverFallback = 'original';
     image.removeAttribute('srcset');
     image.removeAttribute('sizes');
-    image.src = image.getAttribute('src');
+    image.src = image.dataset.coverOriginal || image.getAttribute('src');
     return;
   }
   const placeholder = document.createElement('div');
