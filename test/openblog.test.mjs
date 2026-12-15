@@ -547,10 +547,34 @@ test('news sitemap contains only current news and safely escapes text', () => {
   assert.doesNotMatch(xml, /old-report|future-report|current-guide/);
 });
 
+test('article markup excludes unverified and unsupported locations', async () => {
+  const store = createStore();
+  const slug = 'how-knowledge-stays-connected';
+  const original = await store.article(slug);
+  const source = original.sources[0].url;
+  const location = { name: 'London', country: 'United Kingdom', latitude: 51.5, longitude: -0.12, verified: true, source_url: source };
+  const fixture = { ...original, locations: [location, { ...location, name: 'Paris', verified: false },
+    { ...location, name: 'Rome', source_url: 'https://example.org/unsupported' }, { ...location, name: 'Invalid', latitude: 100 }] };
+  const server = createApp({ store: { ...store, article: async (id) => id === slug ? fixture : store.article(id) }, auth: null, origin: 'http://localhost:3100' });
+  const base = await listen(server);
+  try {
+    const html = await (await fetch(base + '/articles/' + slug)).text();
+    const schema = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    assert.deepEqual(schema.contentLocation.map((place) => place.name), ['London, United Kingdom']);
+  } finally { await new Promise((resolve) => server.close(resolve)); }
+});
+
 test('demo serves pages, media, and the public API without writing data', async () => {
   const server = createApp({ store: createStore(), auth: null, origin: 'http://localhost:3100' });
   const base = await listen(server);
   try {
+    for (const [path, destination] of [['/news/?page=2', '/news?page=2'], ['/about/', '/about'],
+      ['/articles/how-knowledge-stays-connected/', '/articles/how-knowledge-stays-connected']]) {
+      const response = await fetch(base + path, { redirect: 'manual' });
+      assert.equal(response.status, 308, path);
+      assert.equal(response.headers.get('location'), destination);
+    }
+    assert.equal((await fetch(base + '/api/v1/articles/', { redirect: 'manual' })).status, 404);
     for (const path of ['/', '/blogs', '/news', '/teaching', '/find-out', '/about', '/privacy', '/policy', '/disclaimer', '/terms', '/contact', '/api', '/account', '/feed.xml', '/sitemap.xml', '/news-sitemap.xml']) {
       const response = await fetch(base + path);
       assert.equal(response.status, 200, path);
