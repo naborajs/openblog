@@ -1255,6 +1255,18 @@ html { scroll-behavior: auto; }
 .topic-directory-list a { display: flex; flex-direction: column; gap: .35rem; height: 100%; padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); color: var(--ink); text-decoration: none; transition: border-color .2s, background-color .2s; }
 .topic-directory-list a:hover, .topic-directory-list a:focus-visible { border-color: var(--accent); background: var(--accent-bg); }
 .topic-directory-list span { color: var(--muted); font-size: .875rem; }
+
+.prose .article-chart { margin: 1.6rem 0; padding: clamp(.85rem, 3vw, 1.5rem); border: 1px solid var(--line); border-radius: .8rem; background: var(--surface); }
+.article-chart figcaption { margin-bottom: .8rem; color: var(--ink); font-weight: 700; }
+.article-chart figcaption a { font-size: .82em; font-weight: 600; }
+.prose .article-chart table { display: table; width: 100%; font-size: .9rem; }
+.prose .article-chart th, .prose .article-chart td { padding: .5rem; text-align: start; border: 0; border-bottom: 1px solid var(--line); }
+.article-chart thead { color: var(--muted); }
+.article-chart td meter { display: inline-block; width: min(65%, 16rem); height: .85rem; margin-inline-end: .6rem; vertical-align: middle; appearance: none; }
+.article-chart meter::-webkit-meter-bar { background: var(--subtle); border: 1px solid var(--line); border-radius: 1rem; }
+.article-chart meter::-webkit-meter-optimum-value { background: var(--accent); border-radius: 1rem; }
+.article-chart meter::-moz-meter-bar { background: var(--accent); border-radius: 1rem; }
+.article-chart td span { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
   .topic-directory-list a { transition: none; }
 }
