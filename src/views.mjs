@@ -325,7 +325,7 @@ const time = (value, prefix = '') => `<time datetime="${new Date(value).toISOStr
 const emptyArticles = '<div class="empty"><h2>Articles are on the way</h2><p>Published stories will appear here.</p></div>';
 
 function homeFeatureCard(article, label, className, action) {
-  return `<article class="home-feature-card ${className} reveal"><a href="${href(article.slug)}" class="home-feature-link">
+  return `<article class="home-feature-card ${className}"><a href="${href(article.slug)}" class="home-feature-link">
     ${cover(article, 'home-feature-cover', true)}<div class="home-feature-copy"><p class="eyebrow">${e(label)}</p>
       <div class="story-meta">${sectionLabel(article)}${article.topic ? `<span>${e(article.topic)}</span>` : ''}${time(article.published_at, 'Published')}</div>
       <h2>${e(article.title)}</h2><p>${e(article.summary)}</p><span class="read-label">${e(action)}</span>
@@ -525,7 +525,7 @@ export function home(blogs, news, related = [], trending = []) {
       <a href="#world-news">World news</a>${findOut ? '<a href="#explore-find-out">Find out</a>' : ''}
       <a href="#coverage-map">Story map</a><a href="#discovery-paths">All paths</a></nav></details></aside>
     <div class="explore-content">
-    <section class="home-newsroom reveal" id="newsroom" aria-labelledby="home-newsroom-title">
+    <section class="home-newsroom" id="newsroom" aria-labelledby="home-newsroom-title">
       <div class="section-head home-section-heading"><h1 id="home-newsroom-title">Latest news</h1><a href="/news">All news <span aria-hidden="true">↗</span></a></div>
       ${liveNewsNotice(leadNews)}
       <div class="home-news-layout">
