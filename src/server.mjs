@@ -950,9 +950,12 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
               referenceList ? '## Sources\n\n' + referenceList : '', article.transcript ? '## Video transcript\n\n' + article.transcript : '',
               'Canonical URL: ' + urlOf(origin, '/articles/' + article.slug)].filter(Boolean).join('\n\n'));
         }
-        if (auth) ctx.user = await auth.user(request, res);
+        if (auth) {
+          // Public reading remains available during an authentication outage.
+          try { ctx.user = await auth.user(request, res); } catch { ctx.user = null; }
+        }
         const canEdit = ctx.user && (await store.membership(ctx.user))?.role === 'editor';
-        if (ctx.user) res.setHeader('Cache-Control', 'private, no-store');
+        if (ctx.user || request.headers.cookie) res.setHeader('Cache-Control', 'private, no-store');
         const [related, candidates, readership] = await Promise.all([
           store.related(article), store.connectionCandidates(article), store.readership(article.slug),
         ]);
