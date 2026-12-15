@@ -16,6 +16,17 @@ test('flags repeated paragraphs and headings without treating them as proof of e
   assert.equal(articleQualitySignals({ body: 'Short' }).missingSources, true);
 });
 
+test('flags unsafe or repeated sources and missing numbered citations in prose', () => {
+  const signals = articleQualitySignals({
+    body: 'Claims [1] and [3] need evidence. Code `[8]` and [2](https://example.org).\n\n```\n[9]\n```',
+    summary: 'Summary',
+    sources: [{ url: 'https://example.org' }, { url: 'https://example.org/' }, { url: 'http://example.org' }],
+  });
+  assert.deepEqual(signals.invalidSources, [3]);
+  assert.equal(signals.duplicateSources, 1);
+  assert.deepEqual(signals.unresolvedCitations, [3]);
+});
+
 test('reviews bounded pages and resumes at the next article', async () => {
   const articles = Array.from({ length: 22 }, (_, i) => ({
     slug: 'story-' + i, title: 'Story ' + i, body: 'A unique article ' + i,
