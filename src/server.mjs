@@ -443,7 +443,8 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const data = await coverVariantImage(name, Number(width), mediaDirectory,
           () => rateLimit(request, 'cover-variant-render', 160));
         if (!data) return send(res, 404, 'text/plain; charset=utf-8', 'Cover unavailable.');
-        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        const immutable = /^(?:commons-)?[a-f0-9]{64}-cover\.(?:jpe?g|png|webp)$/i.test(name);
+        res.setHeader('Cache-Control', immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
         res.setHeader('Content-Length', data.length);
         return send(res, 200, 'image/webp', method === 'HEAD' ? undefined : data);
       }
