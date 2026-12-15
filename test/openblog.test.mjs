@@ -286,6 +286,22 @@ test('Explore tunnel template includes only credited Wikimedia photographs', () 
   assert.deepEqual(slugs, ['verified-news-photo', 'verified-blog-photo']);
 });
 
+test('the coverage map groups reports at the same verified place', () => {
+  const source = 'https://example.org/location-report';
+  const london = { name: 'London', country: 'United Kingdom', context: 'The report identifies London as the location.',
+    latitude: 51.5072, longitude: -0.1276, verified: true, source_url: source };
+  const news = ['first-report', 'second-report'].map((slug) => ({
+    ...editorialFixture(slug, '/media/example.jpg', 'news'), sources: [{ url: source }], locations: [london],
+  }));
+  const page = home([], news);
+  const map = page.match(/<section class="home-coverage[\s\S]*?<\/section>/)?.[0] ?? '';
+  assert.equal((map.match(/class="home-map-pin"/g) || []).length, 1);
+  assert.equal((map.match(/class="map-report-link"/g) || []).length, 2);
+  assert.match(map, /The report identifies London as the location\./);
+  assert.match(map, /href="\/news\?place=London"/);
+  assert.match(map, /href="\/articles\/second-report"/);
+});
+
 test('tunnel photo verifier accepts supported credits and rejects incomplete or unsafe records', () => {
   const story = { cover_url: '/media/verified.jpg', cover_credit: coverCredit('a'.repeat(64)) };
   assert.equal(hasVerifiedTunnelPhoto(story), true);
