@@ -15,6 +15,7 @@ import { createStore } from './store.mjs';
 import { buildNewsSitemap } from './seo.mjs';
 import { compressedPublicHtml, compressedStaticFile, staticEncoding } from './static-compression.mjs';
 import { themeInitHash } from './theme-init.mjs';
+import { minimumIndexedTopicArticles, readTopicPath, topicPath } from './topics.mjs';
 import { parseVital } from './web-vitals.mjs';
 import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, verifiedLocations } from './views.mjs';
@@ -819,6 +820,11 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           for (const { name, updated_at } of (await store.publicBylines()).slice(0, 50000 - pages.length)) {
             pages.push({ path: bylinePath(name), updated_at });
           }
+          if (pages.length < 50000) {
+            for (const { section, topic, updated_at } of (await store.publicTopics()).slice(0, 50000 - pages.length)) {
+              pages.push({ path: topicPath(section, topic), updated_at });
+            }
+          }
         }
         const entries = pages.slice(0, 50000).map((item) => `<url><loc>${xml(urlOf(origin, item.path))}</loc>${item.updated_at ? `<lastmod>${dateIso(item.updated_at)}</lastmod>` : ''}</url>`).join('');
         return send(res, 200, 'application/xml; charset=utf-8', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`);
@@ -850,6 +856,24 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           title: publication, description, active: 'home', content: home(blogs, news, connectedNews, trending), image: '/media/openblog-earth-hero.webp', preloadCover: news[0],
           schema: { '@context': 'https://schema.org', '@type': 'WebSite', name: publication, url: origin, description },
         });
+      }
+      const topicArchive = readTopicPath(path);
+      if (topicArchive) {
+        const { section, topic } = topicArchive;
+        const canonical = topicPath(section, topic);
+        if (path !== canonical) {
+          res.writeHead(308, { Location: canonical + url.search });
+          return res.end();
+        }
+        const page = numberParam(url, 'page', 1, 1, 10000);
+        const rows = await store.articles({ section, topic, limit: pageSize + 1, offset: (page - 1) * pageSize });
+        if (!rows.length) throw new RequestError(404, 'No published articles found for this topic.');
+        const title = topic + ' · ' + sections[section].title;
+        const description = 'Published ' + sections[section].title.toLowerCase() + ' articles about ' + topic + '.';
+        return html({ title, description, path: canonical + (page > 1 ? '?page=' + page : ''),
+          noindex: page === 1 && rows.length < minimumIndexedTopicArticles,
+          content: listing(title, description, rows.slice(0, pageSize),
+            { path: canonical, pagination: { page, more: rows.length > pageSize } }) });
       }
       const byline = readBylinePath(path);
       if (byline) {
