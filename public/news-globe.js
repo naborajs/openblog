@@ -1,4 +1,4 @@
-import { mountNewsTunnel } from './news-tunnel.js?v=native-lens-20261215';
+import { mountNewsTunnel } from './news-tunnel.js?v=native-lens-recovery-20261215';
 import { hasVerifiedTunnelPhoto } from './tunnel-photo-rights.js?v=commons-photo-rights';
 
 const region = document.querySelector('[data-news-globe]');
