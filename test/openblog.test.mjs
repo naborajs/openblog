@@ -721,6 +721,25 @@ test('news front page groups topical stories, credits photos, and suppresses exa
   assert.match(londonPageTwo, /href="\/news\?place=London&amp;page=3"/);
 });
 
+test('the opt-in tunnel projection preserves photo metadata and pagination', async () => {
+  const store = createStore();
+  const story = { ...editorialFixture('projection-story', '/media/example.jpg', 'news'),
+    cover_credit: coverCredit('a'.repeat(64)), sources: [{ url: 'https://example.org/report' }] };
+  const server = createApp({ store: { ...store, articles: async () => [story, { ...story, slug: 'next-story' }] },
+    auth: null, origin: 'https://blog.example' });
+  const base = await listen(server);
+  try {
+    const full = await (await fetch(base + '/api/v1/articles?limit=1')).json();
+    const compact = await (await fetch(base + '/api/v1/articles?limit=1&view=tunnel')).json();
+    assert.equal(compact.has_more, true);
+    assert.equal(compact.page, full.page);
+    assert.deepEqual(compact.articles[0], Object.fromEntries(
+      ['slug', 'title', 'section', 'published_at', 'cover_url', 'cover_credit'].map((key) => [key, full.articles[0][key]])));
+    assert.ok(full.articles[0].sources);
+    assert.equal(compact.articles[0].sources, undefined);
+  } finally { await new Promise((resolve) => server.close(resolve)); }
+});
+
 test('the story map explains incomplete legacy location context', () => {
   const story = { ...editorialFixture('legacy-place', '/media/example.jpg', 'news'),
     sources: [{ url: 'https://example.org/report' }],
