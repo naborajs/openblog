@@ -115,6 +115,11 @@ Existing staged news drafts need the new review field. Dry-run a real candidate 
 that the published location evidence is appropriate. These checks record the editorial decision
 and source references; they cannot independently establish factual accuracy.
 
+Published revisions using `--update-json` also require `geography_review` whenever
+they include `locations`. Include the exact cited source URLs and the same decision
+and reason fields described above. The helper validates this private review and
+omits it from the PATCH. Use `--dry-run` before an authorized update.
+
 ### Search visibility monitoring
 
 `npm run monitor:search` reads Google Search Console analytics, submitted sitemap status and up to five indexed-URL inspections. Use a verified HTTPS URL-prefix property and OAuth credentials with the `webmasters.readonly` scope. Supply `GOOGLE_SEARCH_CONSOLE_ACCESS_TOKEN` privately, or supply `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` and `GOOGLE_OAUTH_REFRESH_TOKEN` for refreshable runs. Never commit tokens or snapshots. Store output outside the repository or under ignored `work/`, with restricted access because search queries can be sensitive.
