@@ -1,4 +1,24 @@
 const root = document.documentElement;
+function recoverCoverImage(image) {
+  if (!(image instanceof HTMLImageElement) || !image.closest('.cover')) return;
+  if (image.hasAttribute('srcset') && !image.dataset.coverFallback) {
+    image.dataset.coverFallback = 'original';
+    image.removeAttribute('srcset');
+    image.removeAttribute('sizes');
+    image.src = image.getAttribute('src');
+    return;
+  }
+  const placeholder = document.createElement('div');
+  placeholder.className = 'cover-placeholder';
+  const label = document.createElement('span');
+  label.textContent = 'Photo unavailable';
+  placeholder.append(label);
+  image.replaceWith(placeholder);
+}
+document.addEventListener('error', (event) => recoverCoverImage(event.target), true);
+document.querySelectorAll('.cover img').forEach((image) => {
+  if (image.complete && image.naturalWidth === 0) recoverCoverImage(image);
+});
 const exploreSections = document.querySelector('[data-explore-sections]');
 if (exploreSections) {
   const compact = matchMedia('(max-width: 68rem)');
