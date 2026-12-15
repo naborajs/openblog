@@ -342,12 +342,14 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     const deckLimit = fullArchive ? firstFlightPhotos : introDeckLimit();
     appendStories(fullArchive ? readStories() : readFallbackIntro());
     if (!fullArchive && readIntro !== readFallbackIntro) {
+      const request = new AbortController();
       let timer;
       const freshStories = await Promise.race([
-        Promise.resolve().then(readIntro).catch(() => null),
+        Promise.resolve().then(() => readIntro(request.signal)).catch(() => null),
         new Promise((resolve) => { timer = setTimeout(() => resolve(null), introDataWait); }),
       ]);
       clearTimeout(timer);
+      request.abort();
       if (Array.isArray(freshStories) && freshStories.length) {
         storyKeys.clear();
         coverKeys.clear();
