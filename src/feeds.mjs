@@ -67,6 +67,7 @@ export function buildRssFeed(origin, articles = [], options = {}) {
   const {
     title = 'OpenBlog',
     path = '/feed.xml',
+    homePath = '/',
     description = '',
   } = options ?? {};
 
@@ -75,6 +76,8 @@ export function buildRssFeed(origin, articles = [], options = {}) {
   const selfUrl = resolvedSelf.origin === baseUrl.origin
     ? resolvedSelf.href
     : new URL('/feed.xml', baseUrl).href;
+  const resolvedHome = new URL(homePath, baseUrl);
+  const homeUrl = resolvedHome.origin === baseUrl.origin ? resolvedHome.href : baseUrl.href;
 
   const valid = [];
   if (Array.isArray(articles)) {
@@ -115,5 +118,5 @@ export function buildRssFeed(origin, articles = [], options = {}) {
     return `<item><title>${escapeXml(article.title ?? '')}</title><link>${escapeXml(link)}</link><guid isPermaLink="true">${escapeXml(link)}</guid><pubDate>${escapeXml(pubDate)}</pubDate><description>${escapeXml(article.summary ?? '')}</description>${creator ? `<dc:creator>${escapeXml(creator)}</dc:creator>` : ''}${categories}</item>`;
   }).join('');
 
-  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>${escapeXml(channelTitle)}</title><link>${escapeXml(baseUrl.href)}</link><description>${escapeXml(channelDescription)}</description><language>en</language><atom:link href="${escapeXml(selfUrl)}" rel="self" type="application/rss+xml"/>${itemXml}</channel></rss>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>${escapeXml(channelTitle)}</title><link>${escapeXml(homeUrl)}</link><description>${escapeXml(channelDescription)}</description><language>en</language><atom:link href="${escapeXml(selfUrl)}" rel="self" type="application/rss+xml"/>${itemXml}</channel></rss>`;
 }
