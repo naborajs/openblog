@@ -437,7 +437,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         res.setHeader('Allow', 'GET, HEAD, POST');
         throw new RequestError(405, 'Method not allowed.');
       }
-      const coverVariant = /^\/cover-variant\/(360|720|1200)\/((?:commons-)?[a-f0-9]{64}-cover\.(?:jpe?g|png|webp))$/i.exec(path);
+      const coverVariant = /^\/cover-variant\/(360|720|1200)\/([a-z0-9-]{1,100}\.(?:jpe?g|png|webp))$/i.exec(path);
       if ((method === 'GET' || method === 'HEAD') && coverVariant) {
         const [, width, name] = coverVariant;
         const data = await coverVariantImage(name, Number(width), mediaDirectory,
