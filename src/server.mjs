@@ -6,6 +6,7 @@ import { isIP } from 'node:net';
 import { extname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createAuth } from './auth.mjs';
+import { bylineEntity, bylinePath, readBylinePath } from './bylines.mjs';
 import { agentArticlePatchInput, agentCoverInput, articleInput, isId, isSlug, RequestError, text } from './content.mjs';
 import { sections } from './demo.mjs';
 import { buildRssFeed } from './feeds.mjs';
@@ -167,16 +168,23 @@ function urlOf(origin, path) { return new URL(path, origin).href; }
 function articleSchema(origin, article) {
   const url = urlOf(origin, '/articles/' + article.slug);
   const locations = verifiedLocations(article);
+  const author = bylineEntity(article.author_name, origin);
+  const citations = (Array.isArray(article.sources) ? article.sources : []).flatMap((source) => {
+    try {
+      const url = new URL(source?.url);
+      return url.protocol === 'https:' && !url.username && !url.password ? [url.href] : [];
+    } catch { return []; }
+  });
   return {
     '@context': 'https://schema.org',
     '@type': article.section === 'news' ? 'NewsArticle' : 'BlogPosting',
     headline: article.title, description: article.summary, url, mainEntityOfPage: url, inLanguage: 'en',
     datePublished: dateIso(article.published_at), dateModified: dateIso(article.updated_at),
-    author: { '@type': 'Person', name: article.author_name },
+    ...(author ? { author } : {}),
     publisher: { '@type': 'Organization', name: publication, url: origin },
     articleSection: sections[article.section].title,
     ...(article.cover_url ? { image: [urlOf(origin, article.cover_url)] } : {}),
-    ...(article.sources.length ? { citation: article.sources.map(({ url }) => url) } : {}),
+    ...(citations.length ? { citation: citations } : {}),
     ...(locations.length ? { contentLocation: locations.map((location) => {
       const { name, region, country, context, latitude, longitude } = location;
       const address = {
@@ -837,6 +845,21 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           title: publication, description, active: 'home', content: home(blogs, news, connectedNews, trending), image: '/media/openblog-earth-hero.webp', preloadCover: news[0],
           schema: { '@context': 'https://schema.org', '@type': 'WebSite', name: publication, url: origin, description },
         });
+      }
+      const byline = readBylinePath(path);
+      if (byline) {
+        const canonical = bylinePath(byline);
+        if (path !== canonical) {
+          res.writeHead(308, { Location: canonical + url.search });
+          return res.end();
+        }
+        const page = numberParam(url, 'page', 1, 1, 10000);
+        const rows = await store.articlesByByline(byline, { limit: pageSize + 1, offset: (page - 1) * pageSize });
+        if (!rows.length) throw new RequestError(404, 'No published articles found for this byline.');
+        return html({ title: 'Articles by ' + byline, description: 'Published OpenBlog articles credited to ' + byline + '.',
+          path: canonical + (page > 1 ? '?page=' + page : ''),
+          content: listing('Articles by ' + byline, 'Published articles credited to this byline.', rows.slice(0, pageSize),
+            { path: canonical, pagination: { page, more: rows.length > pageSize } }) });
       }
       if (path === '/blog') return redirect(res, '/blogs');
       if (path === '/blogs' || path === '/news') {
