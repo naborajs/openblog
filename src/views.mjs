@@ -52,7 +52,7 @@ ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e
 <link rel="icon" href="/favicon.ico?v=mesh-20261215" type="image/x-icon" sizes="16x16 32x32 48x48 64x64"><link rel="icon" href="/mark.svg?v=mesh-20261215" type="image/svg+xml"><script>${themeInitScript}</script>
 ${coverPreload(preloadCover, 'home-feature-cover')}
 <link rel="stylesheet" href="/styles.css?v=mesh-identity-20261215"><script defer src="/interactions.js?v=cover-recovery-20261215"></script>
-  ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=deferred-orbit-20261215"></script>' : ''}
+  ${active === 'home' ? '<script type="module" src="/news-globe.js?v=responsive-orbit-20261215"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -82,7 +82,7 @@ ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</scri
 </body></html>`;
 }
 
-function coverVariantSources(article) {
+function coverVariantName(article) {
   if (!article.cover_url) return '';
   const raw = String(article.cover_url);
   let url;
@@ -94,8 +94,17 @@ function coverVariantSources(article) {
   const match = /^\/media\/(?:covers\/)?((?:commons-)?[a-f0-9]{64}-cover\.(?:jpe?g|png|webp))$/i.exec(url.pathname) ||
     /^\/media\/((?:editorial-(?:desk|laptop|library|servers)|connected|laptop|library|rings|servers|openblog-earth-hero)\.webp)$/.exec(url.pathname);
   if (!match) return '';
-  const name = encodeURIComponent(match[1]);
-  return [360, 720, 1200].map((width) => `/cover-variant/${width}/${name} ${width}w`).join(', ');
+  return encodeURIComponent(match[1]);
+}
+
+function coverVariantSources(article) {
+  const name = coverVariantName(article);
+  return name ? [360, 720, 1200].map((width) => `/cover-variant/${width}/${name} ${width}w`).join(', ') : '';
+}
+
+function coverPoster(article, width) {
+  const name = coverVariantName(article);
+  return name ? `/cover-variant/${width}/${name}` : article.cover_url;
 }
 
 function coverSizes(className) {
@@ -442,7 +451,7 @@ function homeMediaSpotlight(articles) {
   const article = articles.find((item) => typeof item.video_url === 'string' && item.video_url);
   if (!article) return '';
   return `<section class="home-media reveal" id="watch-stories" aria-labelledby="home-media-title"><div class="section-head"><h2 id="home-media-title">Watch</h2><a href="${href(article.slug)}">Read the article <span aria-hidden="true">↗</span></a></div>
-    <div class="home-media-card"><video controls playsinline preload="none" src="${e(article.video_url)}" ${article.video_captions?.startsWith('https://') ? 'crossorigin="anonymous"' : ''} ${article.cover_url ? `poster="${e(article.cover_url)}"` : ''}>
+    <div class="home-media-card"><video controls playsinline preload="none" src="${e(article.video_url)}" ${article.video_captions?.startsWith('https://') ? 'crossorigin="anonymous"' : ''} ${article.cover_url ? `poster="${e(coverPoster(article, 720))}"` : ''}>
       ${article.video_captions ? `<track kind="captions" src="${e(article.video_captions)}" srclang="en" label="English">` : ''}</video>
       <div class="home-media-copy"><div><p class="eyebrow">${e(sections[article.section]?.title)}</p><strong>${e(article.title)}</strong></div></div></div>${imageCredit(article.cover_credit)}
   </section>`;
@@ -773,7 +782,7 @@ export function articleView(article, related, canEdit = false, candidates = [], 
     ${toc ? `<div class="mobile-toc">${toc}</div>` : ''}
     <div class="prose">${bodyHtml}</div>
     ${article.video_url ? `<section class="article-media"><h2>Watch the explanation</h2>
-      <video controls playsinline preload="metadata" src="${e(article.video_url)}" ${article.video_captions?.startsWith('https://') ? 'crossorigin="anonymous"' : ''} ${article.cover_url ? `poster="${e(article.cover_url)}"` : ''}>
+      <video controls playsinline preload="metadata" src="${e(article.video_url)}" ${article.video_captions?.startsWith('https://') ? 'crossorigin="anonymous"' : ''} ${article.cover_url ? `poster="${e(coverPoster(article, 720))}"` : ''}>
       ${article.video_captions ? `<track kind="captions" label="English" srclang="en" src="${e(article.video_captions)}" default>` : ''}
       </video>${article.transcript ? `<details><summary>Read the transcript</summary><p>${e(article.transcript)}</p></details>` : ''}</section>` : ''}
     ${knowledgeMap(article, related)}
