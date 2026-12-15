@@ -35,6 +35,15 @@ function coverUrl(value) {
   } catch { return ''; }
 }
 
+function coverPreviewUrl(value, width) {
+  const cover = coverUrl(value);
+  if (!cover) return '';
+  const url = new URL(cover, location.href);
+  if (url.origin !== location.origin) return cover;
+  const match = /^\/media\/(?:covers\/)?((?:commons-)?[a-f0-9]{64}-cover\.(?:jpe?g|png|webp))$/i.exec(url.pathname);
+  return match ? '/cover-variant/' + width + '/' + match[1] : cover;
+}
+
 function safeLocations(value) {
   try {
     const items = typeof value === 'string' ? JSON.parse(value || '[]') : value;
@@ -100,7 +109,7 @@ function openStory(story, trigger) {
   dialog.querySelector('[data-news-story]').href = '/articles/' + encodeURIComponent(story.slug);
   const photo = dialog.querySelector('figure');
   const img = photo.querySelector('img');
-  const cover = coverUrl(story.cover);
+  const cover = coverPreviewUrl(story.cover, 720);
   photo.hidden = !cover;
   showCredit(photo.querySelector('figcaption'), story.credit);
   img.alt = story.alt || '';
@@ -133,7 +142,7 @@ function buildOrbit() {
     button.type = 'button';
     button.tabIndex = -1;
     button.setAttribute('aria-label', story.title);
-    const cover = coverUrl(story.cover);
+    const cover = coverPreviewUrl(story.cover, 360);
     if (cover) {
       const img = document.createElement('img');
       img.src = cover;
