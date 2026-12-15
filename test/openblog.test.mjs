@@ -47,7 +47,7 @@ test('topic archives separate sections and only index substantial coverage', asy
     topic: 'AI & security', published_at: '2026-12-01T00:00:00Z' };
   const store = { ...createStore(), demo: false,
     articles: async ({ section, topic }) => section === 'news' && topic === 'AI & security' ? [item, item, item] : topic === 'Small' ? [item] : [],
-    publicTopics: async () => [{ section: 'news', topic: 'AI & security' }],
+    publicTopics: async () => [{ section: 'news', topic: 'AI & security', article_count: 3 }],
     publicBylines: async () => [], sitemap: async () => [] };
   const app = createApp({ store, auth: null, origin: 'https://blog.example' });
   const base = await listen(app);
@@ -55,6 +55,10 @@ test('topic archives separate sections and only index substantial coverage', asy
   const html = await (await fetch(base + path)).text();
   assert.match(html, /index,follow,max-image-preview:large/);
   assert.match(html, /CollectionPage/);
+  const directory = await (await fetch(base + '/topics')).text();
+  assert.match(directory, /Browse topics/);
+  assert.match(directory, /href="\/topics\/news\/AI%20%26%20security"/);
+  assert.match(directory, /3 articles/);
   assert.match(await (await fetch(base + topicPath('news', 'Small'))).text(), /noindex,follow/);
   assert.equal((await fetch(base + topicPath('teaching', 'AI & security'))).status, 404);
   assert.match(await (await fetch(base + '/sitemap.xml')).text(), /\/topics\/news\/AI%20%26%20security/);
