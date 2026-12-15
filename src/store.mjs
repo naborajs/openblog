@@ -163,12 +163,14 @@ export function createStore(databaseUrl, existingPool) {
         if (candidate.slug === article.slug) continue;
         const term = definitionTopic(candidate.title).toLowerCase();
         if (!term) continue;
-        seen.set(term, seen.has(term) ? null : candidate.slug);
+        seen.set(term, seen.has(term) ? null : candidate);
       }
       const body = article.body ?? '';
-      return [...seen].filter(([term, slug]) => slug && topicMatches(body, term))
-        .map(([term, slug]) => ({ slug, title: source.find((item) => item.slug === slug)?.title }))
-        .filter((candidate) => candidate.title)
+      // Unicode /iu also folds long s and Kelvin sign to ASCII letters.
+      const lowercaseBody = body.toLowerCase().replace(/\u017f/g, 's');
+      return [...seen].filter(([term, candidate]) => candidate &&
+        (!/^[\x00-\x7f]*$/.test(term) || lowercaseBody.includes(term)) && topicMatches(body, term))
+        .map(([, candidate]) => ({ slug: candidate.slug, title: candidate.title }))
         .sort((a, b) => definitionTopic(b.title).length - definitionTopic(a.title).length)
         .slice(0, 200);
     },
