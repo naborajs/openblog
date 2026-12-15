@@ -305,43 +305,51 @@ function readFallbackIntro() {
     .concat(guides);
 }
 
-async function articlesForTunnel(section) {
-  const articles = [];
-  // Older pages supply fresh unique covers when recent stories reuse an image.
-  // The 160-photo deck is selected from the combined, date-sorted feed.
-  for (let page = 1; page <= 5; page++) {
-    let response;
-    try {
-      response = await fetch(`/api/v1/articles?section=${encodeURIComponent(section)}&view=tunnel&limit=100&page=${page}`, {
-        cache: 'no-store', signal: AbortSignal.timeout(1800),
-      });
-    } catch (error) {
-      if (page === 1) throw error;
-      break;
-    }
-    if (!response.ok) {
-      if (page === 1) throw new Error('The current story archive is unavailable.');
-      break;
-    }
-    const payload = await response.json();
-    if (!Array.isArray(payload.articles)) {
-      if (page === 1) throw new Error('The current story archive is unavailable.');
-      break;
-    }
-    articles.push(...payload.articles.filter((article) => article?.section === section && hasVerifiedTunnelPhoto(article)));
-    if (payload.has_more !== true) break;
-  }
-  return articles.map((article) => ({
+async function articlesForTunnel(section, page) {
+  const response = await fetch(`/api/v1/articles?section=${encodeURIComponent(section)}&view=tunnel&limit=100&page=${page}`, {
+    cache: 'no-store', signal: AbortSignal.timeout(1800),
+  });
+  if (!response.ok) throw new Error('The current story archive is unavailable.');
+  const payload = await response.json();
+  if (!Array.isArray(payload.articles)) throw new Error('The current story archive is unavailable.');
+  const articles = payload.articles.filter((article) => article?.section === section && hasVerifiedTunnelPhoto(article)).map((article) => ({
     slug: article.slug, title: article.title, cover: coverUrl(article.cover_url),
     section: article.section, published: article.published_at || '',
-  }));
+  })).filter((article) => article.slug && article.cover);
+  return { articles, more: payload.has_more === true };
 }
 
 async function readIntro() {
   try {
-    const [newsArchive, teaching, findOut] = await Promise.all([
-      articlesForTunnel('news'), articlesForTunnel('teaching'), articlesForTunnel('find-out'),
-    ]);
+    const sections = ['news', 'teaching', 'find-out'].map((name) => ({ name, page: 1, more: true, articles: [] }));
+    // Match the flight's deck size. Fetch older pages only when the current
+    // pages cannot supply enough distinct photos for the 3:1 news/blog mix.
+    const deckSize = matchMedia('(max-width: 48rem), (prefers-reduced-data: reduce)').matches ? 120 : 160;
+    const countDistinct = (items, excluded = new Set()) => {
+      const covers = new Set(excluded);
+      for (const item of items) covers.add(item.cover);
+      return covers;
+    };
+    for (let round = 0; round < 5; round++) {
+      const newsCovers = countDistinct(sections[0].articles);
+      const allCovers = countDistinct([...sections[1].articles, ...sections[2].articles], newsCovers);
+      const blogCount = allCovers.size - newsCovers.size;
+      const needNews = newsCovers.size < Math.max(Math.ceil(deckSize * .75), deckSize - blogCount);
+      const needBlogs = blogCount < Math.max(Math.ceil(deckSize * .25), deckSize - newsCovers.size);
+      const pending = sections.filter((section, index) => section.more && (index === 0 ? needNews : needBlogs));
+      if (!pending.length) break;
+      await Promise.all(pending.map(async (section) => {
+        try {
+          const result = await articlesForTunnel(section.name, section.page++);
+          section.articles.push(...result.articles);
+          section.more = result.more;
+        } catch (error) {
+          if (section.page === 2) throw error;
+          section.more = false;
+        }
+      }));
+    }
+    const [newsArchive, teaching, findOut] = sections.map((section) => section.articles);
     const newsBySlug = new Map(newsArchive.map((story) => [story.slug, story]));
     for (const story of readTunnelNews()) {
       if (!newsBySlug.has(story.slug) && story.cover) newsBySlug.set(story.slug, { ...story, section: 'news' });
