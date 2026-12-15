@@ -238,10 +238,10 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
   origin = await listen(server);
   canaryOrigin = await listen(canary);
   const script = fileURLToPath(new URL('../scripts/audit-public-links.mjs', import.meta.url));
-  const runAudit = () => new Promise((resolve, reject) => {
+  const runAudit = (jsonOnly = false) => new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [script], {
       cwd: process.cwd(),
-      env: { ...process.env, OPENBLOG_AUDIT_ORIGIN: origin, OPENBLOG_AUDIT_CONCURRENCY: '2', OPENBLOG_AUDIT_TIMEOUT_MS: '3000' },
+      env: { ...process.env, OPENBLOG_AUDIT_ORIGIN: origin, OPENBLOG_AUDIT_CONCURRENCY: '2', OPENBLOG_AUDIT_TIMEOUT_MS: '3000', OPENBLOG_AUDIT_JSON_ONLY: jsonOnly ? '1' : '0' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -253,6 +253,11 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
   });
 
   try {
+    const machine = await runAudit(true);
+    assert.equal(machine.code, 0, machine.stderr + machine.stdout);
+    const report = JSON.parse(machine.stdout);
+    assert.equal(report.sitemapPages, 2);
+    assert.deepEqual(report.failures, []);
     const valid = await runAudit();
     assert.equal(valid.code, 0, valid.stderr + valid.stdout);
     assert.match(valid.stdout, /"sitemapPages": 2/);
