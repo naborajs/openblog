@@ -173,7 +173,7 @@ function newsTopicId(topic) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return 'news-topic-' + (slug || 'latest');
 }
-function verifiedLocations(article) {
+export function verifiedLocations(article) {
   const sources = new Set((Array.isArray(article?.sources) ? article.sources : [])
     .map((source) => source?.url)
     .filter((value) => {
