@@ -545,7 +545,7 @@ def update_published(slug, update, key, dry_run=False):
     expected_title = update.get("expected_title")
     if expected_title is not None and (not isinstance(expected_title, str) or expected_title != article["title"]):
         raise ValueError("published title does not match the revision's expected_title")
-    allowed = {"slug", "expected_title", "body", "summary", "related_slugs", "locations", "cover_file", "cover_alt"}
+    allowed = {"slug", "expected_title", "body", "summary", "related_slugs", "locations", "geography_review", "cover_file", "cover_alt"}
     unknown = set(update) - allowed
     if unknown:
         raise ValueError("unsupported revision fields: " + ", ".join(sorted(unknown)))
@@ -569,6 +569,9 @@ def update_published(slug, update, key, dry_run=False):
         patch["related_slugs"] = related
     if "locations" in update:
         patch["locations"] = validate_story_locations(update["locations"], article.get("sources", []))
+        validate_geography_review(update.get("geography_review"), article.get("sources", []), patch["locations"])
+    elif "geography_review" in update:
+        raise ValueError("geography_review requires a locations revision")
     cover_file = update.get("cover_file")
     cover_alt = update.get("cover_alt")
     if (cover_file is None) != (cover_alt is None):
