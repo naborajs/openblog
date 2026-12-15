@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import Busboy from 'busboy';
+import sharp from 'sharp';
 import { agentUploadedCoverInput, isSlug, RequestError, text } from './content.mjs';
 
 const maximumFileBytes = 5 * 1024 * 1024;
@@ -16,6 +17,39 @@ const imageTypes = new Map([
   ['image/webp', '.webp'],
 ]);
 const defaultMediaDirectory = fileURLToPath(new URL('../public/media/', import.meta.url));
+let activeImageChecks = 0;
+
+function hasPngAnimation(data) {
+  for (let offset = 8; offset + 12 <= data.length;) {
+    const size = data.readUInt32BE(offset);
+    const type = data.toString('ascii', offset + 4, offset + 8);
+    if (size > data.length - offset - 12) return true;
+    if (type === 'acTL') return true;
+    if (type === 'IEND') return size !== 0 || offset + 12 !== data.length;
+    offset += size + 12;
+  }
+  return true;
+}
+
+async function verifyDecodedRaster(data, declaredType, dimensions) {
+  if (activeImageChecks >= 2) throw new RequestError(503, 'Image validation is busy. Try again shortly.');
+  activeImageChecks++;
+  try {
+    if ((declaredType === 'image/png' && hasPngAnimation(data))
+        || (declaredType === 'image/jpeg' && (data.at(-2) !== 0xff || data.at(-1) !== 0xd9))
+        || (declaredType === 'image/webp' && data.readUInt32LE(4) + 8 !== data.length)) throw new Error('Invalid image container');
+    const image = sharp(data, { failOn: 'warning', limitInputPixels: 40_000_000 }).timeout({ seconds: 10 });
+    const metadata = await image.metadata();
+    const format = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[declaredType];
+    if (metadata.format !== format || (metadata.pages ?? 1) !== 1
+        || metadata.width !== dimensions.width || metadata.height !== dimensions.height) throw new Error('Invalid image format');
+    await image.stats();
+  } catch {
+    throw new RequestError(415, 'The uploaded image could not be decoded as a supported still image.');
+  } finally {
+    activeImageChecks--;
+  }
+}
 
 function dimensionsWithinLimit(width, height) {
   return Number.isInteger(width) && Number.isInteger(height)
@@ -197,6 +231,7 @@ export async function uploadCoverImage(request, { coverOrigin, mediaDirectory = 
 
     const image = await readFile(temporaryPath);
     const details = verifyRaster(image, declaredMimeType);
+    await verifyDecodedRaster(image, declaredMimeType, details);
     const digest = fileDigest;
     const filename = `${digest}-cover${details.extension}`;
     const finalPath = join(mediaDirectory, filename);
