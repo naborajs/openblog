@@ -686,6 +686,27 @@ test('unsafe source URLs stay inert in citations and the source list', () => {
   assert.doesNotMatch(view, /javascript:alert|user:pass/);
 });
 
+test('Markdown exports preserve numbered source references and reject unsafe URLs', async () => {
+  const article = { slug: 'source-export', title: 'Source export', summary: 'Summary',
+    author_name: 'Editor', published_at: '2026-12-01T00:00:00Z', body: 'Claims [1] and [2].',
+    sources: [{ title: 'A [report]', url: 'https://example.org/report' },
+      { title: 'Unsafe', url: 'javascript:alert(1)' }] };
+  const server = createApp({ store: { demo: true, article: async () => article }, auth: null,
+    origin: 'http://127.0.0.1:3100' });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const response = await fetch('http://127.0.0.1:' + server.address().port + '/articles/source-export/markdown');
+    assert.equal(response.status, 200);
+    const markdown = await response.text();
+    assert.ok(markdown.includes('1. [A \\[report\\]](<https://example.org/report>)'));
+    assert.ok(markdown.includes('2. Unsafe (link unavailable)'));
+    assert.doesNotMatch(markdown, /javascript:alert/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('news front page groups topical stories, credits photos, and suppresses exact duplicates', () => {
   const photo = (slug, title, summary, topic = 'News Analysis') => ({
     slug, title, summary, section: 'news', topic, published_at: '2026-11-27T00:00:00.000Z',
