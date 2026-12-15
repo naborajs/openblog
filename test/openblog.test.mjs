@@ -355,6 +355,19 @@ test('authentication never forwards credentials or API keys through redirects', 
   await assert.rejects(auth.login({ setHeader() {} }, 'test@example.org', 'test-password'));
   assert.equal(received, 0);
 });
+
+test('public articles remain readable and private-cache safe when auth is unavailable', async (t) => {
+  const store = createStore();
+  const articles = await store.articles({ limit: 1 });
+  const app = createApp({ store, auth: { user: async () => { throw new Error('Provider unavailable'); } },
+    origin: 'http://localhost:3100' });
+  const base = await listen(app);
+  t.after(() => close(app));
+  const response = await fetch(base + '/articles/' + articles[0].slug, { headers: { cookie: 'ob_access=expired' } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.match(await response.text(), /Sign in to like|article-header/);
+});
 const sessionCookie = (email) => 'ob_access=' + actors.find((user) => user.email === email).id;
 
 test('static compression negotiates accepted encodings and identity', () => {
