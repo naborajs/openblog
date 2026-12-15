@@ -12,6 +12,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { parseFragment } from 'parse5';
 import sharp from 'sharp';
 import { createAuth } from '../src/auth.mjs';
+import { articleMarkdown } from '../src/article-markdown.mjs';
 import { bylineEntity, bylinePath, readBylinePath } from '../src/bylines.mjs';
 import { buildRssFeed } from '../src/feeds.mjs';
 import { definitionTopic, topicMatches } from '../src/connections.mjs';
@@ -1939,4 +1940,35 @@ test('public search shares a bounded rate limit across the page and API', async 
     assert.ok(Number(blocked.headers.get('retry-after')) > 0);
     assert.equal((await fetch(base + '/api/v1/articles')).status, 200);
   } finally { await close(app); await store.close(); }
+});
+
+test('article exports expose sourced context, credits and discoverable alternate formats', () => {
+  const article = {
+    slug: 'context-story', title: 'A [story]', summary: 'Summary', author_name: 'Editor',
+    published_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-02T00:00:00Z',
+    body: 'A claim [1].', sources: [{ title: 'Report', url: 'https://example.org/report' }],
+    cover_url: '/media/cover.jpg', cover_alt: 'A city skyline',
+    cover_credit: { creator: 'Photographer', license: 'CC BY 4.0',
+      source_url: 'https://example.org/photo', license_url: 'https://creativecommons.org/licenses/by/4.0/' },
+  };
+  const canonical = 'https://blog.example/articles/context-story';
+  const output = articleMarkdown(article, canonical, [
+    { name: 'Paris', country: 'France', context: 'Capital of France.', source_url: 'https://example.org/report' },
+  ]);
+  assert.match(output, /# A \\\[story\\\]/);
+  assert.match(output, /Updated: 2026-12-02T00:00:00.000Z/);
+  assert.match(output, /Paris, France/);
+  assert.match(output, /Location source/);
+  assert.match(output, /Photographer/);
+  assert.match(output, /https:\/\/blog.example\/api\/v1\/articles\/context-story\/connections/);
+  const html = layout({ origin: 'https://blog.example' }, {
+    title: 'A story', description: 'Summary', path: '/articles/context-story',
+    schema: { '@type': 'BlogPosting' }, content: '<p>Story</p>',
+  });
+  assert.match(html, /type="text\/markdown"[^>]+href="https:\/\/blog.example\/articles\/context-story\/markdown"/);
+  assert.match(html, /type="application\/json"[^>]+href="\/api\/v1\/articles\/context-story"/);
+  const homeHtml = layout({ origin: 'https://blog.example' }, {
+    title: 'Home', description: 'Summary', path: '/', content: '<p>Home</p>',
+  });
+  assert.doesNotMatch(homeHtml, /title="Article Markdown"/);
 });
