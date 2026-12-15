@@ -1511,3 +1511,18 @@ test('ranked search prefers title matches, filters drafts, and uses the publishe
     assert.match(plan.rows.map((row) => row['QUERY PLAN']).join('\n'), /posts_published_search/);
   } finally { await db.close(); }
 });
+
+test('demo search ranks body and title matches before pagination', async () => {
+  const { demoArticles } = await import('../src/demo.mjs');
+  const original = [...demoArticles];
+  try {
+    demoArticles.splice(0, demoArticles.length,
+      { slug: 'title', title: 'Database migration', topic: 'SQL', summary: 'Intro', body: 'Steps', section: 'teaching', published_at: '2026-01-01' },
+      { slug: 'body', title: 'Release notes', topic: 'Software', summary: 'Intro', body: 'Database migration details', section: 'news', published_at: '2026-02-01' });
+    const store = createStore();
+    assert.deepEqual((await store.articles({ search: 'database migration' })).map(({ slug }) => slug), ['title', 'body']);
+    assert.deepEqual((await store.articles({ search: 'database migration', section: 'news' })).map(({ slug }) => slug), ['body']);
+    assert.deepEqual((await store.articles({ search: 'migratio' })).map(({ slug }) => slug), ['title']);
+    assert.deepEqual((await store.articles({ search: 'database migration', offset: 1, limit: 1 })).map(({ slug }) => slug), ['body']);
+  } finally { demoArticles.splice(0, demoArticles.length, ...original); }
+});
