@@ -893,6 +893,7 @@ export function mountNativeLensClock(element: HTMLElement): () => void {
   let raf = 0
   let disposed = false
   let fallbackPainted = false
+  let fallbackCanvas: HTMLCanvasElement | null = null
   let parts: Parts | null = null
 
   const frame = (now: number) => {
@@ -919,7 +920,17 @@ export function mountNativeLensClock(element: HTMLElement): () => void {
       g.uniform1f(gl.u.uTexN, texN)
       g.drawArrays(g.TRIANGLES, 0, 3)
     } else if (!fallbackPainted) {
-      paintFallback(glCanvas, source, Math.PI / 2, ink)
+      // A canvas that has acquired WebGL cannot also acquire a 2D context.
+      if (!fallbackCanvas) {
+        fallbackCanvas = document.createElement("canvas")
+        fallbackCanvas.width = W
+        fallbackCanvas.height = W
+        fallbackCanvas.setAttribute("aria-hidden", "true")
+        Object.assign(fallbackCanvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", display: "block" })
+        root.insertBefore(fallbackCanvas, handsCanvas)
+      }
+      glCanvas.style.display = "none"
+      paintFallback(fallbackCanvas, source, Math.PI / 2, ink)
       fallbackPainted = true
     }
     drawHands(hctx, W, R, ((parts.h % 12) + minutes / 60) * 30, minutes * 6, seconds * 6, ink, accent)
@@ -942,10 +953,16 @@ export function mountNativeLensClock(element: HTMLElement): () => void {
     event.preventDefault()
     gl = null
     fallbackPainted = false
+    kick()
   }
   const onRestored = () => {
     gl = initGL(glCanvas, source)
     fallbackPainted = false
+    if (gl) {
+      fallbackCanvas?.remove()
+      fallbackCanvas = null
+      glCanvas.style.display = "block"
+    }
     kick()
   }
   glCanvas.addEventListener("webglcontextlost", onLost)
