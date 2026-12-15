@@ -839,7 +839,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       }
 
       const html = (options) => {
-        const privatePage = Boolean(ctx.user || options.privatePage);
+        const privatePage = Boolean(ctx.user || options.privatePage || request.headers.cookie);
         res.setHeader('Cache-Control', privatePage ? 'private, no-store' : 'public, max-age=0, must-revalidate');
         return send(res, 200, 'text/html; charset=utf-8', layout(ctx, { path: url.pathname + url.search, ...options }));
       };
