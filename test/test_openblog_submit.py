@@ -57,6 +57,15 @@ class CaptureHandler(BaseHTTPRequestHandler):
 
 
 class OpenBlogSubmitTests(unittest.TestCase):
+    def test_repeated_prose_is_rejected_without_flagging_code_or_lists(self):
+        paragraph = "Research notes should connect observations to their original sources and help readers find the relevant context."
+        self.assertTrue(submit.repeated_prose_paragraph(paragraph + "\n\n" + paragraph.upper()))
+        self.assertFalse(submit.repeated_prose_paragraph("~~~\n" + paragraph + "\n~~~\n\n" + paragraph))
+        self.assertFalse(submit.repeated_prose_paragraph("- " + paragraph + "\n\n- " + paragraph))
+        with self.assertRaisesRegex(ValueError, "repeats a substantial prose"):
+            submit.validate_publication({"section": "teaching", "body": "## One\n\n## Two\n\n## Three\n\n"
+                + (paragraph + "\n\n") * 60}, "")
+
     @classmethod
     def setUpClass(cls):
         cls.server = HTTPServer(("127.0.0.1", 0), CaptureHandler)
