@@ -4,7 +4,7 @@ The read-only audit of `https://blog.naborajs.me` completed with a full article 
 
 ## Results
 
-- 408 sitemap URLs, 407 HTML pages retrieved and 407 SEO pages checked. One article request timed out. Recheck that URL before treating it as broken.
+- 408 sitemap URLs, 407 HTML pages retrieved and 407 SEO pages checked. One article request timed out. A separate recheck returned HTTP 200, so the timeout did not establish a broken page.
 - 811 unique internal targets and 11,257 fragment references checked.
 - 397 published articles, including 135 news articles. No news article had complete structured place context under the audit's checks.
 - All 397 articles had cover URLs. The audit flagged 46 incomplete photo-rights records and 28 groups of reused covers for review. These signals do not establish infringement.
