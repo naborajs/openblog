@@ -16,8 +16,8 @@ export const escape = (value = '') => String(value ?? '').replace(/[&<>"']/g, (c
 const e = escape;
 const href = (slug) => '/articles/' + encodeURIComponent(slug);
 const date = (value) => value ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) : '';
-const articleDateTime = (value) => value ? new Intl.DateTimeFormat('en-IN', {
-  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata',
+const articleDateTime = (value) => value ? new Intl.DateTimeFormat('en', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
 }).format(new Date(value)) : '';
 const json = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
 const iconPaths = {
@@ -339,7 +339,7 @@ function pager(base, params, pagination) {
     ${pagination.more ? link(pagination.page + 1, 'Next page') : ''}${['/news', '/blogs'].includes(base) ? '<span class="feed-status" role="status"></span>' : ''}</nav>`;
 }
 
-const time = (value, prefix = '') => `<time datetime="${new Date(value).toISOString()}">${prefix ? e(prefix) + ' ' : ''}${e(articleDateTime(value))} IST</time>`;
+const time = (value, prefix = '') => `<time datetime="${new Date(value).toISOString()}" data-local-time>${prefix ? e(prefix) + ' ' : ''}<span data-local-time-label>${e(articleDateTime(value))} UTC</span></time>`;
 const emptyArticles = '<div class="empty"><h2>Articles are on the way</h2><p>Published stories will appear here.</p></div>';
 
 function homeFeatureCard(article, label, className, action) {
@@ -637,7 +637,7 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
     </section>`;
   }).join('');
   return `${sectionBanner('news', 'News', 'Reporting and context on what’s changing, with sources you can follow.',
-    lead ? `Latest report · ${articleDateTime(lead.published_at)} IST` : 'Source-linked reporting and context')}
+    lead ? 'Latest report and source-linked context' : 'Source-linked reporting and context')}
     ${filterNotice}${liveNewsNotice(lead)}
     ${unique.length ? `${topicNav}<section class="news-front entrance" id="latest-stories" aria-label="Latest stories">
       <article class="news-feature"><a class="news-feature-link" href="${href(lead.slug)}">
