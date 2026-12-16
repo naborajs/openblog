@@ -8,7 +8,9 @@ declare
   source_count integer;
   distinct_count integer;
 begin
-  if old.status <> 'draft' or new.status <> 'published' or new.agent_key_id is null then
+  -- Human editorial publication carries a verified account identity.
+  if old.status <> 'draft' or new.status <> 'published' or new.agent_key_id is null
+     or coalesce(pg_catalog.current_setting('openblog.user_id', true), '') <> '' then
     return new;
   end if;
   if pg_catalog.jsonb_typeof(new.sources) is distinct from 'array' then
