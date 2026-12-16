@@ -23,6 +23,7 @@ try {
   for (const [name, width, height] of [['desktop', 1440, 1000], ['tablet', 820, 1180], ['mobile', 390, 844]]) {
       const context = await browser.newContext({
         viewport: { width, height }, colorScheme: name === 'tablet' ? 'dark' : 'light',
+        timezoneId: { desktop: 'UTC', tablet: 'Asia/Kolkata', mobile: 'America/Los_Angeles' }[name],
         hasTouch: name === 'mobile', isMobile: name === 'mobile',
       });
     const page = await context.newPage();
@@ -283,6 +284,15 @@ try {
     );
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const publicationTime = await page.locator('time[data-local-time]').first().evaluate((element) => {
+      const date = new Date(element.dateTime);
+      const format = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(date)
+        .find((part) => part.type === 'timeZoneName')?.value;
+      return { actual: element.querySelector('[data-local-time-label]')?.textContent,
+        expected: format.format(date) + (zone ? ` ${zone}` : '') };
+    });
+    assert.equal(publicationTime.actual, publicationTime.expected, `${name}: publication time uses the reader's time zone`);
     await capture('news');
     const currentNewsArticle = await page.locator('.news-feature-link').getAttribute('href');
 
