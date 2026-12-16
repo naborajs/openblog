@@ -22,7 +22,7 @@ import { buildAgentIndex } from './agent-index.mjs';
 import { sitemapIndex, sitemapPlan, sitemapShardSize, sitemapUrlSet } from './sitemaps.mjs';
 import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
-import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, topicDirectory, verifiedLocations } from './views.mjs';
+import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, markdown, newsIndex, notFoundPage, plainPage, registerPage, topicDirectory, verifiedLocations } from './views.mjs';
 
 const publication = 'OpenBlog';
 const description = 'Follow current news, explore practical blogs, and learn through connected explanations.';
@@ -1004,8 +1004,10 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         if (!article) throw new RequestError(404, 'Published article not found.');
         if (post[2]) {
           res.setHeader('Link', '<' + urlOf(origin, '/articles/' + article.slug) + '>; rel="canonical"');
+          const candidates = await store.connectionCandidates(article);
+          const { connections } = markdown(article.body, candidates, article.slug, article.sources ?? []);
           return send(res, 200, 'text/markdown; charset=utf-8',
-            articleMarkdown(article, urlOf(origin, '/articles/' + article.slug), verifiedLocations(article)));
+            articleMarkdown(article, urlOf(origin, '/articles/' + article.slug), verifiedLocations(article), connections));
         }
         if (auth) {
           // Public reading remains available during an authentication outage.
