@@ -194,8 +194,8 @@ function newsTopic(article) {
   return 'Latest';
 }
 function newsTopicId(topic) {
-  const slug = topic.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const slug = topic.toLowerCase().normalize('NFKC')
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').replace(/^-|-$/g, '');
   return 'news-topic-' + (slug || 'latest');
 }
 export function verifiedLocations(article) {
@@ -602,7 +602,7 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
   const seen = new Set();
   const unique = articles.filter((article) => {
     const key = `${article.title ?? ''}\n${article.summary ?? ''}`.toLocaleLowerCase('en')
-      .normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      .normalize('NFKC').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
     if (!key || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -621,8 +621,14 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
   }
   const groups = allGroups;
   const topics = [...groups.keys()];
+  const baseIds = topics.map(newsTopicId);
+  const topicIds = new Map(topics.map((topic, index) => {
+    const base = baseIds[index];
+    const collision = baseIds.filter((id) => id === base).length > 1;
+    return [topic, collision ? `${base}--${Buffer.from(topic).toString('base64url')}` : base];
+  }));
   const topicNav = topics.length ? `<nav class="news-topic-nav" aria-label="News topics"><a href="#latest-stories">Latest</a>
-    ${topics.map((topic) => `<a href="#${e(newsTopicId(topic))}">${e(topic)}</a>`).join('')}</nav>`
+    ${topics.map((topic) => `<a href="#${e(topicIds.get(topic))}">${e(topic)}</a>`).join('')}</nav>`
     : '<nav class="news-topic-nav" aria-label="News topics"><a href="#latest-stories">Latest</a></nav>';
   const shelves = topics.map((topic) => {
     const stories = groups.get(topic);
@@ -630,8 +636,8 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
     const otherStories = unique.filter((article) => !storySlugs.has(article.slug));
     const featured = uniqueVerifiedCover(stories, otherStories);
     const supportingStories = featured ? stories.filter((article) => article.slug !== featured.slug) : stories;
-    return `<section class="news-topic-shelf" id="${e(newsTopicId(topic))}" aria-labelledby="${e(newsTopicId(topic))}-title">
-      <div class="section-head"><h2 id="${e(newsTopicId(topic))}-title">${e(topic)}</h2><span>${stories.length} ${stories.length === 1 ? 'story' : 'stories'}</span></div>
+    return `<section class="news-topic-shelf" id="${e(topicIds.get(topic))}" aria-labelledby="${e(topicIds.get(topic))}-title">
+      <div class="section-head"><h2 id="${e(topicIds.get(topic))}-title">${e(topic)}</h2><span>${stories.length} ${stories.length === 1 ? 'story' : 'stories'}</span></div>
       ${featured ? editorialBanner(featured, { kicker: `Featured report · ${topic}`, action: 'Read report', headingTag: 'h3' }) : ''}
       <div class="news-card-grid">${supportingStories.map(newsCard).join('')}</div>
     </section>`;
