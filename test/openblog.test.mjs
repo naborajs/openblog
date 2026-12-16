@@ -898,6 +898,20 @@ test('the coverage map groups reports at the same verified place', () => {
   assert.match(map, /href="\/articles\/second-report"/);
 });
 
+test('article place maps plot only verified, cited coordinates', () => {
+  const source = 'https://example.org/location-report';
+  const article = { ...editorialFixture('mapped-report', '/media/example.jpg', 'news'), body: 'A report from London.', sources: [{ url: source }],
+    locations: [{ name: 'London', country: 'United Kingdom', context: 'The report concerns London.',
+      latitude: 51.5072, longitude: -0.1276, verified: true, source_url: source }] };
+  const html = articleView(article, []);
+  assert.match(html, /class="article-place-map"/);
+  assert.match(html, /cx="399\.72" cy="76\.99"/);
+  assert.match(html, /aria-hidden="true" focusable="false"/);
+  assert.match(html, /Natural Earth/);
+  assert.doesNotMatch(articleView({ ...article, sources: [] }, []), /article-place-map/);
+  assert.doesNotMatch(articleView({ ...article, locations: [{ ...article.locations[0], verified: false }] }, []), /article-place-map/);
+});
+
 test('tunnel photo verifier accepts supported credits and rejects incomplete or unsafe records', () => {
   const story = { cover_url: '/media/verified.jpg', cover_credit: coverCredit('a'.repeat(64)) };
   assert.equal(hasVerifiedTunnelPhoto(story), true);
