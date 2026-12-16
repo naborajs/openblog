@@ -67,6 +67,12 @@ Add `--include-share` to `--execute` to also warm the three article schema
 image crops. This increases conversion work and disk usage. Run a small batch
 first and measure cache size and runtime before processing the archive.
 
+On 16 December 2026, nine cold crops from three public news covers took
+107–186 ms each on the local Windows machine. WebP outputs ranged from
+32,734 to 172,480 bytes. These samples do not establish VPS performance.
+Review each crop for important details and measure the service's cold cache
+before enabling a larger warming batch.
+
 ## Optional first-party field measurements
 
 Collection is off by default. Before enabling it, review the privacy notice and
