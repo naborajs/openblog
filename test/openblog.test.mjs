@@ -728,6 +728,16 @@ test('tunnel photo verifier accepts supported credits and rejects incomplete or 
     ...story.cover_credit, license_url: 'https://creativecommons.org/licenses/by/4.0/?redirect=example.org',
   } }), false);
   assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_credit: { ...story.cover_credit, license: 'CC BY-SA 4.0' } }), false);
+  for (const changes of [
+    { license: 'CC BY 3.0', license_url: 'https://creativecommons.org/licenses/by/4.0/' },
+    { license: 'CC0 1.0', license_url: 'https://creativecommons.org/publicdomain/mark/1.0/' },
+    { license: 'Public domain', license_url: 'https://creativecommons.org/publicdomain/zero/1.0/' },
+    { source_url: 'https://commons.wikimedia.org:8443/wiki/File:Example.jpg' },
+    { license_url: 'https://creativecommons.org:8443/licenses/by/4.0/' },
+  ]) assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_credit: { ...story.cover_credit, ...changes } }), false);
+  assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_credit: {
+    ...story.cover_credit, license: 'Public domain', license_url: 'https://creativecommons.org/publicdomain/mark/1.0/',
+  } }), true);
   assert.equal(hasVerifiedTunnelPhoto({ ...story, cover_credit: {
     ...story.cover_credit, license: 'CC0 1.0', license_url: 'https://creativecommons.org/publicdomain/zero/1.0/deed.en',
   } }), true);
