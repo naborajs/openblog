@@ -1206,6 +1206,23 @@ test('Markdown exports include the contextual links shown on the article page', 
   } finally { await new Promise((resolve) => app.close(resolve)); }
 });
 
+test('article reading survives auxiliary service failures without showing false engagement', async (t) => {
+  const store = createStore();
+  const story = await store.article('how-knowledge-stays-connected');
+  const unavailable = async () => { throw new Error('Unavailable'); };
+  const app = createApp({ store: { ...store, article: async () => story, related: unavailable,
+    connectionCandidates: unavailable, readership: unavailable, membership: unavailable },
+    auth: { user: async () => ({ id: 'reader' }) }, origin: 'https://blog.example' });
+  const base = await listen(app);
+  t.after(() => close(app));
+  const response = await fetch(base + '/articles/' + story.slug);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  const html = await response.text();
+  assert.match(html, /Knowledge is better connected/);
+  assert.doesNotMatch(html, /data-readership=|Edit article/);
+});
+
 test('Markdown remains available when the connection catalog fails', async () => {
   const store = createStore();
   const story = await store.article('how-knowledge-stays-connected');
