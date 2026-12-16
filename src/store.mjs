@@ -4,7 +4,8 @@ import { demoArticles } from './demo.mjs';
 import { validByline } from './bylines.mjs';
 import { minimumIndexedTopicArticles, validTopic } from './topics.mjs';
 import { definitionTopic, topicMatches } from './connections.mjs';
-import { RequestError } from './content.mjs';
+import { isSlug, RequestError } from './content.mjs';
+import { sitemapShardSize } from './sitemaps.mjs';
 
 const articleFields = [
   'section', 'title', 'topic', 'summary', 'body', 'cover_url', 'cover_alt',
@@ -340,6 +341,38 @@ export function createStore(databaseUrl, existingPool) {
     async sitemap() {
       if (!pool) return demoArticles;
       return (await pool.query("select slug, updated_at from blog.posts where status = 'published' order by slug limit 49990")).rows;
+    },
+    async sitemapInventory() {
+      if (!pool) return { articles: demoArticles.length,
+        authors: new Set(demoArticles.map((item) => item.author_name)).size,
+        topics: new Set(demoArticles.filter((item) => validTopic(item.section, item.topic))
+          .map((item) => JSON.stringify([item.section, item.topic]))).size };
+      const { rows: [row] } = await pool.query(`select
+        (select count(*) from blog.posts where status = 'published') as articles,
+        (select count(distinct author_name) from blog.posts where status = 'published') as authors,
+        (select count(*) from (select section, topic from blog.posts where status = 'published' and topic is not null
+          group by section, topic having count(*) >= $1) as topic_groups) as topics`, [minimumIndexedTopicArticles]);
+      return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, Number(value)]));
+    },
+    async sitemapPage(kind, page) {
+      if (!['articles', 'authors', 'topics'].includes(kind) || !Number.isSafeInteger(page) || page < 1) {
+        throw new Error('Invalid sitemap page.');
+      }
+      if (!pool) return [];
+      const offset = (page - 1) * sitemapShardSize;
+      const queries = {
+        articles: `select slug, updated_at from blog.posts where status = 'published'
+          order by slug limit $1 offset $2`,
+        authors: `select author_name as name, max(updated_at) as updated_at from blog.posts where status = 'published'
+          and author_name is not null group by author_name order by author_name limit $1 offset $2`,
+        topics: `select section, topic, max(updated_at) as updated_at from blog.posts where status = 'published'
+          and topic is not null group by section, topic having count(*) >= $3
+          order by section, topic limit $1 offset $2`,
+      };
+      const { rows } = await pool.query(queries[kind],
+        kind === 'topics' ? [sitemapShardSize, offset, minimumIndexedTopicArticles] : [sitemapShardSize, offset]);
+      return rows.filter((row) => kind === 'articles' ? isSlug(row.slug)
+        : kind === 'authors' ? validByline(row.name) : validTopic(row.section, row.topic));
     },
     async newsSitemapArticles() {
       if (!pool) return [];
