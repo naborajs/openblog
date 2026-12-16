@@ -38,6 +38,9 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
   let webglDisabled = false;
   let activeStories = [];
   const textures = new Map();
+  const loadQueue = [];
+  let activeLoads = 0;
+  const maxImageLoads = 8;
   let frame = 0;
   let last = 0;
   let elapsed = 0;
@@ -55,6 +58,42 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
   let height = 1;
   let fullFlight = false;
   let introPhotos = [];
+
+  // Keep the tunnel from competing with the page's lead image and controls.
+  // A decoded image is retained only while its texture still belongs to this flight.
+  function pumpImageLoads() {
+    while (activeLoads < maxImageLoads && loadQueue.length) {
+      const { src, texture, resolved, priority, done } = loadQueue.shift();
+      if (textures.get(src) !== texture) { done(); continue; }
+      activeLoads++;
+      const { img } = texture;
+      img.fetchPriority = priority;
+      img.src = resolved;
+      let timeout;
+      const deadline = new Promise((resolve) => {
+        timeout = setTimeout(() => { img.removeAttribute('src'); resolve(false); }, 8000);
+      });
+      Promise.race([img.decode().then(() => true, () => false), deadline]).then((ready) => {
+        if (ready && textures.get(src) === texture && img.naturalWidth > 0) texture.readyAt = performance.now();
+      }).finally(() => {
+        clearTimeout(timeout);
+        activeLoads--;
+        done();
+        pumpImageLoads();
+      });
+    }
+  }
+
+  function releaseTexture(src) {
+    const texture = textures.get(src);
+    if (!texture) return;
+    textures.delete(src);
+    texture.img.removeAttribute('src');
+  }
+
+  function clearTextures() {
+    for (const src of textures.keys()) releaseTexture(src);
+  }
 
   function appendStories(stories) {
     for (const story of stories) {
@@ -93,7 +132,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
 
   function prepare(stories, forWebGL = false, retain = false, highPriority = true) {
     const covers = new Set(stories.map((story) => story.cover).filter(Boolean));
-    if (!retain) for (const key of textures.keys()) if (!covers.has(key)) textures.delete(key);
+    if (!retain) for (const key of textures.keys()) if (!covers.has(key)) releaseTexture(key);
     for (const [index, src] of [...covers].entries()) {
       if (textures.has(src)) continue;
       const img = new Image();
@@ -102,18 +141,17 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
         img.crossOrigin = 'anonymous';
       }
       img.decoding = 'async';
-      img.fetchPriority = highPriority && index < 2 ? 'high' : 'auto';
-      img.src = resolved;
       const texture = { img, readyAt: Infinity, decoded: null };
-      texture.decoded = img.decode().then(() => {
-        if (img.naturalWidth > 0) texture.readyAt = performance.now();
-      }, () => {});
       textures.set(src, texture);
+      texture.decoded = new Promise((done) => {
+        loadQueue.push({ src, texture, resolved, priority: highPriority && index < 2 ? 'auto' : 'low', done });
+      });
+      pumpImageLoads();
     }
   }
 
   async function prepareFlight(stories, forWebGL) {
-    textures.clear();
+    clearTextures();
     // Yield between batches so image setup leaves scrolling and input responsive.
     for (let start = 0; start < stories.length; start += 8) {
       prepare(stories.slice(start, start + 8), forWebGL, true, start === 0);
@@ -369,7 +407,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     if (!decoded.length || reduced.matches || document.hidden || (auto && (decoded.length < Math.min(10, textures.size)
         || scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]')))) {
       running = false;
-      textures.clear();
+      clearTextures();
       return;
     }
     const playback = activeStories;
@@ -412,7 +450,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     unmountClock = undefined;
     startClock = undefined;
     renderer?.dispose();
-    textures.clear();
+    clearTextures();
     introPhotos = [];
     dialog.style.opacity = '1';
     returnFocus?.focus({ preventScroll: true });
