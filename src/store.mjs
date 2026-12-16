@@ -45,7 +45,9 @@ const connectionStopwords = new Set([
   'article', 'guide', 'news', 'tutorial', 'update',
 ]);
 const connectionSearchText = (article) => [...new Set(
-  [article.topic, article.title, article.summary].join(' ').match(/[a-z0-9+#.-]+/gi) ?? [],
+  // Topic equality is handled separately. Its broad label should not match
+  // every article in a desk through the text-search branch.
+  [article.title, article.summary].join(' ').match(/[a-z0-9+#.-]+/gi) ?? [],
 )].map((term) => term.toLowerCase())
   .filter((term) => term.length >= 3 && !/^\d+$/.test(term) && !connectionStopwords.has(term))
   .slice(0, 32)
@@ -306,16 +308,23 @@ export function createStore(databaseUrl, existingPool) {
         (item.topic === article.topic || article.related_slugs?.includes(item.slug) || item.related_slugs?.includes(article.slug))).slice(0, 5);
       const relatedVector = "to_tsvector('english'::regconfig, coalesce(title, '') || ' ' || coalesce(topic, '') || ' ' || coalesce(summary, ''))";
       const result = await pool.query(
-        `with matches as (
+        `with candidates as (
+           select slug from blog.posts where status = 'published' and slug = any($2::text[])
+           union
+           select slug from blog.posts where status = 'published' and related_slugs @> array[$1::text]
+           union
+           select slug from blog.posts where status = 'published' and topic <> '' and topic = $3
+           union
+           select slug from blog.posts where status = 'published'
+             and ${relatedVector} @@ websearch_to_tsquery('english', $4::text)
+         ), matches as (
            select slug, title, section, topic, summary, cover_url, cover_alt, cover_credit,
              slug = any($2::text[]) as links_from_here,
              $1 = any(related_slugs) as links_here,
              topic <> '' and topic = $3 as same_topic,
              ts_rank_cd(${relatedVector}, websearch_to_tsquery('english', $4::text)) as relevance
-           from blog.posts
+           from blog.posts join candidates using (slug)
            where status = 'published' and slug <> $1 and ($5::text is null or section = $5)
-             and (slug = any($2::text[]) or $1 = any(related_slugs) or topic = $3
-               or ${relatedVector} @@ websearch_to_tsquery('english', $4::text))
          )
          select slug, title, section, topic, summary, cover_url, cover_alt, cover_credit,
            case when links_from_here then 'Linked from this article'
