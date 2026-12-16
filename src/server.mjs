@@ -265,6 +265,31 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
   const limits = new Map();
   let inventoryRequest;
   let inventoryExpires = 0;
+  let homeRequest;
+  let homeExpires = 0;
+  function homepageData() {
+    if (!homeRequest || Date.now() >= homeExpires) {
+      // Share only public editorial data. Account and session state is rendered separately.
+      homeExpires = Infinity;
+      const pending = Promise.all([
+        store.articles({ section: 'teaching', limit: 12 }),
+        store.articles({ section: 'find-out', limit: 12 }),
+        store.articles({ section: 'news', limit: 100 }),
+        store.popularArticles('trending'),
+      ]).then(async ([teaching, findOut, news, trending]) => ({
+        blogs: [...teaching, ...findOut].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at)),
+        news, trending, connectedNews: news[0] ? await store.related(news[0], 'news') : [],
+      })).then((data) => {
+        if (homeRequest === pending) homeExpires = Date.now() + 5000;
+        return data;
+      }).catch((error) => {
+        if (homeRequest === pending) homeRequest = null;
+        throw error;
+      });
+      homeRequest = pending;
+    }
+    return homeRequest;
+  }
   function sitemapInventory() {
     if (!inventoryRequest || Date.now() >= inventoryExpires) {
       inventoryExpires = Date.now() + 60_000;
@@ -912,14 +937,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         return send(res, 200, 'text/html; charset=utf-8', layout(ctx, { path: url.pathname + url.search, ...options }));
       };
       if (path === '/') {
-        const [teaching, findOut, news, trending] = await Promise.all([
-          store.articles({ section: 'teaching', limit: 12 }),
-          store.articles({ section: 'find-out', limit: 12 }),
-          store.articles({ section: 'news', limit: 100 }),
-          store.popularArticles('trending'),
-        ]);
-        const blogs = [...teaching, ...findOut].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
-        const connectedNews = news[0] ? await store.related(news[0], 'news') : [];
+        const { blogs, news, trending, connectedNews } = await homepageData();
         return html({
           title: publication, description, active: 'home', content: home(blogs, news, connectedNews, trending), image: '/media/openblog-earth-hero.webp', preloadCover: news[0],
           schema: { '@context': 'https://schema.org', '@type': 'WebSite', name: publication, url: origin, description },
