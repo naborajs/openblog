@@ -1,4 +1,17 @@
 const root = document.documentElement;
+const publicationTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const publicationZoneFormat = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' });
+function localizePublicationTimes(scope) {
+  scope.querySelectorAll('time[data-local-time]').forEach((element) => {
+    const date = new Date(element.dateTime);
+    const label = element.querySelector('[data-local-time-label]');
+    if (!label || !Number.isFinite(date.getTime())) return;
+    const zone = publicationZoneFormat.formatToParts(date).find((part) => part.type === 'timeZoneName')?.value;
+    label.textContent = publicationTimeFormat.format(date) + (zone ? ` ${zone}` : '');
+  });
+}
+localizePublicationTimes(document);
+
 function recoverCoverImage(image) {
   if (!(image instanceof HTMLImageElement) || !image.closest('.cover')) return;
   if (image.hasAttribute('srcset') && !image.dataset.coverFallback) {
@@ -133,7 +146,8 @@ if (editionFeed && loadNext) {
       const additions = stories.filter((story) => !known.has(story.querySelector('a')?.getAttribute('href')));
       for (const story of additions) {
         story.classList.add('is-visible');
-        editionFeed.append(story);
+          localizePublicationTimes(story);
+          editionFeed.append(story);
       }
       const following = nextPage.querySelector('[data-load-next]');
       if (following) loadNext.href = following.getAttribute('href');
