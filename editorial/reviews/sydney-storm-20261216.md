@@ -3,9 +3,17 @@
 Article: `severe-thunderstorm-brings-flash-flooding-and-power-outages-across-sydney-8331717c71`
 
 Reviewed the public article on 16 December 2026. The report contains detailed
-incident, rescue and outage figures without inline citations. Its listed
-Weatherzone URL needs checking against the warning actually described. The
-article's figures and geographic scope need verification before retention.
+incident, rescue and outage figures without inline citations. The
+[NSW SES release](https://www.ses.nsw.gov.au/news/nsw-ses-responds-flash-flooding-across-sydney)
+containing the 560 incidents, 40 rescues and named suburbs appears in the
+[agency's archive](https://www.ses.nsw.gov.au/news?page=8) under 27 February
+2026. A [dated republication](https://www.miragenews.com/nsw-ses-responds-to-flash-flooding-across-sydney-1627935/)
+also identifies February. These figures cannot establish the December impact.
+The Weatherzone URL also needs checking against the warning described.
+
+A [proposed correction](../proposals/sydney-storm-corrected.md) uses dated
+December utility updates and a contemporaneous NSW warning. It needs an
+editor to add the sources and approve the revision. No live article was changed.
 
 ## Evidence to use in a correction
 
