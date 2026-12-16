@@ -479,6 +479,31 @@ test('authentication never forwards credentials or API keys through redirects', 
   assert.equal(received, 0);
 });
 
+test('session completion verifies once and rejects mismatched refreshed identities', async (t) => {
+  let checks = 0;
+  let refreshedId = 'owner';
+  const provider = createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    if (req.url === '/auth/v1/user') {
+      checks++;
+      return res.end(JSON.stringify({ id: 'owner' }));
+    }
+    res.end(JSON.stringify({ user: { id: refreshedId }, access_token: 'access', refresh_token: 'refresh' }));
+  });
+  const url = await listen(provider);
+  t.after(() => close(provider));
+  const auth = createAuth(url, 'fixture-key', 'https://blog.example');
+  const headers = [];
+  const response = { setHeader: (...args) => headers.push(args) };
+  assert.equal(await auth.completeSession(response, 'access', 'refresh'), true);
+  assert.equal(checks, 1);
+  assert.equal(headers.length, 1);
+  refreshedId = 'other';
+  assert.equal(await auth.completeSession(response, 'access', 'refresh'), false);
+  assert.equal(checks, 2);
+  assert.equal(headers.length, 1);
+});
+
 test('public articles remain readable and private-cache safe when auth is unavailable', async (t) => {
   const store = createStore();
   const articles = await store.articles({ limit: 1 });
