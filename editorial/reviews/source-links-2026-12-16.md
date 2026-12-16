@@ -70,4 +70,10 @@ documents service configuration. Use the installed version's manual when checkin
 - The Uganda institute URL returned 404. Its [trial announcement](https://uvri.go.ug/news/africas-first-moderna-mrna-phase-1-bundibugyo-ebolavirus-vaccine-trial-launched/) has a different slug.
 - The IRNA link returned 404. The [Dawn report](https://www.dawn.com/news/2048532) attributes the December 2 claim to Iranian state media. Check the article's date and attribution.
 
+## Page thirteen ABC report
+
+The ABC News URL returned 404. The [canonical ABC News article](https://abcnews.com/International/wireStory/zelenskyy-warns-imminent-major-russian-attack-ukraines-power-138468250)
+uses the same story ID without the extra path segment. Check the article's
+November 26 reporting date when updating the citation.
+
 These are proposed editorial changes. Published articles remain unchanged.
