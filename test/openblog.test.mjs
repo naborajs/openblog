@@ -1969,6 +1969,37 @@ test('topic links match sentence endings without splitting identifiers', () => {
   assert.doesNotMatch(html, /href="\/articles\/node"/);
 });
 
+test('qualified place filters distinguish same-named cities in both search paths', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create schema blog;
+      create table blog.posts (slug text, title text, summary text, section text, topic text, body text,
+        cover_url text, cover_alt text, cover_credit jsonb, video_url text, video_captions text, transcript text,
+        related_slugs text[], sources jsonb, locations jsonb,
+        author_name text, published_at timestamptz, updated_at timestamptz, status text);`);
+    const source = 'https://example.org/report';
+    const places = [
+      { name: 'London', region: 'Greater London', country: 'United Kingdom', latitude: 51.5, longitude: -0.12 },
+      { name: 'London', region: 'Ontario', country: 'Canada', latitude: 42.98, longitude: -81.23 },
+    ];
+    for (const [index, place] of places.entries()) {
+      const location = { ...place, context: 'The report describes events in this city.', source_url: source, verified: true };
+      await db.query(`insert into blog.posts (slug, title, summary, section, body, sources, locations, published_at, status)
+        values ($1, 'City report', 'City news', 'news', 'City report', $2::jsonb, $3::jsonb, now(), 'published')`,
+      ['city-' + index, JSON.stringify([{ url: source }]), JSON.stringify([location])]);
+    }
+    const store = createStore(null, db);
+    for (const search of ['', 'city']) {
+      assert.deepEqual((await store.articles({ search, place: 'London' })).map(({ slug }) => slug).sort(), ['city-0', 'city-1']);
+      assert.deepEqual((await store.articles({ search, place: 'London, Ontario, Canada' })).map(({ slug }) => slug), ['city-1']);
+      assert.deepEqual(await store.articles({ search, place: 'London, Ontario, United Kingdom' }), []);
+    }
+    const article = await store.article('city-1');
+    assert.match(articleView(article, []), /href="\/news\?place=London%2C%20Ontario%2C%20Canada"/);
+    assert.match(articleView(article, []), /href="\/news\?place=London"/);
+  } finally { await db.close(); }
+});
+
 test('ranked search prefers title matches, filters drafts, and uses the published index', async () => {
   const db = new PGlite();
   try {
