@@ -1703,7 +1703,18 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     ['OpenBlog test desk', 'geographic-context-news-test', 'Verified London transport update', 'World',
       'A database-backed news fixture for geographic context rendering.', '## Report\n\nA source-backed location fixture.',
       JSON.stringify(strictSample.sources), JSON.stringify(mapLocation)]);
+    await db.exec(`insert into blog.posts (author_name, slug, section, title, summary, body, status, published_at) values
+      ('Test', 'sitemap-old-news', 'news', 'Old', 'Summary', 'Body', 'published', now() - interval '49 hours'),
+      ('Test', 'sitemap-future-news', 'news', 'Future', 'Summary', 'Body', 'published', now() + interval '1 day'),
+      ('Test', 'sitemap-draft-news', 'news', 'Draft', 'Summary', 'Body', 'draft', null)`);
     await db.exec('set role openblog_runtime;');
+    const newsSitemap = await store.newsSitemapArticles();
+    assert.ok(newsSitemap.some((article) => article.slug === 'geographic-context-news-test'));
+    assert.ok(newsSitemap.every((article) => !['sitemap-old-news', 'sitemap-future-news', 'sitemap-draft-news'].includes(article.slug)));
+    assert.ok(newsSitemap.every((article) => Object.keys(article).sort().join(',') === 'published_at,section,slug,title'));
+    const newsSitemapXml = await (await fetch(base + '/news-sitemap.xml')).text();
+    assert.match(newsSitemapXml, /geographic-context-news-test/);
+    assert.doesNotMatch(newsSitemapXml, /sitemap-(?:old|future|draft)-news/);
     const locatedNewsApi = await (await fetch(base + '/api/v1/articles?section=news&place=London&limit=5')).json();
     assert.ok(locatedNewsApi.articles.some((item) => item.slug === 'geographic-context-news-test'));
     const mappedHomepage = await (await fetch(base + '/')).text();
