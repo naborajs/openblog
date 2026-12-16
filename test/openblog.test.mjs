@@ -21,6 +21,7 @@ import { agentCoverInput, agentArticlePatchInput, articleInput } from '../src/co
 import { buildNewsSitemap, buildPageSeo } from '../src/seo.mjs';
 import { createApp } from '../src/server.mjs';
 import { createStore } from '../src/store.mjs';
+import { sitemapIndex, sitemapPlan, sitemapShardSize, sitemapUrlSet } from '../src/sitemaps.mjs';
 import { staticEncoding } from '../src/static-compression.mjs';
 import { readTopicPath, topicPath } from '../src/topics.mjs';
 import { parseVital, percentileUpperBound } from '../src/web-vitals.mjs';
@@ -37,6 +38,31 @@ test('public byline URLs round trip and reject unsafe names', () => {
   for (const name of ['..', 'A/B', 'A\\B', ' bad', '\ud800', 'A\nB']) assert.equal(bylinePath(name), null);
   assert.equal(readBylinePath('/authors/%E0%A4'), null);
   assert.equal(bylineEntity('OpenBlog Editorial', 'https://blog.example')['@type'], 'Organization');
+});
+
+test('sitemap indexes expose bounded root-level shards without external URLs', async (t) => {
+  assert.equal(sitemapPlan({ articles: 100, authors: 2, topics: 3 }, 12), null);
+  const inventory = { articles: 50001, authors: 1001, topics: 1001 };
+  const plan = sitemapPlan(inventory, 12);
+  assert.equal(sitemapShardSize, 10000);
+  assert.ok(plan.some(([kind, page]) => kind === 'articles' && page === 6));
+  assert.match(sitemapIndex('https://blog.example', plan), /https:\/\/blog\.example\/sitemap-articles-6\.xml/);
+  const xml = sitemapUrlSet('https://blog.example', [
+    { path: '/articles/a', updated_at: '2026-12-01' }, { path: '//evil.example/' },
+    { path: '/\\\\evil.example/' }, { path: '/articles/b', updated_at: 'invalid' },
+  ]);
+  assert.match(xml, /<lastmod>2026-12-01T00:00:00.000Z<\/lastmod>/);
+  assert.doesNotMatch(xml, /evil\.example|Invalid Date/);
+  const store = { ...createStore(), demo: false, sitemapInventory: async () => inventory,
+    sitemapPage: async (kind, page) => kind === 'articles' && page === 6
+      ? [{ slug: 'last-story', updated_at: '2026-12-01' }] : [] };
+  const app = createApp({ store, auth: null, origin: 'https://blog.example' });
+  const base = await listen(app);
+  t.after(() => close(app));
+  assert.match(await (await fetch(base + '/sitemap.xml')).text(), /<sitemapindex/);
+  assert.match(await (await fetch(base + '/sitemap-articles-6.xml')).text(), /\/articles\/last-story/);
+  assert.match(await (await fetch(base + '/sitemap-pages.xml')).text(), /https:\/\/blog\.example\//);
+  assert.equal((await fetch(base + '/sitemap-articles-7.xml')).status, 404);
 });
 
 test('agent index exposes bounded safe Markdown links and public discovery metadata', async (t) => {
@@ -1991,6 +2017,27 @@ test('topic links match sentence endings without splitting identifiers', () => {
   assert.match(html, /href="\/articles\/supabase"/);
   assert.match(html, /href="\/articles\/node-js"/);
   assert.doesNotMatch(html, /href="\/articles\/node"/);
+});
+
+test('sitemap inventory and pages include only published eligible archive entries', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create schema blog;
+      create table blog.posts (slug text, author_name text, section text, topic text, updated_at timestamptz, status text);
+      insert into blog.posts values
+        ('a', 'Writer', 'news', 'Science', now(), 'published'),
+        ('b', 'Writer', 'news', 'Science', now(), 'published'),
+        ('c', 'Writer', 'news', 'Science', now(), 'published'),
+        ('d', 'Other', 'teaching', 'Small', now(), 'published'),
+        ('draft', 'Private', 'news', 'Science', now(), 'draft');`);
+    const store = createStore(null, db);
+    assert.deepEqual(await store.sitemapInventory(), { articles: 4, authors: 2, topics: 1 });
+    assert.deepEqual((await store.sitemapPage('articles', 1)).map(({ slug }) => slug), ['a', 'b', 'c', 'd']);
+    assert.deepEqual((await store.sitemapPage('authors', 1)).map(({ name }) => name), ['Other', 'Writer']);
+    assert.deepEqual((await store.sitemapPage('topics', 1)).map(({ section, topic }) => ({ section, topic })),
+      [{ section: 'news', topic: 'Science' }]);
+    await assert.rejects(store.sitemapPage('unknown', 1));
+  } finally { await db.close(); }
 });
 
 test('qualified place filters distinguish same-named cities in both search paths', async () => {
