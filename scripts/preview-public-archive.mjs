@@ -43,7 +43,7 @@ let server;
 try {
   const media = fileURLToPath(new URL('../public/media/', import.meta.url));
   for (const name of await readdir(media)) {
-    if (bundled.test(name)) await copyFile(join(media, name), join(directory, name));
+    if (bundled.test(name) || name === 'world-land.svg') await copyFile(join(media, name), join(directory, name));
   }
   const sections = new Map();
   for (const [section, limit] of [['news', 100], ['teaching', 12], ['find-out', 12]]) {
