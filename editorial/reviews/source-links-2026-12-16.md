@@ -18,4 +18,10 @@ The linked Open Group tar path returned 404. For GNU tar examples, cite the
 [Linux tar manual page](https://www.man7.org/linux/man-pages/man1/tar.1.html).
 Check the examples against the stated GNU tar version before publication.
 
+## Redis
+
+The second page contained a 404 for the former Redis security documentation
+path. Replace it with the official [Redis security overview](https://redis.io/docs/latest/management/security/).
+Check the article's commands against the installed Redis version separately.
+
 These are proposed editorial changes. Published articles remain unchanged.
