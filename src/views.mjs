@@ -816,8 +816,8 @@ function articlePlaceContext(article) {
     return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="8" class="map-pin-dot"/>`;
   }).join('');
   return `<section class="article-location-context" id="story-locations" aria-labelledby="story-locations-title">
-    <div><p class="eyebrow">Verified story places</p><h2 id="story-locations-title">Where this happened</h2>
-      <p>These places are supported by sources cited in this report. Browse more coverage or open the source used to verify each place.</p>
+    <div><p class="eyebrow">Verified story places</p><h2 id="story-locations-title">Places in this report</h2>
+      <p>These places are supported by cited sources. A pin identifies the named place; the report explains its connection to the story.</p>
       <div class="article-place-map"><svg viewBox="0 0 800 360" aria-hidden="true" focusable="false">
         <image href="/media/world-land.svg" width="800" height="360"/>${markers}</svg></div>
       <p class="map-credit">Base map: <a href="https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/">Natural Earth</a>. Pins identify the named places.</p></div>
