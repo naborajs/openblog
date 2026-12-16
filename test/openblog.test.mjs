@@ -1049,6 +1049,23 @@ test('the opt-in tunnel projection preserves photo metadata and pagination', asy
   } finally { await new Promise((resolve) => server.close(resolve)); }
 });
 
+test('the compact tunnel deck includes only server-verified photos without credit payloads', async () => {
+  const store = createStore();
+  const story = editorialFixture('verified-story', '/media/example.jpg', 'news');
+  const server = createApp({ store: { ...store, articles: async () => [story, { ...story, slug: 'unverified', cover_credit: null }] },
+    auth: null, origin: 'https://blog.example' });
+  const base = await listen(server);
+  try {
+    const result = await (await fetch(base + '/api/v1/articles?limit=2&view=tunnel-deck')).json();
+    assert.equal(result.has_more, false);
+    assert.equal(result.articles.length, 1);
+    assert.deepEqual(Object.keys(result.articles[0]).sort(),
+      ['slug', 'title', 'section', 'published_at', 'cover_url', 'verified_photo'].sort());
+    assert.equal(result.articles[0].verified_photo, true);
+    assert.equal(result.articles[0].slug, story.slug);
+  } finally { await new Promise((resolve) => server.close(resolve)); }
+});
+
 test('the story map explains incomplete legacy location context', () => {
   const story = { ...editorialFixture('legacy-place', '/media/example.jpg', 'news'),
     sources: [{ url: 'https://example.org/report' }],
