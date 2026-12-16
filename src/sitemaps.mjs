@@ -35,7 +35,7 @@ export function sitemapUrlSet(origin, pages) {
 
 export function sitemapIndex(origin, shards) {
   const entries = shards.map(([kind, page]) => {
-    const path = kind === 'pages' ? '/sitemaps/pages.xml' : `/sitemaps/${kind}-${page}.xml`;
+    const path = kind === 'pages' ? '/sitemap-pages.xml' : `/sitemap-${kind}-${page}.xml`;
     return `<sitemap><loc>${escapeXml(new URL(path, origin).href)}</loc></sitemap>`;
   }).join('');
   return `<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</sitemapindex>`;
