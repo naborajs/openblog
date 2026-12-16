@@ -15,6 +15,10 @@ const ignoredTerms = new Set(['about', 'overview', 'summary', 'introduction', 'c
 const topicStart = '(?<![\\p{L}\\p{N}_+#.-])';
 const topicEnd = '(?![\\p{L}\\p{N}_+#-]|\\.(?=[\\p{L}\\p{N}_+#-]))';
 
+// JavaScript's Unicode case-insensitive matching also equates long s and
+// final sigma with their common forms. Use the same keys when resolving links.
+export const foldTopic = (value) => value.toLowerCase().replace(/\u017f/g, 's').replace(/\u03c2/g, '\u03c3');
+
 export function topicMatches(text, term) {
   if (!term) return false;
   return new RegExp(topicStart + escapePattern(term) + topicEnd, 'iu').test(text);
@@ -52,7 +56,7 @@ function connectParagraphs(document, candidates, currentSlug) {
   collectLinks(document);
   const terms = new Map();
   for (const { slug, title } of candidates) {
-    const term = definitionTopic(title).toLowerCase();
+    const term = foldTopic(definitionTopic(title));
     if (!term || !isSlug(slug)) continue;
     terms.set(term, terms.has(term) ? null : slug);
   }
@@ -72,7 +76,7 @@ function connectParagraphs(document, candidates, currentSlug) {
       const text = child.value;
       let offset = 0;
       for (const match of text.matchAll(matching)) {
-        const slug = terms.get(match[0].toLowerCase());
+        const slug = terms.get(foldTopic(match[0]));
         if (!slug || usedSlugs.has(slug)) continue;
         tree.insertTextBefore(node, text.slice(offset, match.index), child);
         const link = element('a', { href: '/articles/' + slug, class: 'topic-link' });
