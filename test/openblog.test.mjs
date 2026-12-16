@@ -34,7 +34,7 @@ import { hasVerifiedTunnelPhoto, tunnelDeckNeeds } from '../public/tunnel-photo-
 test('agent news publication requires two distinct listed prose citations', async () => {
   const db = new PGlite();
   try {
-    await db.exec('create role anon; create role authenticated; create schema blog;');
+    await db.exec('create role anon; create role authenticated; create role openblog_runtime; create schema blog;');
     await db.exec('create table blog.posts (status text, section text, agent_key_id text, body text, sources jsonb);');
     await db.exec(await readFile(new URL('../supabase/migrations/202612160006_agent_news_multiple_citations.sql', import.meta.url), 'utf8'));
     await db.exec('create trigger evidence before update of status on blog.posts for each row execute function blog.check_agent_news_evidence();');
@@ -52,6 +52,7 @@ test('agent news publication requires two distinct listed prose citations', asyn
       const result = await db.query('select blog.agent_news_citations_sufficient($1, $2::jsonb) as ok', [body, sources]);
       assert.equal(result.rows[0].ok, expected, body);
     }
+    await db.exec('grant usage on schema blog to openblog_runtime; grant select, insert, update on blog.posts to openblog_runtime; set role openblog_runtime;');
     await db.query("insert into blog.posts values ('draft', 'news', 'agent', $1, $2::jsonb)", ['First [1].', sources]);
     await assert.rejects(db.exec("update blog.posts set status = 'published'"), /two distinct listed sources/);
     await db.exec("update blog.posts set body = 'First [1]. Second [2].', status = 'published'");
