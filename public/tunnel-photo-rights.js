@@ -14,12 +14,14 @@ export function hasVerifiedTunnelPhoto(story) {
     const license = new URL(credit.license_url);
     const licensePath = license.pathname.replace(/\/$/, '');
     const validLicensePath = isBy
-      ? /^\/licenses\/by\/(?:2\.0|2\.5|3\.0|4\.0)$/.test(licensePath)
-      : isPublicDomain && /^\/publicdomain\/(?:zero|mark)\/1\.0(?:\/deed\.[a-z]{2}(?:-[A-Z]{2})?)?$/.test(licensePath);
+      ? licensePath === `/licenses/by/${licenseName.split(' ').at(-1)}`
+      : isPublicDomain && (licenseName === 'public domain'
+        ? /^\/publicdomain\/mark\/1\.0(?:\/deed\.[a-z]{2}(?:-[A-Z]{2})?)?$/
+        : /^\/publicdomain\/zero\/1\.0(?:\/deed\.[a-z]{2}(?:-[A-Z]{2})?)?$/).test(licensePath);
     return source.protocol === 'https:' && source.hostname === 'commons.wikimedia.org' &&
-      !source.username && !source.password && !source.search && !source.hash &&
+      !source.port && !source.username && !source.password && !source.search && !source.hash &&
       /^\/wiki\/File:[^/]+$/.test(source.pathname) && license.protocol === 'https:' &&
-      license.hostname === 'creativecommons.org' && !license.username && !license.password &&
+      license.hostname === 'creativecommons.org' && !license.port && !license.username && !license.password &&
       !license.search && !license.hash && validLicensePath;
   } catch { return false; }
 }
