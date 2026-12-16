@@ -82,6 +82,29 @@ test('homepage shares concurrent public editorial reads and retries failures', a
   assert.equal(reads, 3, 'one query per section across concurrent requests');
 });
 
+test('editor forms preserve source titles and reject unverified replacement of credited covers', async (t) => {
+  const prior = { cover_url: '/media/cover.jpg', cover_credit: { creator: 'Photographer' },
+    sources: [{ url: 'https://example.org/report', title: 'Original report title' }] };
+  let saved;
+  const store = { demo: false, membership: async () => ({ role: 'editor' }),
+    publishedForEditor: async () => prior, updatePublished: async (_user, slug, input) => {
+      saved = input; return { slug };
+    } };
+  const app = createApp({ store, auth: { user: async () => ({ id: 'editor' }) }, origin: 'https://blog.example' });
+  const base = await listen(app);
+  t.after(() => close(app));
+  const fields = { section: 'news', title: 'Report', summary: 'Summary', body: 'Body',
+    cover_url: prior.cover_url, cover_alt: 'Cover', source_urls: 'https://example.org/report' };
+  const submit = () => fetch(base + '/account/articles/report', { method: 'POST', redirect: 'manual',
+    headers: { Origin: 'https://blog.example' }, body: new URLSearchParams(fields) });
+  assert.equal((await submit()).status, 303);
+  assert.equal(saved.sources[0].title, 'Original report title');
+  saved = null;
+  fields.cover_url = '/media/other.jpg';
+  assert.equal((await submit()).status, 400);
+  assert.equal(saved, null);
+});
+
 test('articles with invalid dates remain readable without publishing invalid schema dates', async (t) => {
   const store = createStore();
   const [original] = await store.articles({ limit: 1 });
