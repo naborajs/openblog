@@ -62,6 +62,26 @@ test('agent news publication requires two distinct listed prose citations', asyn
   }
 });
 
+test('homepage shares concurrent public editorial reads and retries failures', async (t) => {
+  let reads = 0;
+  let fail = true;
+  const store = { ...createStore(), articles: async () => {
+    reads++;
+    if (fail) throw new Error('Temporary outage');
+    return [];
+  }, popularArticles: async () => [] };
+  const app = createApp({ store, auth: null, origin: 'https://blog.example' });
+  const base = await listen(app);
+  t.after(() => close(app));
+  assert.equal((await fetch(base + '/')).status, 500);
+  fail = false;
+  reads = 0;
+  const responses = await Promise.all(Array.from({ length: 8 }, () => fetch(base + '/')));
+  assert.ok(responses.every((response) => response.status === 200));
+  await Promise.all(responses.map((response) => response.text()));
+  assert.equal(reads, 3, 'one query per section across concurrent requests');
+});
+
 test('news cards omit invalid publication timestamps without breaking the page', () => {
   const article = { ...editorialFixture('invalid-date', '/media/example.jpg'), section: 'news', published_at: 'invalid' };
   const html = newsIndex([article], { page: 1, more: false });
