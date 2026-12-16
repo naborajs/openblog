@@ -103,6 +103,12 @@ test('editor forms preserve source titles and reject unverified replacement of c
   fields.cover_url = '/media/other.jpg';
   assert.equal((await submit()).status, 400);
   assert.equal(saved, null);
+  fields.cover_url = prior.cover_url;
+  fields.locations = '{"name":"unfinished"';
+  const invalid = await submit();
+  assert.equal(invalid.status, 400);
+  assert.match(await invalid.text(), /\{&quot;name&quot;:&quot;unfinished&quot;/);
+  assert.equal(saved, null);
 });
 
 test('articles with invalid dates remain readable without publishing invalid schema dates', async (t) => {
