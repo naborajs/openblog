@@ -62,17 +62,26 @@ export function articleQualitySignals(article) {
     sourceUrls.add(url.href);
   }
   const unresolved = new Set();
+  let hasInlineEvidence = false;
   // Markdown code blocks and inline code are tokenized separately from prose.
   marked.walkTokens(tokens, (token) => {
+    if (token.type === 'link') {
+      try {
+        const url = new URL(token.href);
+        if (sourceUrls.has(url.href)) hasInlineEvidence = true;
+      } catch { /* Relative and invalid links do not cite an external source. */ }
+    }
     if (token.type !== 'text' || token.tokens) return;
     for (const match of token.text.matchAll(/(?<![!\\])\[(\d{1,3})\](?!\()/g)) {
       const index = Number(match[1]);
       if (!validSourceIndexes.has(index)) unresolved.add(index);
+      else hasInlineEvidence = true;
     }
   });
   const unresolvedCitations = [...unresolved].sort((a, b) => a - b).slice(0, 20);
   return { repeatedWords, repeated, repeatedHeadings, experienceClaims,
     missingSources: sources.length === 0, missingSummary: !String(article?.summary ?? '').trim(),
+    missingInlineEvidence: article?.section === 'news' && validSourceIndexes.size > 0 && !hasInlineEvidence,
     invalidSources, duplicateSources, unresolvedCitations };
 }
 
@@ -140,7 +149,7 @@ export async function reviewArticleQuality({ origin = 'http://127.0.0.1:3100', c
       if (detail?.slug !== item.slug || typeof detail.body !== 'string') throw new Error('Invalid article detail.');
       scanned++;
       const signals = articleQualitySignals(detail);
-      if (signals.repeatedWords || signals.repeatedHeadings.length || signals.experienceClaims.length || signals.missingSources || signals.missingSummary ||
+      if (signals.repeatedWords || signals.repeatedHeadings.length || signals.experienceClaims.length || signals.missingSources || signals.missingSummary || signals.missingInlineEvidence ||
           signals.invalidSources.length || signals.duplicateSources || signals.unresolvedCitations.length) {
         queue.push({ slug: item.slug, title: detail.title, articleUrl: origin + '/articles/' + item.slug, ...signals });
       }
