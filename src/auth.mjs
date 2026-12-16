@@ -78,11 +78,11 @@ export function createAuth(url, apiKey, publicOrigin) {
       return true;
     },
     async completeSession(response, accessToken, refreshToken) {
-      if (!(await verify(accessToken))) return false;
+      const supplied = await verify(accessToken);
+      if (!supplied) return false;
       const result = await call('token?grant_type=refresh_token', { method: 'POST', payload: { refresh_token: refreshToken } });
       if (!result.ok || !result.data.access_token || !result.data.refresh_token) return false;
-      const supplied = await verify(accessToken);
-      if (!supplied || result.data.user?.id !== supplied.id) return false;
+      if (result.data.user?.id !== supplied.id) return false;
       writeSession(response, result.data);
       return true;
     },
