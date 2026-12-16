@@ -54,4 +54,10 @@ against the article before adding it as a supporting source.
 - The UFW link returned 404. Use the [Ubuntu UFW manual](https://manpages.ubuntu.com/manpages/noble/man8/ufw.8.html) or [Ubuntu firewall guide](https://ubuntu.com/server/docs/how-to/security/firewalls/), checking version-specific examples.
 - The crates.io link returned 404 to the checker. The [upstream ripgrep repository](https://github.com/BurntSushi/ripgrep) documents installation and usage. The registry link may be subject to request filtering.
 
+## Page nine systemd source
+
+The freedesktop wiki link returned 404. The upstream
+[systemd service unit manual](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)
+documents service configuration. Use the installed version's manual when checking options.
+
 These are proposed editorial changes. Published articles remain unchanged.
