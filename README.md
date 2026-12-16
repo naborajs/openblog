@@ -181,6 +181,12 @@ read-only, paced, and pin public DNS addresses. Redirects are reported without
 following them. Restricted responses may require manual review. An HTTP 200
 does not establish that the source supports the article's claims.
 
+For resumable archive checks, run `node scripts/audit-source-pages.mjs --origin https://blog.naborajs.me --directory <private-directory> --pages 1`.
+Repeat with the same directory to skip completed pages. Increase `--pages`
+to process more new pages per invocation. Checkpoints contain public article
+slugs and source URLs with query strings removed. Use a fresh directory for
+a new audit after the archive changes.
+
 The quality review also flags first-hand testing claims for an editor to
 verify against actual evidence. Proposed corrections are recorded under
 `editorial/reviews/` and require authorized publication.
