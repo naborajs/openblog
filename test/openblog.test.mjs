@@ -2232,17 +2232,21 @@ test('related articles retain explicit and topical links and use the search inde
         ('explicit', 'A different subject', 'Other', 'Notes', 'teaching', '{}', 'published'),
         ('topic', 'Another guide', 'SQL', 'Notes', 'teaching', '{}', 'published'),
         ('text', 'Database maintenance', 'Storage', 'Notes', 'teaching', '{}', 'published'),
+        ('reverse', 'Unrelated subject', 'Other', 'Notes', 'teaching', array['current'], 'published'),
         ('hidden', 'Database draft', 'SQL', 'Notes', 'teaching', '{}', 'draft');`);
     await db.exec(await readFile(new URL('../supabase/migrations/202612160007_related_article_search.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/202612160008_related_reverse_links.sql', import.meta.url), 'utf8'));
     const store = createStore(null, db);
     const related = await store.related({ slug: 'current', title: 'Database migration', topic: 'SQL',
       summary: 'Moving data', related_slugs: ['explicit'] }, 'teaching');
-    assert.deepEqual(related.map(({ slug }) => slug).sort(), ['explicit', 'text', 'topic']);
+    assert.deepEqual(related.map(({ slug }) => slug).sort(), ['explicit', 'reverse', 'text', 'topic']);
     await db.exec('set enable_seqscan = off');
     const plan = await db.query(`explain select slug from blog.posts where status = 'published' and
       to_tsvector('english'::regconfig, coalesce(title, '') || ' ' || coalesce(topic, '') || ' ' ||
         coalesce(summary, '')) @@ websearch_to_tsquery('english', 'database')`);
     assert.match(plan.rows.map((row) => row['QUERY PLAN']).join('\\n'), /posts_published_related_search/);
+    const reversePlan = await db.query("explain select slug from blog.posts where status = 'published' and related_slugs @> array['current']");
+    assert.match(reversePlan.rows.map((row) => row['QUERY PLAN']).join('\\n'), /posts_published_related_links/);
   } finally { await db.close(); }
 });
 
