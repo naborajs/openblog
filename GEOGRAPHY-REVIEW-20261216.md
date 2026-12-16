@@ -70,3 +70,28 @@ Review the source and coordinate evidence first, use the submission helper's
 dry run, and verify the public article and place filter after any approved
 update. The Khasab proposal above passed the local payload validation against
 the live article's source list. No production update was made.
+
+## Finding candidates from source evidence
+
+Download `cities15000.zip` from the [GeoNames export](https://download.geonames.org/export/dump/)
+and extract `cities15000.txt` outside the repository. GeoNames data is provided
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); retain the
+attribution and coordinate reference when using its data. This dataset omits
+many smaller places and does not establish where an event occurred.
+
+Save the public article detail as `article.json`. Supply `evidence.json` as an
+array of objects containing `url` and `text`, using excerpts from the actual
+sources listed on that article. Keep these files private and respect source
+licensing. The helper reads supplied text and makes no network requests.
+
+```sh
+node scripts/suggest-story-places.mjs --article article.json --evidence evidence.json --gazetteer /path/to/cities15000.txt
+```
+
+The output lists matching names, coordinates, source excerpts and GeoNames links.
+It flags multiple candidates and caps displayed candidates at ten. A name match
+can refer to a person, organization or unrelated place. Review the actual source
+and article scope, confirm the appropriate geographic feature, and write an
+accurate context statement before setting `verified: true`. Do not treat the
+suggestions as publication-ready. Use the patch preparation step above only
+after editorial verification.
