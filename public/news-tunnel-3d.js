@@ -483,31 +483,37 @@ export function createTunnel3D(canvas, onContextLost) {
 
     const useLargeAtlas = maxTexSize >= 2048 && capped.length > 16;
     if (useLargeAtlas) {
-      const cols = 8;
-      const rows = 2 ** Math.ceil(Math.log2(Math.ceil(capped.length / cols)));
-      const cellSize = Math.min(256, maxTexSize / Math.max(cols, rows));
-      const slots = paintAtlas(capped, cols, rows, cellSize, aspects);
-      const allVertices = [];
-      const allIndices = [];
-      let vertexBase = 0;
-      let offset = 0;
-      for (let r = 0; r < ringSizes.length; r++) {
-        const count = ringSizes[r];
-        const mesh = buildRingMesh(r, count, slots.slice(offset, offset + count), ringSizes.length);
-        for (let i = 0; i < mesh.vertices.length; i++) allVertices.push(mesh.vertices[i]);
-        for (let i = 0; i < mesh.indices.length; i++) allIndices.push(mesh.indices[i] + vertexBase);
-        vertexBase += mesh.vertices.length / FLOATS_PER_VERTEX;
+      // Keep near and far photos sharp without allocating a single very tall
+      // texture. Smaller atlases reduce peak GPU memory and upload size.
+      let ring = 0, offset = 0;
+      while (ring < ringSizes.length) {
+        const firstRing = ring, firstPhoto = offset;
+        let count = 0;
+        while (ring < ringSizes.length && (count === 0 || count + ringSizes[ring] <= 32)) {
+          count += ringSizes[ring++];
+        }
+        const cols = 8;
+        const rows = 2 ** Math.ceil(Math.log2(Math.ceil(count / cols)));
+        const slots = paintAtlas(capped.slice(firstPhoto, firstPhoto + count), cols, rows, 256,
+          aspects.slice(firstPhoto, firstPhoto + count));
+        const allVertices = [], allIndices = [];
+        let vertexBase = 0, slotOffset = 0;
+        for (let r = firstRing; r < ring; r++) {
+          const size = ringSizes[r];
+          const mesh = buildRingMesh(r, size, slots.slice(slotOffset, slotOffset + size), ringSizes.length);
+          for (let i = 0; i < mesh.vertices.length; i++) allVertices.push(mesh.vertices[i]);
+          for (let i = 0; i < mesh.indices.length; i++) allIndices.push(mesh.indices[i] + vertexBase);
+          vertexBase += mesh.vertices.length / FLOATS_PER_VERTEX;
+          slotOffset += size;
+        }
+        const batch = uploadBatch({ vertices: new Float32Array(allVertices), indices: new Uint16Array(allIndices),
+          indexCount: allIndices.length });
+        if (!batch) { disposeBatches(); return false; }
+        batches.push(batch);
         offset += count;
       }
-      const batch = uploadBatch({
-        vertices: new Float32Array(allVertices),
-        indices: new Uint16Array(allIndices),
-        indexCount: allIndices.length,
-      });
       atlasCanvas.width = 0;
       atlasCanvas.height = 0;
-      if (!batch) return false;
-      batches.push(batch);
       return true;
     }
 
