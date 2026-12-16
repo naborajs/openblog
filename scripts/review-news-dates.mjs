@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { request } from 'node:https';
+import { isIP } from 'node:net';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'parse5';
@@ -56,7 +57,7 @@ export async function fetchSourceHtml(value, { resolveHost = lookup, send = requ
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('DNS timeout')), 8000); }),
     ]);
   } finally { clearTimeout(timer); }
-  if (!addresses.length || addresses.some(({ address, family }) => !publicAddress(address) || ![4, 6].includes(family) || !address)) {
+  if (!addresses.length || addresses.some(({ address, family }) => !publicAddress(address) || isIP(address) !== family)) {
     throw new Error('Blocked source address.');
   }
   const address = addresses[0];
