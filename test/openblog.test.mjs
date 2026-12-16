@@ -2233,6 +2233,7 @@ test('related articles retain explicit and topical links and use the search inde
         ('topic', 'Another guide', 'SQL', 'Notes', 'teaching', '{}', 'published'),
         ('text', 'Database maintenance', 'Storage', 'Notes', 'teaching', '{}', 'published'),
         ('reverse', 'Unrelated subject', 'Other', 'Notes', 'teaching', array['current'], 'published'),
+        ('hindi', 'समाचार विश्लेषण', 'भारत', 'विस्तृत जानकारी', 'teaching', '{}', 'published'),
         ('hidden', 'Database draft', 'SQL', 'Notes', 'teaching', '{}', 'draft');`);
     await db.exec(await readFile(new URL('../supabase/migrations/202612160007_related_article_search.sql', import.meta.url), 'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/202612160008_related_reverse_links.sql', import.meta.url), 'utf8'));
@@ -2240,6 +2241,9 @@ test('related articles retain explicit and topical links and use the search inde
     const related = await store.related({ slug: 'current', title: 'Database migration', topic: 'SQL',
       summary: 'Moving data', related_slugs: ['explicit'] }, 'teaching');
     assert.deepEqual(related.map(({ slug }) => slug).sort(), ['explicit', 'reverse', 'text', 'topic']);
+    const hindi = await store.related({ slug: 'other', title: 'समाचार विश्लेषण', topic: '',
+      summary: 'विस्तृत जानकारी', related_slugs: [] }, 'teaching');
+    assert.deepEqual(hindi.map(({ slug }) => slug), ['hindi']);
     await db.exec('set enable_seqscan = off');
     const plan = await db.query(`explain select slug from blog.posts where status = 'published' and
       to_tsvector('english'::regconfig, coalesce(title, '') || ' ' || coalesce(topic, '') || ' ' ||
