@@ -347,7 +347,11 @@ function pager(base, params, pagination) {
     ${pagination.more ? link(pagination.page + 1, 'Next page') : ''}${['/news', '/blogs'].includes(base) ? '<span class="feed-status" role="status"></span>' : ''}</nav>`;
 }
 
-const time = (value, prefix = '') => `<time datetime="${new Date(value).toISOString()}" data-local-time>${prefix ? e(prefix) + ' ' : ''}<span data-local-time-label>${e(articleDateTime(value))} UTC</span></time>`;
+function time(value, prefix = '') {
+  const parsed = value ? new Date(value) : null;
+  if (!parsed || !Number.isFinite(parsed.getTime())) return '';
+  return `<time datetime="${parsed.toISOString()}" data-local-time>${prefix ? e(prefix) + ' ' : ''}<span data-local-time-label>${e(articleDateTime(parsed))} UTC</span></time>`;
+}
 const emptyArticles = '<div class="empty"><h2>Articles are on the way</h2><p>Published stories will appear here.</p></div>';
 
 function homeFeatureCard(article, label, className, action) {
