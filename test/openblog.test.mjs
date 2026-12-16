@@ -82,6 +82,24 @@ test('homepage shares concurrent public editorial reads and retries failures', a
   assert.equal(reads, 3, 'one query per section across concurrent requests');
 });
 
+test('articles with invalid dates remain readable without publishing invalid schema dates', async (t) => {
+  const store = createStore();
+  const [original] = await store.articles({ limit: 1 });
+  const article = { ...original, published_at: 'invalid', updated_at: null };
+  const app = createApp({ store: { ...store, demo: false, article: async () => article }, auth: null, origin: 'https://blog.example' });
+  const base = await listen(app);
+  t.after(() => close(app));
+  const response = await fetch(base + '/articles/' + article.slug);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.doesNotMatch(html, /article:published_time|article:modified_time|Invalid Date/);
+  const schema = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+  const entry = schema['@graph'].find((item) => item['@type'] === 'BlogPosting' || item['@type'] === 'NewsArticle');
+  assert.ok(entry);
+  assert.equal(entry.datePublished, undefined);
+  assert.equal(entry.dateModified, undefined);
+});
+
 test('news cards omit invalid publication timestamps without breaking the page', () => {
   const article = { ...editorialFixture('invalid-date', '/media/example.jpg'), section: 'news', published_at: 'invalid' };
   const html = newsIndex([article], { page: 1, more: false });
