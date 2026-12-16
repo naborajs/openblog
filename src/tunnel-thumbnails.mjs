@@ -44,8 +44,9 @@ function pump() {
   }
 }
 
-async function render(source, file, { width, height, quality, withoutEnlargement }) {
-  const resize = { width, fit: 'inside', withoutEnlargement };
+async function render(source, file, { width, height, quality, withoutEnlargement, fit = 'inside' }) {
+  const resize = { width, fit, withoutEnlargement };
+  if (fit === 'cover') resize.position = sharp.strategy.attention;
   if (height) resize.height = height;
   const image = await sharp(await readFile(source), { limitInputPixels: 40_000_000 })
     .rotate().resize(resize).webp({ quality }).toBuffer();
@@ -98,5 +99,15 @@ export async function coverVariantImage(name, width, mediaDirectory, limitConver
   if (!coverWidths.has(width)) return null;
   return renderVariant(name, mediaDirectory, {
     width, quality: 76, withoutEnlargement: false, cacheSuffix: `cover-${width}`,
+  }, limitConversion);
+}
+
+const shareRatios = new Map([['16x9', 675], ['4x3', 900], ['1x1', 1200]]);
+
+export async function coverShareImage(name, ratio, mediaDirectory, limitConversion) {
+  const height = shareRatios.get(ratio);
+  if (!height) return null;
+  return renderVariant(name, mediaDirectory, {
+    width: 1200, height, fit: 'cover', quality: 78, withoutEnlargement: false, cacheSuffix: `share-${ratio}`,
   }, limitConversion);
 }
