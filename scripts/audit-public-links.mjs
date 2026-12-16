@@ -260,6 +260,23 @@ async function fetchText(url) {
   return { response, body };
 }
 
+// A transient page failure must not silently turn a partial inventory into a
+// complete archive count. Retry only safe reads and keep the delay bounded.
+async function fetchInventoryPage(url) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const result = await fetchText(url);
+      if (attempt >= 2 || ![429, 502, 503, 504].includes(result.response.status)) return result;
+      const retryAfter = Number(result.response.headers.get('retry-after'));
+      const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 3000) : 300 * 2 ** attempt;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    } catch (error) {
+      if (attempt >= 2) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 300 * 2 ** attempt));
+    }
+  }
+}
+
 async function fetchSameOrigin(input, init = {}) {
   let url = new URL(input, origin);
   if (url.origin !== origin) throw new Error('Audit refused a request outside the configured origin.');
@@ -456,7 +473,7 @@ async function auditArticleMedia() {
     apiUrl.searchParams.set('limit', '100');
     apiUrl.searchParams.set('page', String(page));
     try {
-      const { response, body } = await fetchText(apiUrl.href);
+      const { response, body } = await fetchInventoryPage(apiUrl.href);
       if (!response.ok) {
         failures.push({ kind: 'article-api', url: apiUrl.href, status: response.status });
         break;
@@ -584,6 +601,7 @@ async function auditArticleMedia() {
   }));
   return {
     publishedArticles: articles.length,
+    inventoryComplete: !hasMore,
     storyGeography: {
       newsArticles: newsArticles.length,
       newsWithPlaceContext: newsWithPlaceContext.length,
@@ -622,7 +640,7 @@ progress(`Story places: ${articleMedia.storyGeography.newsWithPlaceContext}/${ar
 const summary = {
   origin,
   sitemapPages: pageUrls.length,
-  partial,
+  partial: partial || !articleMedia.inventoryComplete,
   htmlPages: idsByPath.size,
   checkedSeoPages,
   linkOccurrences: linkOccurrences.length,
@@ -634,4 +652,4 @@ const summary = {
   articleMedia,
 };
 console.log(jsonOnly ? JSON.stringify(summary, null, 2) : `FINAL ${JSON.stringify(summary, null, 2)}`);
-if (failures.length || partial) process.exitCode = 1;
+if (failures.length || summary.partial) process.exitCode = 1;
