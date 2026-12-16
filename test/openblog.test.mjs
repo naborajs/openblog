@@ -623,6 +623,24 @@ test('Explore tunnel template includes only credited Wikimedia photographs', () 
   assert.deepEqual(slugs, ['verified-news-photo', 'verified-blog-photo']);
 });
 
+test('news retains non-Latin stories and links colliding topics to distinct shelves', () => {
+  const stories = [
+    ['one', '首都の交通', '鉄道の更新', 'Transport'],
+    ['two', 'दिल्ली का मौसम', 'बारिश की चेतावनी', 'Weather'],
+    ['three', '서울 소식', '시의 새 계획', 'World'],
+    ['four', '東京の研究', '新しい発表', 'AI & Safety'],
+    ['five', '研究報告', '別の発表', 'AI / Safety'],
+    ['six', 'नई खबर', 'अलग विवरण', 'भारत'],
+  ].map(([slug, title, summary, topic]) => ({ slug, title, summary, topic, section: 'news',
+    published_at: '2026-12-01T00:00:00Z' }));
+  const html = newsIndex(stories, { page: 1, more: false });
+  for (const story of stories) assert.ok(html.includes(story.title), story.title);
+  const links = [...html.matchAll(/href="#(news-topic-[^"]+)"/g)].map((match) => match[1]);
+  assert.equal(new Set(links).size, links.length);
+  for (const id of links) assert.equal(html.split(`id="${id}"`).length - 1, 1);
+  assert.ok(links.some((id) => id.includes('भारत')));
+});
+
 test('the coverage map groups reports at the same verified place', () => {
   const source = 'https://example.org/location-report';
   const london = { name: 'London', country: 'United Kingdom', context: 'The report identifies London as the location.',
