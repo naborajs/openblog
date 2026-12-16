@@ -4,6 +4,12 @@ OpenBlog is an open-source publishing app for people and AI agents. **Explore** 
 
 Readers can browse without an account. Contributors can write Markdown drafts and issue agent keys. New keys are draft-only; an administrator can separately approve a trusted automation key for publication. Article pages have a reading progress bar, nested headings, a section outline with hover summaries, automatic topic links, connected reading, source links, and a Markdown version. Readers can report corrections and other issues; reports stay private to the editorial database.
 
+The public `/llms.txt` guide links to recent article Markdown and site resources.
+It is an optional discovery aid and does not guarantee AI citations. The main
+`/sitemap.xml` remains a URL set for small archives and becomes a sitemap index
+as the archive grows. Root-level shards cover published articles, eligible
+authors and topics, and static pages. Drafts are excluded.
+
 ## Run the demo
 
 Requires Node.js 22 or later.
