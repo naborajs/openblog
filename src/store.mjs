@@ -109,6 +109,10 @@ export function createStore(databaseUrl, existingPool) {
   let catalogExpires = 0;
   let catalogRequest = null;
   let catalogVersion = 0;
+  function withDefinition(item) {
+    const definition = definitionTopic(item.title);
+    return { ...item, term: definition.toLowerCase(), termLength: definition.length };
+  }
   function invalidateCatalog() {
     catalogVersion++;
     catalog = null;
@@ -120,8 +124,9 @@ export function createStore(databaseUrl, existingPool) {
       const version = catalogVersion;
       const pending = pool.query(`select slug, title from blog.posts where status = 'published' order by slug limit 5001`)
         .then(({ rows }) => {
-          if (version === catalogVersion) { catalog = rows; catalogExpires = Date.now() + 5000; }
-          return rows;
+          const entries = rows.map(withDefinition);
+          if (version === catalogVersion) { catalog = entries; catalogExpires = Date.now() + 5000; }
+          return entries;
         }).finally(() => { if (catalogRequest === pending) catalogRequest = null; });
       catalogRequest = pending;
     }
@@ -338,11 +343,11 @@ export function createStore(databaseUrl, existingPool) {
       return result.rows;
     },
     async connectionCandidates(article) {
-      const source = !pool ? demoArticles : (await connectionCatalog()).filter((item) => item.slug !== article.slug).slice(0, 5000);
+      const source = !pool ? demoArticles.map(withDefinition) : (await connectionCatalog()).filter((item) => item.slug !== article.slug).slice(0, 5000);
       const seen = new Map();
       for (const candidate of source) {
         if (candidate.slug === article.slug) continue;
-        const term = definitionTopic(candidate.title).toLowerCase();
+        const { term } = candidate;
         if (!term) continue;
         seen.set(term, seen.has(term) ? null : candidate);
       }
@@ -351,9 +356,10 @@ export function createStore(databaseUrl, existingPool) {
       const lowercaseBody = body.toLowerCase().replace(/\u017f/g, 's');
       return [...seen].filter(([term, candidate]) => candidate &&
         (!/^[\x00-\x7f]*$/.test(term) || lowercaseBody.includes(term)) && topicMatches(body, term))
-        .map(([, candidate]) => ({ slug: candidate.slug, title: candidate.title }))
-        .sort((a, b) => definitionTopic(b.title).length - definitionTopic(a.title).length)
-        .slice(0, 200);
+        .map(([, candidate]) => candidate)
+        .sort((a, b) => b.termLength - a.termLength)
+        .slice(0, 200)
+        .map(({ slug, title }) => ({ slug, title }));
     },
     async sitemap() {
       if (!pool) return demoArticles;
