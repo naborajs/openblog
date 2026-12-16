@@ -53,6 +53,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
   let storyKeys = new Set();
   let coverKeys = new Set();
   let running = false;
+  let flightVersion = 0;
   let returnFocus;
   let width = 1;
   let height = 1;
@@ -350,7 +351,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     else dialog.close('finished');
   }
 
-  function setupRenderer(fullArchive, decoded) {
+  async function setupRenderer(fullArchive, decoded, isCurrent) {
     if (fullArchive || webglDisabled) {
       return swapTo2DCanvas();
     }
@@ -364,7 +365,11 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     }
     if (renderer) {
       renderer.resize(width, height);
-      if (renderer.beginIntro(decoded)) return true;
+      const currentRenderer = renderer;
+      try {
+        if (await currentRenderer.beginIntro(decoded, isCurrent)) return isCurrent() && renderer === currentRenderer;
+      } catch { /* Fall back to the 2D renderer if a GPU upload fails. */ }
+      if (!isCurrent()) return false;
     }
     webglDisabled = true;
     return swapTo2DCanvas();
@@ -375,6 +380,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     if (auto && navigator.connection?.saveData) return;
     if (auto && (scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]'))) return;
     running = true;
+    const version = ++flightVersion;
     storyKeys = new Set();
     coverKeys = new Set();
     activeStories = [];
@@ -433,15 +439,18 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     archivePage = 0;
     archiveMore = fullArchive;
     fullFlight = fullArchive;
-    if (!setupRenderer(fullArchive, decoded)) {
-      dialog.close('unavailable');
+    const isCurrent = () => running && flightVersion === version && dialog.open;
+    if (!await setupRenderer(fullFlight, decoded, isCurrent)) {
+      if (isCurrent()) dialog.close('unavailable');
       return;
     }
+    if (!isCurrent()) return;
     frame = requestAnimationFrame(scene);
   }
 
   dialog.querySelector('[data-tunnel-skip]')?.addEventListener('click', () => dialog.close('skipped'));
   dialog.addEventListener('close', () => {
+    flightVersion++;
     cancelAnimationFrame(frame);
     archiveRequest?.abort();
     archiveRequest = null;
