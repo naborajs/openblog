@@ -68,3 +68,23 @@ test('generative AI reporting uses page dimensions without inventing query or po
   assert.equal(compareSnapshots(result, result)[0].positionImprovement, null);
   assert.throws(() => summarizeRows([row('unsupported', 1, 2, 3)], site, { scope: 'generativeAi' }));
 });
+
+test('Discover and Google News use page-only metrics and cannot be compared across surfaces', async () => {
+  const period = periodEnding('2026-12-15', 7);
+  for (const [type, scope] of [['discover', 'overall'], ['discover', 'generativeAi'], ['googleNews', 'overall']]) {
+    const fetcher = async (url, options) => {
+      if (url.endsWith('/sitemaps')) return Response.json({ sitemap: [] });
+      const body = JSON.parse(options.body);
+      assert.equal(body.type, type);
+      assert.equal(body.scope, scope);
+      assert.deepEqual(body.dimensions, ['page']);
+      return Response.json({ rows: [{ keys: [page], clicks: 3, impressions: 12 }] });
+    };
+    const snapshot = await searchSnapshot({ site, period, type, scope, token: 'test', fetcher });
+    assert.equal(snapshot.type, type);
+    assert.deepEqual(snapshot.rows, [{ page, query: null, clicks: 3, impressions: 12, ctr: .25, position: null }]);
+    assert.throws(() => compareSnapshots(snapshot, { ...snapshot, type: 'web' }));
+  }
+  await assert.rejects(searchSnapshot({ site, period, type: 'googleNews', scope: 'generativeAi', token: 'test' }));
+  assert.throws(() => summarizeRows([row('query', 1, 2, 3)], site, { type: 'discover' }));
+});
