@@ -10,6 +10,13 @@ It is an optional discovery aid and does not guarantee AI citations. The main
 as the archive grows. Root-level shards cover published articles, eligible
 authors and topics, and static pages. Drafts are excluded.
 
+Article JSON-LD lists 1200-pixel share crops in 16:9, 4:3 and 1:1 for supported
+first-party, content-addressed covers. The `/cover-share/` routes derive WebP
+images from the stored cover, with bounded conversion concurrency and caching.
+Other covers retain their original URL. Crops use automated attention positioning;
+review important images for lost context before publishing. The article retains
+its image credit. See [Google's article markup guidance](https://developers.google.com/search/docs/appearance/structured-data/article).
+
 ## Run the demo
 
 Requires Node.js 22 or later.
