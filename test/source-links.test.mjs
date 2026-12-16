@@ -58,3 +58,21 @@ test('reviews bounded pages, deduplicates checks and redacts query strings', asy
   await assert.rejects(auditSources({ page: 0 }), /page/);
   await assert.rejects(auditSources({ origin: 'http://example.org' }), /origin/);
 });
+
+test('checks unique sources with at most four outstanding requests', async () => {
+  let active = 0, peak = 0;
+  const sources = Array.from({ length: 10 }, (_, index) => ({ url: `https://example.org/${index}` }));
+  const result = await auditSources({ origin: 'https://blog.example', paceMs: 0,
+    fetcher: async (url) => Response.json(url.includes('/articles?')
+      ? { articles: [{ slug: 'one' }], has_more: false } : { slug: 'one', sources }),
+    check: async () => {
+      peak = Math.max(peak, ++active);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      active--;
+      return { state: 'ok', status: 200 };
+    },
+  });
+  assert.equal(peak, 4);
+  assert.equal(result.results.length, 10);
+  assert(result.results.every((entry) => entry.state === 'ok'));
+});
