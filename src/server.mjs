@@ -810,7 +810,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         return send(res, 200, 'text/plain; charset=utf-8', robots);
       }
       if (path === '/news-sitemap.xml') {
-        const recentNews = store.demo ? [] : await store.articles({ section: 'news', limit: 1000 });
+        const recentNews = store.demo ? [] : await store.newsSitemapArticles();
         res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
         return send(res, 200, 'application/xml; charset=utf-8', buildNewsSitemap(origin, recentNews));
       }
