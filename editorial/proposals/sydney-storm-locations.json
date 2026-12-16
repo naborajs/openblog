@@ -1,0 +1,12 @@
+[
+  {
+    "name": "Sydney",
+    "region": "New South Wales",
+    "country": "Australia",
+    "context": "Reporting describes flooding and outages across Sydney, especially in the west. The marker identifies Sydney as a reference point, not the storm's exact location.",
+    "latitude": -33.86785,
+    "longitude": 151.20732,
+    "source_url": "https://www.nine.com.au/australia-news/nsw/severe-thunderstorms-close-roads-knock-out-power-for-thousands-20261215-p61mpo.html",
+    "verified": true
+  }
+]
