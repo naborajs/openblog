@@ -28,7 +28,7 @@ import { parseVital, percentileUpperBound } from '../src/web-vitals.mjs';
 import { listCoverNames, warmCoverVariants } from '../scripts/warm-cover-variants.mjs';
 import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs';
 import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
-import { distributeRings } from '../public/news-tunnel-3d.js';
+import { distributeRings, isSoftwareRenderer } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto, tunnelDeckNeeds } from '../public/tunnel-photo-rights.js';
 
 test('public byline URLs round trip and reject unsafe names', () => {
@@ -633,6 +633,13 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
   } finally {
     await Promise.all([close(server), close(canary)]);
   }
+});
+
+test('software WebGL renderers select the canvas fallback', () => {
+  assert.equal(isSoftwareRenderer('ANGLE (SwiftShader Device)'), true);
+  assert.equal(isSoftwareRenderer('Mesa llvmpipe'), true);
+  assert.equal(isSoftwareRenderer('AMD Radeon Graphics'), false);
+  assert.equal(isSoftwareRenderer(null), false);
 });
 
 test('news tunnel rings carry every cover with consistent density and room for a long flight', () => {
