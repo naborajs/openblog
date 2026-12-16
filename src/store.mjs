@@ -421,6 +421,9 @@ export function createStore(databaseUrl, existingPool) {
         if (error.code === '23514' && error.constraint === 'agent_unique_prose') {
           throw new RequestError(422, 'Remove repeated substantial paragraphs before publishing.');
         }
+        if (error.code === '23514' && error.constraint === 'agent_unique_sources') {
+          throw new RequestError(422, 'Provide at least three distinct article sources before publishing.');
+        }
         throw error;
       }
       if (published) invalidateCatalog();
