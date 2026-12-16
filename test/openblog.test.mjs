@@ -355,6 +355,25 @@ test('cover cache inventory is bounded, resumable, and ignores unrelated files',
   await assert.rejects(warmCoverVariants({ directory, limit: 0 }), /limit/);
 });
 
+test('share cache warming is opt-in and leaves inventory read-only', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'openblog-share-warm-'));
+  const name = 'c'.repeat(64) + '-cover.webp';
+  const source = join(directory, name);
+  const key = createHash('sha256').update(source).digest('hex');
+  t.after(async () => {
+    for (const suffix of ['', '-cover-360', '-cover-720', '-cover-1200', '-share-16x9', '-share-4x3', '-share-1x1']) {
+      await unlink(join(tmpdir(), 'openblog-tunnel-v1', key + suffix + '.webp')).catch(() => {});
+    }
+    await rm(directory, { recursive: true, force: true });
+  });
+  await writeFile(source, await sharp({ create: { width: 320, height: 200, channels: 3, background: '#234567' } }).webp().toBuffer());
+  assert.equal((await warmCoverVariants({ directory, includeShare: true })).variants, 0);
+  assert.equal((await warmCoverVariants({ directory, execute: true })).variants, 4);
+  const result = await warmCoverVariants({ directory, execute: true, includeShare: true });
+  assert.equal(result.variants, 7);
+  assert.deepEqual(result.failures, []);
+});
+
 test('RSS feeds escape and order content and expose separate public archives', async () => {
   const articles = [
     { slug: 'older', title: 'Older', summary: 'Older summary', section: 'teaching', published_at: '2026-12-01T00:00:00Z' },
