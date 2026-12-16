@@ -1105,6 +1105,20 @@ test('Markdown exports include the contextual links shown on the article page', 
   } finally { await new Promise((resolve) => app.close(resolve)); }
 });
 
+test('Markdown remains available when the connection catalog fails', async () => {
+  const store = createStore();
+  const story = await store.article('how-knowledge-stays-connected');
+  const app = createApp({ store: { ...store, article: async () => story,
+    connectionCandidates: async () => { throw new Error('Catalog unavailable'); } },
+    auth: null, origin: 'https://blog.example' });
+  const base = await listen(app);
+  try {
+    const response = await fetch(base + '/articles/' + story.slug + '/markdown');
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /Knowledge is better connected/);
+  } finally { await new Promise((resolve) => app.close(resolve)); }
+});
+
 test('the compact tunnel deck includes only server-verified photos without credit payloads', async () => {
   const store = createStore();
   const story = editorialFixture('verified-story', '/media/example.jpg', 'news');
