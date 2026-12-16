@@ -12,6 +12,19 @@ const articleFields = [
 ];
 const jsonArticleFields = new Set(['sources', 'locations']);
 const hashKey = (key) => createHash('sha256').update(key).digest('hex');
+// Match the full displayed place as well as individual names, so identically
+// named cities can be distinguished by their region and country.
+const placeMatch = `(lower(btrim(place_item.value ->> 'name')) = lower(btrim($7))
+  or lower(btrim(coalesce(place_item.value ->> 'region', ''))) = lower(btrim($7))
+  or lower(btrim(coalesce(place_item.value ->> 'country', ''))) = lower(btrim($7))
+  or lower(concat_ws(', ', nullif(btrim(place_item.value ->> 'name'), ''),
+    case when nullif(btrim(place_item.value ->> 'region'), '') <> btrim(place_item.value ->> 'name')
+      then nullif(btrim(place_item.value ->> 'region'), '') end,
+    case when nullif(btrim(place_item.value ->> 'country'), '') is distinct from btrim(place_item.value ->> 'name')
+      and nullif(btrim(place_item.value ->> 'country'), '') is distinct from nullif(btrim(place_item.value ->> 'region'), '')
+      then nullif(btrim(place_item.value ->> 'country'), '') end)) = lower(btrim($7))
+  or exists (select 1 from unnest(string_to_array(place_item.value ->> 'name', ',')) as name_part(part)
+    where lower(btrim(name_part.part)) = lower(btrim($7))))`;
 // Keep geographic filtering consistent with the verified locations shown to readers.
 const verifiedPlace = `place_item.value -> 'verified' = 'true'::jsonb
   and jsonb_typeof(place_item.value -> 'latitude') = 'number'
@@ -154,7 +167,8 @@ export function createStore(databaseUrl, existingPool) {
         const eligible = demoArticles.filter((article) =>
           (!section || article.section === section) && (!topic || article.topic === topic) && (!blogOnly || article.section !== 'news')
           && (!place || article.locations?.some((location) => location?.verified === true &&
-            [location.name, location.region, location.country].some((value) => typeof value === 'string' &&
+            [location.name, location.region, location.country,
+              [...new Set([location.name, location.region, location.country].filter((part) => typeof part === 'string' && part.trim()).map((part) => part.trim()))].join(', ')].some((value) => typeof value === 'string' &&
               (value.trim().toLocaleLowerCase('en') === wantedPlace ||
                 value.split(',').some((part) => part.trim().toLocaleLowerCase('en') === wantedPlace))))));
         return (search.trim() ? searchDemoArticles(eligible, search) : eligible).slice(offset, offset + limit);
@@ -173,13 +187,7 @@ export function createStore(databaseUrl, existingPool) {
                and (not $6::boolean or section <> 'news')
                and ($7 = '' or exists (
                  select 1 from jsonb_array_elements(locations) as place_item(value)
-                  where ${verifiedPlace} and (lower(btrim(place_item.value ->> 'name')) = lower(btrim($7))
-                     or lower(btrim(coalesce(place_item.value ->> 'region', ''))) = lower(btrim($7))
-                     or lower(btrim(coalesce(place_item.value ->> 'country', ''))) = lower(btrim($7))
-                     or exists (
-                       select 1 from unnest(string_to_array(place_item.value ->> 'name', ',')) as name_part(part)
-                        where lower(btrim(name_part.part)) = lower(btrim($7))
-                     ))
+                  where ${verifiedPlace} and ${placeMatch}
                ))
            ), matches as materialized (
              select ${fields}, ts_rank_cd(${vector}, search_query.terms)
@@ -207,13 +215,7 @@ export function createStore(databaseUrl, existingPool) {
            and (not $6::boolean or section <> 'news')
            and ($7 = '' or exists (
              select 1 from jsonb_array_elements(locations) as place_item(value)
-              where ${verifiedPlace} and (lower(btrim(place_item.value ->> 'name')) = lower(btrim($7))
-                 or lower(btrim(coalesce(place_item.value ->> 'region', ''))) = lower(btrim($7))
-                 or lower(btrim(coalesce(place_item.value ->> 'country', ''))) = lower(btrim($7))
-                 or exists (
-                   select 1 from unnest(string_to_array(place_item.value ->> 'name', ',')) as name_part(part)
-                    where lower(btrim(name_part.part)) = lower(btrim($7))
-                 ))
+              where ${verifiedPlace} and ${placeMatch}
            ))
          order by published_at desc, slug limit $4 offset $5`, [section, topic, search, limit, offset, blogOnly, place]);
       return result.rows;
