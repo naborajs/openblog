@@ -31,6 +31,36 @@ import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } fr
 import { distributeRings, isSoftwareRenderer } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto, tunnelDeckNeeds } from '../public/tunnel-photo-rights.js';
 
+test('agent news publication requires two distinct listed prose citations', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec('create role anon; create role authenticated; create schema blog;');
+    await db.exec('create table blog.posts (status text, section text, agent_key_id text, body text, sources jsonb);');
+    await db.exec(await readFile(new URL('../supabase/migrations/202612160006_agent_news_multiple_citations.sql', import.meta.url), 'utf8'));
+    await db.exec('create trigger evidence before update of status on blog.posts for each row execute function blog.check_agent_news_evidence();');
+    const sources = JSON.stringify([{ url: 'https://one.example/a' }, { url: 'https://two.example/b' }]);
+    for (const [body, expected] of [
+      ['First [1]. Second [2].', true],
+      ['First [1]. Again [1].', false],
+      ['First [1]. Missing [999].', false],
+      ['First [1]. [Second](https://two.example/b).', true],
+      ['First [1]. \`example [2]\`.', false],
+      ['First [1].\n\`\`\`js\n[2]\n\`\`\`', false],
+      ['First [1].\n~~~\n[2]\n~~~', false],
+      ['First [1]. [2](https://other.example/).', false],
+    ]) {
+      const result = await db.query('select blog.agent_news_citations_sufficient($1, $2::jsonb) as ok', [body, sources]);
+      assert.equal(result.rows[0].ok, expected, body);
+    }
+    await db.query("insert into blog.posts values ('draft', 'news', 'agent', $1, $2::jsonb)", ['First [1].', sources]);
+    await assert.rejects(db.exec("update blog.posts set status = 'published'"), /two distinct listed sources/);
+    await db.exec("update blog.posts set body = 'First [1]. Second [2].', status = 'published'");
+    assert.equal((await db.query('select status from blog.posts')).rows[0].status, 'published');
+  } finally {
+    await db.close();
+  }
+});
+
 test('public byline URLs round trip and reject unsafe names', () => {
   for (const name of ['OpenBlog Editorial', 'José O’Neil', 'A & B']) {
     assert.equal(readBylinePath(bylinePath(name)), name);
