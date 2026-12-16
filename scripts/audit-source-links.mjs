@@ -123,6 +123,7 @@ export async function auditSources({ origin = 'http://127.0.0.1:3100', limit = 5
   }
   const results = [];
   const checked = new Map();
+  const pending = [];
   for (const article of listing.articles) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(article?.slug) || article.slug.length > 120) throw new Error('Invalid slug.');
     if (paceMs) await delay(paceMs);
@@ -138,14 +139,28 @@ export async function auditSources({ origin = 'http://127.0.0.1:3100', limit = 5
         results.push({ slug: article.slug, state: 'blocked' });
         continue;
       }
-      if (!checked.has(key)) {
-        if (paceMs) await delay(paceMs);
-        checked.set(key, await check(key));
-      }
+      if (!checked.has(key)) checked.set(key, null);
       // Query strings and fragments are omitted from reports.
-      results.push({ slug: article.slug, source: url.origin + url.pathname, ...checked.get(key) });
+      const entry = { slug: article.slug, source: url.origin + url.pathname };
+      results.push(entry);
+      pending.push({ entry, key });
     }
   }
+  // Limit outstanding requests and space their starts, even across workers.
+  const keys = [...checked.keys()];
+  let cursor = 0, nextStart = 0;
+  async function worker() {
+    while (cursor < keys.length) {
+      const key = keys[cursor++];
+      const now = Date.now();
+      const start = Math.max(now, nextStart);
+      nextStart = start + paceMs;
+      if (start > now) await delay(start - now);
+      checked.set(key, await check(key));
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, keys.length) }, worker));
+  for (const { entry, key } of pending) Object.assign(entry, checked.get(key));
   return { articles: listing.articles.length, uniqueSources: checked.size, nextPage: listing.has_more ? page + 1 : null, results };
 }
 
