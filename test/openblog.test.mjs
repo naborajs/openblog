@@ -2384,6 +2384,21 @@ test('rendered contextual links resolve Unicode case folds and reject folded amb
   assert.doesNotMatch(result.bodyHtml, /\/articles\/ambiguous/);
 });
 
+test('embedded article images use safe schemes and private lazy loading', () => {
+  const body = '![Photo](https://images.example.org/photo.jpg)\n\n' +
+    '<img src="/media/local.jpg" alt="Local" referrerpolicy="unsafe-url">\n\n' +
+    '![Insecure](http://images.example.org/insecure.jpg)\n\n![Relative](//images.example.org/tracker.jpg)';
+  const html = markdown(body).bodyHtml;
+  const images = [...html.matchAll(/<img\b[^>]*>/g)].map((match) => match[0]);
+  assert.equal(images.length, 2);
+  for (const image of images) {
+    assert.match(image, /loading="lazy"/);
+    assert.match(image, /decoding="async"/);
+    assert.match(image, /referrerpolicy="no-referrer"/);
+  }
+  assert.doesNotMatch(html, /insecure\.jpg|tracker\.jpg|unsafe-url/);
+});
+
 test('cached connection definitions preserve ordering and exclude only the current article', async () => {
   const rows = [
     { slug: 'first', title: 'What is Supabase?' },
