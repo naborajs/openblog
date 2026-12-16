@@ -112,6 +112,12 @@ progress output.
 
 ### News geography review rollout
 
+The public `place` filter accepts a city, region, country, or the full displayed
+location (for example, `London, Ontario, Canada`). A full location matches its
+components together, so it can distinguish cities with the same name. The article
+place panel also offers a broader link for all places sharing the name. Filter
+values are limited to 120 characters.
+
 The submission helper requires private `geography_review` metadata on every news draft. Use
 `{"decision":"verified","reason":"...","source_urls":["https://example.org/report"]}` when
 locations are supported, listing each location's exact source URL. Use `unlocated` with an empty
