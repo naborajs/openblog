@@ -24,11 +24,15 @@ const escapeXml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
 })[char]);
 
 export function sitemapUrlSet(origin, pages) {
-  const entries = pages.filter(({ path }) => typeof path === 'string' && path.startsWith('/') && !path.startsWith('//'))
-    .map(({ path, updated_at }) => {
+  const site = new URL(origin);
+  const entries = pages.flatMap(({ path, updated_at }) => {
+      if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return [];
+      let location;
+      try { location = new URL(path, site); } catch { return []; }
+      if (location.origin !== site.origin || location.href.length >= 2048) return [];
       const lastmod = updated_at ? new Date(updated_at) : null;
-      return `<url><loc>${escapeXml(new URL(path, origin).href)}</loc>${lastmod && Number.isFinite(lastmod.getTime())
-        ? `<lastmod>${lastmod.toISOString()}</lastmod>` : ''}</url>`;
+      return [`<url><loc>${escapeXml(location.href)}</loc>${lastmod && Number.isFinite(lastmod.getTime())
+        ? `<lastmod>${lastmod.toISOString()}</lastmod>` : ''}</url>`];
     }).join('');
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
 }
