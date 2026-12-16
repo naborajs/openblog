@@ -307,13 +307,13 @@ function readFallbackIntro() {
 
 async function articlesForTunnel(section, page, signal) {
   const timeout = AbortSignal.timeout(1800);
-  const response = await fetch(`/api/v1/articles?section=${encodeURIComponent(section)}&view=tunnel&limit=100&page=${page}`, {
+  const response = await fetch(`/api/v1/articles?section=${encodeURIComponent(section)}&view=tunnel-deck&limit=100&page=${page}`, {
     cache: 'no-store', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!response.ok) throw new Error('The current story archive is unavailable.');
   const payload = await response.json();
   if (!Array.isArray(payload.articles)) throw new Error('The current story archive is unavailable.');
-  const articles = payload.articles.filter((article) => article?.section === section && hasVerifiedTunnelPhoto(article)).map((article) => ({
+  const articles = payload.articles.filter((article) => article?.section === section && article.verified_photo === true).map((article) => ({
     slug: article.slug, title: article.title, cover: coverUrl(article.cover_url),
     section: article.section, published: article.published_at || '',
   })).filter((article) => article.slug && article.cover);
