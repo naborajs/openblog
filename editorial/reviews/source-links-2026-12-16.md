@@ -60,4 +60,14 @@ The freedesktop wiki link returned 404. The upstream
 [systemd service unit manual](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)
 documents service configuration. Use the installed version's manual when checking options.
 
+## Pages ten through twelve
+
+- GHC and ripgrep links repeat the earlier documentation issues. Use the [GHC guide index](https://downloads.haskell.org/ghc/9.10.3/docs/users_guide/index.html) and [ripgrep repository](https://github.com/BurntSushi/ripgrep).
+- The DWP Guardian URL returned 404. The [DWP notice](https://www.gov.uk/government/news/temporary-disruption-to-some-dwp-online-services) records the disruption and subsequent updates. Preserve the original reporting date.
+- The shortened Euronews link returned 404. The [Euronews video page](https://www.euronews.com/video/2026/11/29/albania-clashes-erupt-for-second-day-as-protesters-demand-pms-resignation) covers the Tirana protests.
+- The Australian weather warning URL returned 404. Warnings change over time. Locate an archived bulletin for the specific date before correcting the citation.
+- The logrotate changelog moved to [ChangeLog.md](https://github.com/logrotate/logrotate/blob/main/ChangeLog.md).
+- The Uganda institute URL returned 404. Its [trial announcement](https://uvri.go.ug/news/africas-first-moderna-mrna-phase-1-bundibugyo-ebolavirus-vaccine-trial-launched/) has a different slug.
+- The IRNA link returned 404. The [Dawn report](https://www.dawn.com/news/2048532) attributes the December 2 claim to Iranian state media. Check the article's date and attribution.
+
 These are proposed editorial changes. Published articles remain unchanged.
