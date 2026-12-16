@@ -1426,6 +1426,7 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
   await db.exec(await readFile(new URL('../supabase/migrations/202612160003_agent_unique_prose.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612160004_agent_unique_sources.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612160005_agent_news_inline_evidence.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612160006_agent_news_multiple_citations.sql', import.meta.url), 'utf8'));
   const repeatedParagraph = 'A substantial paragraph describing how the evidence was collected and which limitations apply to the reported result.';
   for (const [body, expected] of [
     [repeatedParagraph + '\n\n' + repeatedParagraph.toUpperCase(), true],
@@ -1630,12 +1631,16 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     await db.exec('set role openblog_runtime;');
     const missingEvidence = await autoPublishRequest();
     assert.equal(missingEvidence.status, 422, 'citations inside code do not support news claims');
-    assert.match((await missingEvidence.json()).error, /Cite a listed source/);
+    assert.match((await missingEvidence.json()).error, /two distinct listed sources/);
     await db.exec('reset role;');
     await db.query("update blog.posts set body = $1 where id = $2", [strictSample.body + '\n\nEvidence [1].', validAuto.id]);
     await db.exec('set role openblog_runtime;');
+    assert.equal((await autoPublishRequest()).status, 422, 'one cited source is insufficient');
+    await db.exec('reset role;');
+    await db.query("update blog.posts set body = $1 where id = $2", [strictSample.body + '\n\nEvidence [1] and [2].', validAuto.id]);
+    await db.exec('set role openblog_runtime;');
     const publishNews = await autoPublishRequest();
-    assert.equal(publishNews.status, 200, 'a listed inline source permits news publication');
+    assert.equal(publishNews.status, 200, 'two listed inline sources permit news publication');
     await db.exec('reset role;');
     await db.query("update blog.posts set status = 'draft', section = 'teaching', published_at = null where id = $1", [validAuto.id]);
     await db.exec('set role openblog_runtime;');
