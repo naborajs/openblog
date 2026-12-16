@@ -95,6 +95,9 @@ try {
   };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
+  // Type a line to stop cleanly on Windows, where terminal interrupts may
+  // terminate the process before signal handlers run.
+  process.stdin.once('data', stop);
 } catch (error) {
   server?.close();
   await store.close();
