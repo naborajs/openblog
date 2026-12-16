@@ -63,6 +63,10 @@ reported failures before advancing. Run as the same user and with the same
 temporary directory as the service. Cache files can be regenerated after a
 reboot. Check available disk space before warming the full archive.
 
+Add `--include-share` to `--execute` to also warm the three article schema
+image crops. This increases conversion work and disk usage. Run a small batch
+first and measure cache size and runtime before processing the archive.
+
 ## Optional first-party field measurements
 
 Collection is off by default. Before enabling it, review the privacy notice and
