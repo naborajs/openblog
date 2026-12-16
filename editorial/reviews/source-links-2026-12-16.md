@@ -24,4 +24,12 @@ The second page contained a 404 for the former Redis security documentation
 path. Replace it with the official [Redis security overview](https://redis.io/docs/latest/management/security/).
 Check the article's commands against the installed Redis version separately.
 
+## Kyiv car bombing report
+
+The Kyiv Post URL returned HTTP 400 to the automated checker. This may be
+request filtering. Verify manually before removing the citation. The
+[Associated Press report](https://apnews.com/article/78b77d819e3b19773f01337bd4335d73)
+provides an independent account of the incident. Check attribution and timing
+against the article before adding it as a supporting source.
+
 These are proposed editorial changes. Published articles remain unchanged.
