@@ -339,6 +339,14 @@ export function createStore(databaseUrl, existingPool) {
       if (!pool) return demoArticles;
       return (await pool.query("select slug, updated_at from blog.posts where status = 'published' order by slug limit 49990")).rows;
     },
+    async newsSitemapArticles() {
+      if (!pool) return [];
+      // Fetch only sitemap fields and the eligible window, avoiding full article metadata.
+      return (await pool.query(`select slug, title, section, published_at from blog.posts
+        where status = 'published' and section = 'news'
+          and published_at >= now() - interval '48 hours' and published_at <= now()
+        order by published_at desc, slug limit 1000`)).rows;
+    },
     async membership(user) {
       return withIdentity(user, async (client) => (await client.query(
         'select name, role from blog.memberships where user_id = $1', [user.id])).rows[0]);
