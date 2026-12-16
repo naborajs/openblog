@@ -184,10 +184,12 @@ following values are illustrative only.
 ```
 ````
 
-Charts show the values in a table with a zero-based visual scale. They accept
-2–12 unique categories and finite, nonnegative values. Invalid or unsourced
-blocks remain readable code. Editors must verify that the cited source
-supports the values before publication.
+Charts include an accessible data table and accept 2–12 unique categories with
+finite, nonnegative values. Use `bar` for comparisons and `line` for values
+ordered along a meaningful sequence. Use `pie` for parts of a whole with
+2–6 strictly positive values. Invalid or unsourced blocks remain readable code.
+Editors must verify that the cited source supports the values and ordering
+before publication.
 
 ### Reviewing article quality
 
