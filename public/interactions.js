@@ -1,4 +1,8 @@
 const root = document.documentElement;
+function fragmentTarget(link) {
+  try { return document.getElementById(decodeURIComponent(link.hash.slice(1))); }
+  catch { return null; }
+}
 const publicationTimeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const publicationZoneFormat = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' });
 function localizePublicationTimes(scope) {
@@ -36,7 +40,7 @@ const exploreSections = document.querySelector('[data-explore-sections]');
 if (exploreSections) {
   const compact = matchMedia('(max-width: 68rem)');
   const links = [...exploreSections.querySelectorAll('nav a')];
-  const sections = links.map((link) => document.getElementById(link.hash.slice(1)));
+  const sections = links.map(fragmentTarget);
   let updateScheduled = false;
   function updateSection() {
     updateScheduled = false;
@@ -345,7 +349,7 @@ if (readingProgress && article) {
   const topbar = readingProgress.closest('.topbar');
   const outlineLinks = new Map();
   for (const link of document.querySelectorAll('[data-reading-outline] a')) {
-    const heading = document.getElementById(link.hash.slice(1));
+    const heading = fragmentTarget(link);
     if (!heading) continue;
     if (!outlineLinks.has(heading)) outlineLinks.set(heading, []);
     outlineLinks.get(heading).push(link);
