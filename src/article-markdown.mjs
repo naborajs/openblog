@@ -1,3 +1,5 @@
+import { isSlug } from './content.mjs';
+
 function inline(value) {
   return String(value ?? '').replace(/\s+/g, ' ').trim().replace(/[\\[\]<>*_\x60]/g, '\\$&');
 }
@@ -20,13 +22,18 @@ function linked(label, url) {
   return url ? '[' + inline(label) + '](<' + url + '>)' : inline(label);
 }
 
-export function articleMarkdown(article, canonical, locations = []) {
+export function articleMarkdown(article, canonical, locations = [], connections = []) {
   const published = timestamp(article.published_at);
   const updated = timestamp(article.updated_at);
   const byline = [article.author_name ? 'By ' + inline(article.author_name) : '', published].filter(Boolean).join(' · ');
   const sections = ['# ' + inline(article.title), article.summary, byline];
   if (updated && published && updated > published) sections.push('Updated: ' + updated);
   sections.push(article.body);
+  const connected = (Array.isArray(connections) ? connections : []).flatMap((connection) => {
+    if (!isSlug(connection?.slug) || connection.slug === article.slug || !connection.label) return [];
+    return ['- ' + linked(connection.label, new URL('/articles/' + connection.slug, canonical).href)];
+  });
+  if (connected.length) sections.push('## Connected reading\n\n' + connected.join('\n'));
   const sources = (Array.isArray(article.sources) ? article.sources : []).map((source, index) => {
     const url = httpsUrl(source?.url);
     const title = source?.title || 'Source';
