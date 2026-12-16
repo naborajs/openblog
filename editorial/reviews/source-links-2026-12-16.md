@@ -44,4 +44,9 @@ against the article before adding it as a supporting source.
 - The Middle East Eye live-blog link returned 404. The [Saudi Press Agency report](https://spa.gov.sa/en/N2746805) describes a December 9 coalition statement about two cruise missiles. Match the date and distinguish the claim from independent confirmation.
 - The RFI link returned 404. The [Gambia Participates observer statement](https://www.gambiaparticipates.org/media/publications/GP_2026_Presidential_Election-_Preliminary_Statement_CTRZT8j.pdf) provides election results. Review the article's wording and source attribution before replacing the link.
 
+## Pages six and seven
+
+- Kyiv Post returned HTTP 400 for the Kyiv and Kaniv report. The [Kyiv Independent report](https://kyivindependent.com/ballistic-missiles-slam-kyiv-after-air-raid-alarms-sound/) covers Kyiv and mentions Kaniv. Check the different casualty totals and their time windows.
+- Kompas returned HTTP 500 for the Papua report. Retry the original source. The [CNA report](https://www.channelnewsasia.com/asia/indonesia-papua-deadly-riot-decades-conflict-territorial-dispute-6667956) covers the unrest and displacement figures.
+
 These are proposed editorial changes. Published articles remain unchanged.
