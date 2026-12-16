@@ -2154,6 +2154,22 @@ test('connection candidates retain Unicode case folds and ignore ambiguous terms
   assert.deepEqual(await store.connectionCandidates({ slug: 'self', body: 'Nothing relevant.' }), []);
 });
 
+test('cached connection definitions preserve ordering and exclude only the current article', async () => {
+  const rows = [
+    { slug: 'first', title: 'What is Supabase?' },
+    { slug: 'second', title: 'Understanding Supabase' },
+    { slug: 'long', title: 'What is PostgreSQL replication?' },
+  ];
+  let reads = 0;
+  const store = createStore(null, { query: async () => { reads++; return { rows }; } });
+  const body = 'Supabase supports PostgreSQL replication.';
+  const current = await store.connectionCandidates({ slug: 'first', body });
+  assert.deepEqual(current.map(({ slug }) => slug), ['long', 'second']);
+  const other = await store.connectionCandidates({ slug: 'other', body });
+  assert.deepEqual(other.map(({ slug }) => slug), ['long']);
+  assert.equal(reads, 1);
+});
+
 test('topic links match sentence endings without splitting identifiers', () => {
   for (const [text, term, expected] of [
     ['Use Supabase.', 'Supabase', true], ['Supabase... Next', 'Supabase', true],
