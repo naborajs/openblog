@@ -31,3 +31,18 @@ test('invalid or unsourced chart blocks remain code and unsafe labels are escape
   assert.doesNotMatch(html, /<script|<img/);
   assert.match(html, /&lt;script&gt;/);
 });
+
+test('line and pie charts retain accessible data and restricted graphics', () => {
+  for (const type of ['line', 'pie']) {
+    const html = markdown(block({ ...chart, type }), [], 'example', sources).bodyHtml;
+    assert.match(html, /<svg class="chart-plot(?: chart-pie)?" viewBox="0 0 (?:320 168|160 160)" aria-hidden="true">/);
+    assert.match(html, /<th scope="row">North<\/th>/);
+    assert.match(html, /<span>6<\/span>/);
+    assert.match(html, type === 'line' ? /<polyline class="chart-line"/ : /<path class="chart-slice chart-slice-0"/);
+  }
+  assert.equal(articleChart(JSON.stringify({ ...chart, type: 'pie', data: [
+    { label: 'A', value: 0 }, { label: 'B', value: 1 },
+  ] }), sources), null);
+  const unsafe = markdown('<svg onload="alert(1)"><path href="javascript:alert(1)" d="M0 0"/></svg>', [], 'example').bodyHtml;
+  assert.doesNotMatch(unsafe, /onload|javascript:|href=/i);
+});
