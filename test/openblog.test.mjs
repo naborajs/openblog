@@ -1406,6 +1406,14 @@ test('cover variants and tunnel thumbnails support nested Commons media', async 
   }
   assert.equal(await coverShareImage(name, '999x999', directory), null);
   assert.equal(await coverShareImage('../' + name, '1x1', directory), null);
+  const app = createApp({ store: createStore(), auth: null, origin: 'https://blog.example', mediaDirectory: directory });
+  const base = await listen(app);
+  t.after(() => close(app));
+  const response = await fetch(base + '/cover-share/4x3/' + name);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/webp');
+  assert.match(response.headers.get('cache-control'), /immutable/);
+  assert.equal((await sharp(Buffer.from(await response.arrayBuffer())).metadata()).height, 900);
 });
 
 test('article schema exposes only supported first-party share crops', async (t) => {
