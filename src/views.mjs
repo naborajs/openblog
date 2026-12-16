@@ -297,7 +297,7 @@ function sectionBanner(key, title, subtitle, meta = '') {
     <img class="section-banner-photo" src="/images/sections/${e(visual.bannerAsset)}-640.webp" srcset="/images/sections/${e(visual.bannerAsset)}-640.webp 640w, /images/sections/${e(visual.bannerAsset)}-1200.webp 1200w" sizes="(max-width: 45rem) 100vw, 68rem" alt="${e(visual.bannerAlt)}" width="1200" height="675" loading="eager" fetchpriority="high" decoding="async">
     <div class="section-banner-shade" aria-hidden="true"></div>
     <div class="section-banner-copy"><p class="eyebrow">${e(visual.eyebrow)}</p><h1 id="${e(titleId)}">${e(title)}</h1><p class="section-banner-description">${e(subtitle)}</p>
-      <span class="section-banner-tag">${e(visual.caption)}</span>${meta ? `<p class="section-banner-meta">${e(meta)}</p>` : ''}</div>
+      <span class="section-banner-tag">${e(visual.caption)}</span>${meta ? `<p class="section-banner-meta">${typeof meta === 'object' ? `Latest report · ${time(meta.published)}` : e(meta)}</p>` : ''}</div>
     <figure class="section-banner-detail">
       <img src="/images/sections/${e(visual.detailAsset)}-640.webp" srcset="/images/sections/${e(visual.detailAsset)}-640.webp 640w, /images/sections/${e(visual.detailAsset)}-1200.webp 1200w" sizes="(max-width: 45rem) 12rem, 18rem" alt="${e(visual.detailAlt)}" width="640" height="360" loading="lazy" decoding="async">
       <figcaption>Illustrative category artwork · AI-generated, not story photography</figcaption>
@@ -637,7 +637,7 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
     </section>`;
   }).join('');
   return `${sectionBanner('news', 'News', 'Reporting and context on what’s changing, with sources you can follow.',
-    lead ? 'Latest report and source-linked context' : 'Source-linked reporting and context')}
+    lead ? { published: lead.published_at } : 'Source-linked reporting and context')}
     ${filterNotice}${liveNewsNotice(lead)}
     ${unique.length ? `${topicNav}<section class="news-front entrance" id="latest-stories" aria-label="Latest stories">
       <article class="news-feature"><a class="news-feature-link" href="${href(lead.slug)}">
