@@ -1083,6 +1083,28 @@ test('article previews omit full text and preserve the default article API', asy
   } finally { await new Promise((resolve) => server.close(resolve)); }
 });
 
+test('Markdown exports include the contextual links shown on the article page', async () => {
+  const store = createStore();
+  const original = await store.article('how-knowledge-stays-connected');
+  const story = { ...original, body: '## Context\n\nAn API connects two programs.' };
+  const app = createApp({ store: { ...store, article: async () => story,
+    connectionCandidates: async () => [{ slug: 'what-an-api-actually-does', title: 'What does an API actually do?' }] },
+    auth: null, origin: 'https://blog.example' });
+  const base = await listen(app);
+  try {
+    const html = await (await fetch(base + '/articles/' + story.slug)).text();
+    const response = await fetch(base + '/articles/' + story.slug + '/markdown');
+    const output = await response.text();
+    assert.match(html, /href="\/articles\/what-an-api-actually-does" class="topic-link"/);
+    assert.match(output, /## Connected reading/);
+    assert.match(output, /https:\/\/blog\.example\/articles\/what-an-api-actually-does/);
+    assert.match(articleMarkdown(story, 'https://blog.example/articles/' + story.slug, [],
+      [{ slug: '../unsafe', label: 'Unsafe' }]), /Canonical URL/);
+    assert.doesNotMatch(articleMarkdown(story, 'https://blog.example/articles/' + story.slug, [],
+      [{ slug: '../unsafe', label: 'Unsafe' }]), /Connected reading/);
+  } finally { await new Promise((resolve) => app.close(resolve)); }
+});
+
 test('the compact tunnel deck includes only server-verified photos without credit payloads', async () => {
   const store = createStore();
   const story = editorialFixture('verified-story', '/media/example.jpg', 'news');
