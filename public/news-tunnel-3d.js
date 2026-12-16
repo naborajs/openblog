@@ -9,6 +9,10 @@ const SHELL_RADIUS = CYLINDER_RADIUS + .015;
 const SHELL_RINGS = 32;
 const SHELL_SLICES = 28;
 
+export function isSoftwareRenderer(device) {
+  return typeof device === 'string' && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(device);
+}
+
 const TILE_VERT_SRC = `
 attribute vec3 aPos;
 attribute vec2 aUv;
@@ -325,7 +329,7 @@ export function createTunnel3D(canvas, onContextLost) {
   // The canvas renderer remains available on these devices.
   const rendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
   const device = rendererInfo && String(gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL));
-  if (device && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(device)) {
+  if (isSoftwareRenderer(device)) {
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return null;
   }
