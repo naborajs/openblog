@@ -21,6 +21,7 @@ import { parseVital } from './web-vitals.mjs';
 import { buildAgentIndex } from './agent-index.mjs';
 import { sitemapIndex, sitemapPlan, sitemapShardSize, sitemapUrlSet } from './sitemaps.mjs';
 import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
+import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, topicDirectory, verifiedLocations } from './views.mjs';
 
 const publication = 'OpenBlog';
@@ -704,14 +705,21 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           const limit = numberParam(url, 'limit', 24, 1, 100);
           const page = numberParam(url, 'page', 1, 1, 10000);
           const rows = await store.articles({ ...filters, limit: limit + 1, offset: (page - 1) * limit });
-          const tunnelView = url.searchParams.get('view') === 'tunnel';
+          const view = url.searchParams.get('view');
+          const tunnelView = view === 'tunnel';
+          const deckView = view === 'tunnel-deck';
           const articles = rows.slice(0, limit).map((item) => {
+            if (deckView) {
+              if (!hasVerifiedTunnelPhoto(item)) return null;
+              return { slug: item.slug, title: item.title, section: item.section,
+                published_at: item.published_at, cover_url: urlOf(origin, item.cover_url), verified_photo: true };
+            }
             if (!tunnelView) return publicArticle(origin, item);
             // The intro only needs these public fields. Keep the complete API response as the default.
             return { slug: item.slug, title: item.title, section: item.section,
               published_at: item.published_at, cover_url: item.cover_url ? urlOf(origin, item.cover_url) : null,
               cover_credit: item.cover_credit || null };
-          });
+          }).filter(Boolean);
           return json(res, 200, { page, limit, has_more: rows.length > limit, articles });
         }
         const connectionsMatch = /^\/api\/v1\/articles\/([a-z0-9-]+)\/connections$/.exec(path);
