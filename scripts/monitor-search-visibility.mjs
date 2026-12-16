@@ -32,34 +32,40 @@ export function periodEnding(end, days) {
   return { start, end, days };
 }
 
-export function summarizeRows(rows, site, { scope = 'overall' } = {}) {
+function validSurface(type, scope) {
+  return ['web', 'discover', 'googleNews'].includes(type) && ['overall', 'generativeAi'].includes(scope) &&
+    !(type === 'googleNews' && scope === 'generativeAi');
+}
+
+export function summarizeRows(rows, site, { scope = 'overall', type = 'web' } = {}) {
   site = sitePrefix(site);
-  if (!Array.isArray(rows) || !['overall', 'generativeAi'].includes(scope)) throw new Error('Search Console returned invalid rows or scope.');
-  const ai = scope === 'generativeAi';
+  if (!Array.isArray(rows) || !validSurface(type, scope)) throw new Error('Search Console returned invalid rows or scope.');
+  const pageOnly = scope === 'generativeAi' || type !== 'web';
   const grouped = new Map();
   for (const row of rows) {
     const keys = Array.isArray(row?.keys) ? row.keys : [];
     const [page, query = null] = keys;
-    if (keys.length !== (ai ? 1 : 2) || !belongsToSite(page, site) ||
-        (!ai && (typeof query !== 'string' || !query || query.length > 1000)) ||
-        ![row.clicks, row.impressions, ...(ai ? [] : [row.position])].every((n) => Number.isFinite(n) && n >= 0)) {
+    if (keys.length !== (pageOnly ? 1 : 2) || !belongsToSite(page, site) ||
+        (!pageOnly && (typeof query !== 'string' || !query || query.length > 1000)) ||
+        ![row.clicks, row.impressions, ...(pageOnly ? [] : [row.position])].every((n) => Number.isFinite(n) && n >= 0)) {
       throw new Error('Search Console returned an invalid analytics row.');
     }
     const key = JSON.stringify([page, query]);
     const entry = grouped.get(key) ?? { page, query, clicks: 0, impressions: 0, positionTotal: 0 };
     entry.clicks += row.clicks;
     entry.impressions += row.impressions;
-    if (!ai) entry.positionTotal += row.position * row.impressions;
+    if (!pageOnly) entry.positionTotal += row.position * row.impressions;
     grouped.set(key, entry);
   }
   return [...grouped.values()].map(({ positionTotal, ...row }) => ({ ...row,
     ctr: row.impressions ? row.clicks / row.impressions : null,
-    position: !ai && row.impressions ? positionTotal / row.impressions : null,
+    position: !pageOnly && row.impressions ? positionTotal / row.impressions : null,
   })).sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions || a.page.localeCompare(b.page) || (a.query ?? '').localeCompare(b.query ?? ''));
 }
 
 export function compareSnapshots(current, previous) {
   if (!previous || previous.version !== 1 || current.site !== previous.site || current.scope !== previous.scope ||
+      (current.type ?? 'web') !== (previous.type ?? 'web') ||
       current.period.days !== previous.period?.days || !Array.isArray(previous.rows)) {
     throw new Error('Baseline must have the same site, scope and period length.');
   }
@@ -93,9 +99,9 @@ async function googleJson(url, token, body, fetcher) {
   }
 }
 
-export async function searchSnapshot({ site, period, scope = 'overall', token, inspect = 0, fetcher = fetch }) {
+export async function searchSnapshot({ site, period, scope = 'overall', type = 'web', token, inspect = 0, fetcher = fetch }) {
   site = sitePrefix(site);
-  if (!token || !['overall', 'generativeAi'].includes(scope) || !Number.isInteger(inspect) || inspect < 0 || inspect > 10 ||
+  if (!token || !validSurface(type, scope) || !Number.isInteger(inspect) || inspect < 0 || inspect > 10 ||
       !period || JSON.stringify(periodEnding(period.end, period.days)) !== JSON.stringify(period)) {
     throw new Error('Invalid token, scope, inspection limit or period.');
   }
@@ -105,14 +111,14 @@ export async function searchSnapshot({ site, period, scope = 'overall', token, i
   for (let startRow = 0; startRow < MAX_ROWS; startRow += 5000) {
     const result = await googleJson(endpoint, token, { startDate: period.start, endDate: period.end,
       // Google does not provide query or position breakdowns for generative AI scope.
-      dimensions: scope === 'generativeAi' ? ['page'] : ['page', 'query'], type: 'web', scope, dataState: 'final', rowLimit: 5000, startRow }, fetcher);
+      dimensions: scope === 'generativeAi' || type !== 'web' ? ['page'] : ['page', 'query'], type, scope, dataState: 'final', rowLimit: 5000, startRow }, fetcher);
     const rows = result.rows ?? [];
     if (!Array.isArray(rows) || rows.length > 5000) throw new Error('Invalid Search Console page.');
     raw.push(...rows);
     if (rows.length < 5000) break;
     if (raw.length === MAX_ROWS) capped = true;
   }
-  const rows = summarizeRows(raw, site, { scope });
+  const rows = summarizeRows(raw, site, { scope, type });
   const pages = [...new Set(rows.map((row) => row.page))].slice(0, inspect);
   const inspections = [];
   for (const page of pages) {
@@ -134,7 +140,7 @@ export async function searchSnapshot({ site, period, scope = 'overall', token, i
       lastSubmitted: item.lastSubmitted ?? null, lastDownloaded: item.lastDownloaded ?? null,
     })) };
   } catch (error) { sitemaps = { status: 'unavailable', error: error.message }; }
-  return { version: 1, site, scope, period, generatedAt: new Date().toISOString(), capped,
+  return { version: 1, site, scope, type, period, generatedAt: new Date().toISOString(), capped,
     note: 'Search Console returns top observed rows and may omit anonymized queries. Inspections describe Google’s indexed version.',
     rows, inspections, sitemaps };
 }
@@ -154,11 +160,11 @@ async function accessToken() {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   try {
-    const options = { site: 'https://blog.naborajs.me/', days: 7, inspect: 5, scope: 'overall' };
-    const allowed = new Set(['site', 'days', 'end', 'inspect', 'scope', 'baseline']);
+    const options = { site: 'https://blog.naborajs.me/', days: 7, inspect: 5, scope: 'overall', type: 'web' };
+    const allowed = new Set(['site', 'days', 'end', 'inspect', 'scope', 'type', 'baseline']);
     for (let i = 2; i < process.argv.length; i += 2) {
       const key = process.argv[i]?.replace(/^--/, '');
-      if (!allowed.has(key) || !process.argv[i + 1]) throw new Error('Use --site, --days, --end, --inspect, --scope or --baseline with a value.');
+      if (!allowed.has(key) || !process.argv[i + 1]) throw new Error('Use --site, --days, --end, --inspect, --scope, --type or --baseline with a value.');
       options[key] = ['days', 'inspect'].includes(key) ? Number(process.argv[i + 1]) : process.argv[i + 1];
     }
     const end = options.end || new Date(Date.now() - 3 * DAY).toISOString().slice(0, 10);
