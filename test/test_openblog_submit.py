@@ -57,6 +57,13 @@ class CaptureHandler(BaseHTTPRequestHandler):
 
 
 class OpenBlogSubmitTests(unittest.TestCase):
+    def test_news_inline_evidence_requires_a_listed_prose_source(self):
+        sources = [{"url": "https://example.org/report"}]
+        for body in ("A claim [1].", "The [report](https://example.org/report) explains it."):
+            self.assertTrue(submit.has_news_inline_evidence(body, sources))
+        for body in ("A claim [2].", "`[1]`", "```\n[1]\n```", "[other](https://other.example/report)"):
+            self.assertFalse(submit.has_news_inline_evidence(body, sources))
+
     def test_repeated_prose_is_rejected_without_flagging_code_or_lists(self):
         paragraph = "Research notes should connect observations to their original sources and help readers find the relevant context."
         self.assertTrue(submit.repeated_prose_paragraph(paragraph + "\n\n" + paragraph.upper()))
