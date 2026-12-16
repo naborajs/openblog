@@ -59,4 +59,5 @@ end;
 $$;
 
 revoke all on function blog.agent_news_citations_sufficient(text, jsonb) from public, anon, authenticated;
+grant execute on function blog.agent_news_citations_sufficient(text, jsonb) to openblog_runtime;
 commit;
