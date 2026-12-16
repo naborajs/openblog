@@ -18,6 +18,7 @@ import { compressedPublicHtml, compressedStaticFile, staticEncoding } from './st
 import { themeInitHash } from './theme-init.mjs';
 import { minimumIndexedTopicArticles, readTopicPath, topicPath } from './topics.mjs';
 import { parseVital } from './web-vitals.mjs';
+import { buildAgentIndex } from './agent-index.mjs';
 import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, topicDirectory, verifiedLocations } from './views.mjs';
 
@@ -803,6 +804,14 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         return await handleAccount(request, res, url, ctx);
       }
       if (method === 'POST') throw new RequestError(405, 'Method not allowed.');
+      if (path === '/llms.txt') {
+        const keys = ['news', 'teaching', 'find-out'];
+        const lists = await Promise.all(keys.map((section) => store.articles({ section, limit: 8 })));
+        res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=300');
+        if (store.demo) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        return send(res, 200, 'text/plain; charset=utf-8', buildAgentIndex(origin,
+          Object.fromEntries(keys.map((key, index) => [key, lists[index]]))));
+      }
       if (path === '/robots.txt') {
         const rules = 'Allow: /\nDisallow: /account\nDisallow: /api/v1/drafts\n';
         const robots = store.demo ? 'User-agent: *\nDisallow: /\n' :
