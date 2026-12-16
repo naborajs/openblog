@@ -810,9 +810,17 @@ export function feedbackForm(articleSlug = '', submitted = false, enabled = true
 function articlePlaceContext(article) {
   const places = verifiedLocations(article);
   if (!places.length) return '';
+  const markers = places.map((place) => {
+    const x = ((place.longitude + 180) / 360) * 800;
+    const y = ((90 - place.latitude) / 180) * 360;
+    return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="8" class="map-pin-dot"/>`;
+  }).join('');
   return `<section class="article-location-context" id="story-locations" aria-labelledby="story-locations-title">
     <div><p class="eyebrow">Verified story places</p><h2 id="story-locations-title">Where this happened</h2>
-      <p>These places are supported by sources cited in this report. Browse more coverage or open the source used to verify each place.</p></div>
+      <p>These places are supported by sources cited in this report. Browse more coverage or open the source used to verify each place.</p>
+      <div class="article-place-map"><svg viewBox="0 0 800 360" aria-hidden="true" focusable="false">
+        <image href="/media/world-land.svg" width="800" height="360"/>${markers}</svg></div>
+      <p class="map-credit">Base map: <a href="https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/">Natural Earth</a>. Pins identify the named places.</p></div>
     <ul>${places.map((place) => `<li><div><a href="${e(placeUrl(placeQuery(place)))}"><strong>${e(placeDisplayName(place))}</strong><span>More coverage from this place ↗</span></a>
       ${placeDisplayName(place) !== place.name ? `<a class="place-specific-link" href="${e(placeUrl(place.name))}">Browse all places named ${e(place.name)}</a>` : ''}
       ${place.context ? `<p class="article-place-note">${e(place.context)}</p>` : ''}</div>
