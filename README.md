@@ -214,6 +214,13 @@ returns HTTP 422 for duplicates. It is installed by
 only after an authorized migration. Human editorial publication retains its
 existing workflow. Distinct URLs alone do not prove independent reporting.
 
+Automated news publication additionally requires at least one reference to a
+listed source in the article body, using a numbered citation such as `[1]` or a
+Markdown link to the exact source URL. Code examples do not count. The gate
+returns HTTP 422 for missing evidence after
+`supabase/migrations/202612160005_agent_news_inline_evidence.sql` is applied.
+Editors still need to verify the claims and their citations individually.
+
 Run `npm run audit:quality -- --origin https://blog.naborajs.me --max-articles 20`
 to inspect a bounded batch of published articles. Pass the returned
 `nextCursor` with `--cursor PAGE:OFFSET` to continue. Requests are read-only
