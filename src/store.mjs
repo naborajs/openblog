@@ -13,6 +13,17 @@ const articleFields = [
 ];
 const jsonArticleFields = new Set(['sources', 'locations']);
 const hashKey = (key) => createHash('sha256').update(key).digest('hex');
+function agentEditorialError(error, action) {
+  if (error.code === '23514') {
+    const messages = {
+      agent_unique_prose: `Remove repeated substantial paragraphs before ${action}.`,
+      agent_unique_sources: `Provide at least three distinct article sources before ${action}.`,
+      agent_news_evidence: `Cite at least two distinct listed sources in the news body before ${action}.`,
+    };
+    if (Object.hasOwn(messages, error.constraint)) throw new RequestError(422, messages[error.constraint]);
+  }
+  throw error;
+}
 // Match the full displayed place as well as individual names, so identically
 // named cities can be distinguished by their region and country.
 const placeMatch = `(lower(btrim(place_item.value ->> 'name')) = lower(btrim($7))
@@ -483,18 +494,7 @@ export function createStore(databaseUrl, existingPool) {
       try {
         published = await withIdentity(null, async (client) => (await client.query(
           'select * from blog.publish_agent_draft($1, $2)', [hashKey(secret), draftId])).rows[0] ?? null);
-      } catch (error) {
-        if (error.code === '23514' && error.constraint === 'agent_unique_prose') {
-          throw new RequestError(422, 'Remove repeated substantial paragraphs before publishing.');
-        }
-        if (error.code === '23514' && error.constraint === 'agent_unique_sources') {
-          throw new RequestError(422, 'Provide at least three distinct article sources before publishing.');
-        }
-        if (error.code === '23514' && error.constraint === 'agent_news_evidence') {
-          throw new RequestError(422, 'Cite at least two distinct listed sources in the news body before publishing.');
-        }
-        throw error;
-      }
+      } catch (error) { agentEditorialError(error, 'publishing'); }
       if (published) invalidateCatalog();
       return published;
     },
@@ -527,8 +527,10 @@ export function createStore(databaseUrl, existingPool) {
     },
     async updateAgentArticle(secret, slug, patch) {
       if (!pool) return null;
-      return (await pool.query('select * from blog.update_agent_article_with_locations($1, $2, $3::jsonb)',
-        [hashKey(secret), slug, JSON.stringify(patch)])).rows[0] ?? null;
+      try {
+        return (await pool.query('select * from blog.update_agent_article_with_locations($1, $2, $3::jsonb)',
+          [hashKey(secret), slug, JSON.stringify(patch)])).rows[0] ?? null;
+      } catch (error) { agentEditorialError(error, 'updating'); }
     },
     async checkAgentArticle(secret, slug, title) {
       if (!pool) return null;
