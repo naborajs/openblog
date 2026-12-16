@@ -304,18 +304,18 @@ export function createStore(databaseUrl, existingPool) {
       if (!pool) return demoArticles.filter((item) => item.slug !== article.slug &&
         (!section || item.section === section) &&
         (item.topic === article.topic || article.related_slugs?.includes(item.slug) || item.related_slugs?.includes(article.slug))).slice(0, 5);
+      const relatedVector = "to_tsvector('english'::regconfig, coalesce(title, '') || ' ' || coalesce(topic, '') || ' ' || coalesce(summary, ''))";
       const result = await pool.query(
         `with matches as (
            select slug, title, section, topic, summary, cover_url, cover_alt, cover_credit,
              slug = any($2::text[]) as links_from_here,
              $1 = any(related_slugs) as links_here,
              topic <> '' and topic = $3 as same_topic,
-             ts_rank_cd(
-               to_tsvector('english', concat_ws(' ', title, topic, summary)),
-               websearch_to_tsquery('english', $4::text)
-             ) as relevance
+             ts_rank_cd(${relatedVector}, websearch_to_tsquery('english', $4::text)) as relevance
            from blog.posts
            where status = 'published' and slug <> $1 and ($5::text is null or section = $5)
+             and (slug = any($2::text[]) or $1 = any(related_slugs) or topic = $3
+               or ${relatedVector} @@ websearch_to_tsquery('english', $4::text))
          )
          select slug, title, section, topic, summary, cover_url, cover_alt, cover_credit,
            case when links_from_here then 'Linked from this article'
