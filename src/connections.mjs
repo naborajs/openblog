@@ -40,6 +40,7 @@ export function definitionTopic(title) {
 
 function connectParagraphs(document, candidates, currentSlug) {
   const usedSlugs = new Set([currentSlug]);
+  const connections = [];
   function collectLinks(node) {
     if (node.tagName === 'a') {
       const path = node.attrs.find(({ name }) => name === 'href')?.value;
@@ -57,7 +58,7 @@ function connectParagraphs(document, candidates, currentSlug) {
   }
   const alternatives = [...terms].filter(([, slug]) => slug && !usedSlugs.has(slug))
     .map(([term]) => term).sort((a, b) => b.length - a.length).map(escapePattern);
-  if (!alternatives.length) return;
+  if (!alternatives.length) return connections;
   const matching = new RegExp(topicStart + '(?:' + alternatives.join('|') + ')' + topicEnd, 'giu');
   let added = 0;
   function visit(node, inParagraph = false) {
@@ -78,6 +79,7 @@ function connectParagraphs(document, candidates, currentSlug) {
         tree.insertText(link, match[0]);
         tree.insertBefore(node, link, child);
         usedSlugs.add(slug);
+        connections.push({ slug, label: match[0] });
         offset = match.index + match[0].length;
         if (++added === 12) break;
       }
@@ -88,11 +90,12 @@ function connectParagraphs(document, candidates, currentSlug) {
     }
   }
   visit(document);
+  return connections;
 }
 
 export function structureArticle(html, candidates, currentSlug) {
   const document = parseFragment(html);
-  connectParagraphs(document, candidates, currentSlug);
+  const connections = connectParagraphs(document, candidates, currentSlug);
   const output = tree.createDocumentFragment();
   const outline = [];
   const ancestry = [];
@@ -134,5 +137,5 @@ export function structureArticle(html, candidates, currentSlug) {
       id, label, level, summary, children: clean(nested),
     }));
   }
-  return { bodyHtml: serialize(output), headings: clean(outline) };
+  return { bodyHtml: serialize(output), headings: clean(outline), connections };
 }
