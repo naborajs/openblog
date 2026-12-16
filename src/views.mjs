@@ -740,9 +740,13 @@ export function markdown(body, candidates = [], slug, sources = []) {
     return articleChart(text, sources) || false;
   } } }) : marked;
   const html = sanitizeHtml(parser.parse(body, { async: false }), {
-    allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'figure', 'figcaption', 'meter'],
+    allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'figure', 'figcaption', 'meter', 'svg', 'path', 'polyline', 'circle'],
     allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title', 'loading'], code: ['class'],
-      figure: ['class'], meter: ['min', 'max', 'value', 'aria-label'], th: ['scope'] },
+      figure: ['class'], meter: ['min', 'max', 'value', 'aria-label'], th: ['scope'],
+      svg: ['class', 'viewbox', 'aria-hidden'], path: ['class', 'd'],
+      polyline: ['class', 'points'], circle: ['class', 'cx', 'cy', 'r'] },
+    allowedClasses: { svg: ['chart-plot', 'chart-pie'], path: ['chart-axis', 'chart-slice', 'chart-slice-*'],
+      polyline: ['chart-line'], circle: ['chart-point'] },
     allowedClasses: { figure: ['article-chart'] },
     allowedSchemes: ['http', 'https', 'mailto'],
     allowProtocolRelative: false,
