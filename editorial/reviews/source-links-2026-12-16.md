@@ -32,4 +32,11 @@ request filtering. Verify manually before removing the citation. The
 provides an independent account of the incident. Check attribution and timing
 against the article before adding it as a supporting source.
 
+## Additional sources on page four
+
+- The xargs manual URL returned 404. Use the [GNU xargs manual page](https://man7.org/linux/man-pages/man1/xargs.1.html) for GNU options.
+- The sysstat `doc/sar.8` URL returned 404. The upstream [sar manual source](https://github.com/sysstat/sysstat/blob/master/man/sar.in) documents the command. Match options to the article's version.
+- The Haskell guide directory returned 404 to the checker. The [GHC 9.10.3 guide index](https://downloads.haskell.org/ghc/9.10.3/docs/users_guide/index.html) is available in the source review.
+- The Jiji report returned 404 and its domain restricts automated access. Review manually; do not substitute an unrelated report.
+
 These are proposed editorial changes. Published articles remain unchanged.
