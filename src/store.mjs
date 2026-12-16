@@ -476,7 +476,7 @@ export function createStore(databaseUrl, existingPool) {
           throw new RequestError(422, 'Provide at least three distinct article sources before publishing.');
         }
         if (error.code === '23514' && error.constraint === 'agent_news_evidence') {
-          throw new RequestError(422, 'Cite a listed source in the news body before publishing.');
+          throw new RequestError(422, 'Cite at least two distinct listed sources in the news body before publishing.');
         }
         throw error;
       }
