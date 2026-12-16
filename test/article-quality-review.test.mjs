@@ -27,6 +27,16 @@ test('flags unsafe or repeated sources and missing numbered citations in prose',
   assert.deepEqual(signals.unresolvedCitations, [3]);
 });
 
+test('news review distinguishes inline source evidence from uncited source lists', () => {
+  const story = { section: 'news', summary: 'Summary', sources: [{ url: 'https://example.org/report' }] };
+  assert.equal(articleQualitySignals({ ...story, body: 'A report describes the event.' }).missingInlineEvidence, true);
+  assert.equal(articleQualitySignals({ ...story, body: 'A report describes the event [1].' }).missingInlineEvidence, false);
+  assert.equal(articleQualitySignals({ ...story, body: 'The [report](https://example.org/report) describes it.' }).missingInlineEvidence, false);
+  assert.equal(articleQualitySignals({ ...story, body: 'An example uses `[1]`.\n\n```\n[1]\n```' }).missingInlineEvidence, true);
+  assert.equal(articleQualitySignals({ ...story, body: 'An [unlisted source](https://other.example/report).' }).missingInlineEvidence, true);
+  assert.equal(articleQualitySignals({ ...story, section: 'teaching', body: 'A guide.' }).missingInlineEvidence, false);
+});
+
 test('ignores repeated code, quotations and list items when reviewing prose', () => {
   const text = 'A repeated example contains enough text to be detected if treated as a prose paragraph.';
   const fence = '\x60\x60\x60';
