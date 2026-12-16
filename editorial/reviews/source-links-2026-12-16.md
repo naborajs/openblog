@@ -1,0 +1,21 @@
+# Source link corrections
+
+The first 20 articles were checked on 2026-12-16. The resumable report is
+stored locally in the temporary directory under openblog-source-pages-20261216.
+It recorded two HTTP errors, four network errors, two redirects and nine
+restricted responses. Restricted and network responses need another check.
+
+## Fail2ban
+
+The linked GitHub path returned 404. Replace it with the upstream
+[jail configuration](https://github.com/fail2ban/fail2ban/blob/master/config/jail.conf).
+Review the article's claimed test results separately.
+
+## Tar
+
+The linked Open Group tar path returned 404. For GNU tar examples, cite the
+[GNU tar manual](https://www.gnu.org/software/tar/manual/tar.pdf) or the
+[Linux tar manual page](https://www.man7.org/linux/man-pages/man1/tar.1.html).
+Check the examples against the stated GNU tar version before publication.
+
+These are proposed editorial changes. Published articles remain unchanged.
