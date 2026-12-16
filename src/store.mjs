@@ -292,6 +292,14 @@ export function createStore(databaseUrl, existingPool) {
          from blog.posts where status = 'published' and slug = $1`, [slug]);
       return result.rows[0];
     },
+    async articlePreview(slug) {
+      if (!pool) {
+        const article = demoArticles.find((item) => item.slug === slug);
+        return article ? { slug: article.slug, title: article.title, summary: article.summary } : null;
+      }
+      return (await pool.query(`select slug, title, summary from blog.posts
+        where status = 'published' and slug = $1`, [slug])).rows[0] ?? null;
+    },
     async related(article, section = null) {
       if (!pool) return demoArticles.filter((item) => item.slug !== article.slug &&
         (!section || item.section === section) &&
