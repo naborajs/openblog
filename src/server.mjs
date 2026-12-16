@@ -20,7 +20,7 @@ import { minimumIndexedTopicArticles, readTopicPath, topicPath } from './topics.
 import { parseVital } from './web-vitals.mjs';
 import { buildAgentIndex } from './agent-index.mjs';
 import { sitemapIndex, sitemapPlan, sitemapShardSize, sitemapUrlSet } from './sitemaps.mjs';
-import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
+import { coverShareImage, coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, markdown, newsIndex, notFoundPage, plainPage, registerPage, topicDirectory, verifiedLocations } from './views.mjs';
 
@@ -202,7 +202,7 @@ function articleSchema(origin, article) {
     ...(author ? { author } : {}),
     publisher: { '@type': 'Organization', name: publication, url: origin },
     articleSection: sections[article.section].title,
-    ...(article.cover_url ? { image: [urlOf(origin, article.cover_url)] } : {}),
+    ...(article.cover_url ? { image: articleShareImages(origin, article.cover_url) } : {}),
     ...(citations.length ? { citation: citations } : {}),
     ...(locations.length ? { contentLocation: locations.map((location) => {
       const { name, region, country, context, latitude, longitude } = location;
@@ -226,6 +226,14 @@ function articleSchema(origin, article) {
       uploadDate: dateIso(article.published_at),
     } } : {}),
   };
+}
+
+function articleShareImages(origin, coverUrl) {
+  const original = urlOf(origin, coverUrl);
+  const url = new URL(original);
+  const match = /^\/media\/(?:covers\/)?((?:commons-)?[a-f0-9]{64}-cover\.(?:jpe?g|png|webp))$/i.exec(url.pathname);
+  if (url.origin !== new URL(origin).origin || url.search || url.hash || !match) return [original];
+  return ['16x9', '4x3', '1x1'].map((ratio) => urlOf(origin, `/cover-share/${ratio}/${match[1]}`));
 }
 
 function contactParagraph(email) {
@@ -528,6 +536,16 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       if (method === 'PATCH' && !path.startsWith('/api/v1/')) {
         res.setHeader('Allow', 'GET, HEAD, POST');
         throw new RequestError(405, 'Method not allowed.');
+      }
+      const coverShare = /^\/cover-share\/(16x9|4x3|1x1)\/([a-z0-9-]{1,100}\.(?:jpe?g|png|webp))$/i.exec(path);
+      if ((method === 'GET' || method === 'HEAD') && coverShare) {
+        const [, ratio, name] = coverShare;
+        const data = await coverShareImage(name, ratio, mediaDirectory, () => rateLimit(request, 'cover-variant-render', 160));
+        if (!data) return send(res, 404, 'text/plain; charset=utf-8', 'Cover unavailable.');
+        const immutable = /^(?:commons-)?[a-f0-9]{64}-cover\.(?:jpe?g|png|webp)$/i.test(name);
+        res.setHeader('Cache-Control', immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
+        res.setHeader('Content-Length', data.length);
+        return send(res, 200, 'image/webp', method === 'HEAD' ? undefined : data);
       }
       const coverVariant = /^\/cover-variant\/(360|720|1200)\/([a-z0-9-]{1,100}\.(?:jpe?g|png|webp))$/i.exec(path);
       if ((method === 'GET' || method === 'HEAD') && coverVariant) {
