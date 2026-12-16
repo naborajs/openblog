@@ -49,4 +49,9 @@ against the article before adding it as a supporting source.
 - Kyiv Post returned HTTP 400 for the Kyiv and Kaniv report. The [Kyiv Independent report](https://kyivindependent.com/ballistic-missiles-slam-kyiv-after-air-raid-alarms-sound/) covers Kyiv and mentions Kaniv. Check the different casualty totals and their time windows.
 - Kompas returned HTTP 500 for the Papua report. Retry the original source. The [CNA report](https://www.channelnewsasia.com/asia/indonesia-papua-deadly-riot-decades-conflict-territorial-dispute-6667956) covers the unrest and displacement figures.
 
+## Page eight technical sources
+
+- The UFW link returned 404. Use the [Ubuntu UFW manual](https://manpages.ubuntu.com/manpages/noble/man8/ufw.8.html) or [Ubuntu firewall guide](https://ubuntu.com/server/docs/how-to/security/firewalls/), checking version-specific examples.
+- The crates.io link returned 404 to the checker. The [upstream ripgrep repository](https://github.com/BurntSushi/ripgrep) documents installation and usage. The registry link may be subject to request filtering.
+
 These are proposed editorial changes. Published articles remain unchanged.
