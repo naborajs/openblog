@@ -398,6 +398,22 @@ if (preview) {
   let showTimer;
   let hideTimer;
   let pending;
+  const previews = new Map();
+
+  async function articlePreview(slug, signal) {
+    const cached = previews.get(slug);
+    if (cached && Date.now() - cached.time < 60_000) return cached.data;
+    const response = await fetch('/api/v1/articles/' + slug + '?view=preview', {
+      signal, credentials: 'omit', redirect: 'error',
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (data.slug !== slug || typeof data.title !== 'string' || typeof data.summary !== 'string') return null;
+    previews.delete(slug);
+    previews.set(slug, { data: { title: data.title, summary: data.summary }, time: Date.now() });
+    if (previews.size > 64) previews.delete(previews.keys().next().value);
+    return data;
+  }
 
   function hidePreview() {
     clearTimeout(showTimer);
@@ -433,9 +449,8 @@ if (preview) {
       if (!summary) {
         pending = new AbortController();
         try {
-          const response = await fetch('/api/v1/articles/' + slug, { signal: pending.signal, credentials: 'omit', redirect: 'error' });
-          if (!response.ok) return;
-          const data = await response.json();
+          const data = await articlePreview(slug, pending.signal);
+          if (!data) return;
           heading = data.title;
           summary = data.summary;
         } catch {
