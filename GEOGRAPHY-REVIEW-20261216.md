@@ -95,3 +95,8 @@ and article scope, confirm the appropriate geographic feature, and write an
 accurate context statement before setting `verified: true`. Do not treat the
 suggestions as publication-ready. Use the patch preparation step above only
 after editorial verification.
+
+The helper was also exercised against the official `cities15000` export and
+the live Khasab article above, using a short paraphrase of the cited Akashvani
+report. It returned Khasab, Oman (26.17993, 56.24774), GeoNames ID 287614.
+The result identifies the city, not the vessel's position. No article was updated.
