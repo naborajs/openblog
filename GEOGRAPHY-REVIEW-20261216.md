@@ -53,3 +53,20 @@ California headquarters does not establish that the shipment suspension
 occurred there. Review the underlying reporting before adding a location.
 Leave the location empty when a meaningful geographic point cannot be
 supported.
+
+## Preparing an editorial patch
+
+Save the public article detail JSON and an array of researched location records
+as separate private JSON files. Run
+`node scripts/prepare-story-place.mjs article.json locations.json` to validate
+the records against the article's existing sources and preserve its existing
+locations. The command prints a proposed patch and makes no network writes.
+It rejects duplicate, incomplete or unsupported records. The `verified` flag
+records the editor's decision and does not establish factual accuracy by itself.
+
+For the authorized Hermes update workflow, provide the resulting `locations`
+along with the required `geography_review` metadata described in README.md.
+Review the source and coordinate evidence first, use the submission helper's
+dry run, and verify the public article and place filter after any approved
+update. The Khasab proposal above passed the local payload validation against
+the live article's source list. No production update was made.
