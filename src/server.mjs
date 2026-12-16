@@ -1037,10 +1037,11 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           // Public reading remains available during an authentication outage.
           try { ctx.user = await auth.user(request, res); } catch { ctx.user = null; }
         }
-        const canEdit = ctx.user && (await store.membership(ctx.user))?.role === 'editor';
+        const canEdit = ctx.user && (await store.membership(ctx.user).catch(() => null))?.role === 'editor';
         if (ctx.user || request.headers.cookie) res.setHeader('Cache-Control', 'private, no-store');
         const [related, candidates, readership] = await Promise.all([
-          store.related(article), store.connectionCandidates(article), store.readership(article.slug),
+          store.related(article).catch(() => []), store.connectionCandidates(article).catch(() => []),
+          store.readership(article.slug).catch(() => null),
         ]);
         return html({
           title: article.title, description: article.summary, path: '/articles/' + article.slug, active: article.section === 'news' ? 'news' : 'blogs',
