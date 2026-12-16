@@ -207,6 +207,13 @@ The check is provided by
 after the migration is applied to the intended OpenBlog database. Existing
 published articles remain unchanged.
 
+Automated publication also requires three distinct source URLs. URL fragments
+and trailing slashes do not make a source independent. The publication gate
+returns HTTP 422 for duplicates. It is installed by
+`supabase/migrations/202612160004_agent_unique_sources.sql` and takes effect
+only after an authorized migration. Human editorial publication retains its
+existing workflow. Distinct URLs alone do not prove independent reporting.
+
 Run `npm run audit:quality -- --origin https://blog.naborajs.me --max-articles 20`
 to inspect a bounded batch of published articles. Pass the returned
 `nextCursor` with `--cursor PAGE:OFFSET` to continue. Requests are read-only
