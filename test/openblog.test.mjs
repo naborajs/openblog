@@ -62,6 +62,13 @@ test('agent news publication requires two distinct listed prose citations', asyn
   }
 });
 
+test('news cards omit invalid publication timestamps without breaking the page', () => {
+  const article = { ...editorialFixture('invalid-date', '/media/example.jpg'), section: 'news', published_at: 'invalid' };
+  const html = newsIndex([article], { page: 1, more: false });
+  assert.match(html, /invalid-date/);
+  assert.doesNotMatch(html, /Invalid Date|datetime="invalid"/);
+});
+
 test('public byline URLs round trip and reject unsafe names', () => {
   for (const name of ['OpenBlog Editorial', 'José O’Neil', 'A & B']) {
     assert.equal(readBylinePath(bylinePath(name)), name);
