@@ -39,4 +39,9 @@ against the article before adding it as a supporting source.
 - The Haskell guide directory returned 404 to the checker. The [GHC 9.10.3 guide index](https://downloads.haskell.org/ghc/9.10.3/docs/users_guide/index.html) is available in the source review.
 - The Jiji report returned 404 and its domain restricts automated access. Review manually; do not substitute an unrelated report.
 
+## Page five news sources
+
+- The Middle East Eye live-blog link returned 404. The [Saudi Press Agency report](https://spa.gov.sa/en/N2746805) describes a December 9 coalition statement about two cruise missiles. Match the date and distinguish the claim from independent confirmation.
+- The RFI link returned 404. The [Gambia Participates observer statement](https://www.gambiaparticipates.org/media/publications/GP_2026_Presidential_Election-_Preliminary_Statement_CTRZT8j.pdf) provides election results. Review the article's wording and source attribution before replacing the link.
+
 These are proposed editorial changes. Published articles remain unchanged.
