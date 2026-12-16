@@ -236,12 +236,16 @@ function placeDisplayName(location) {
     .map((part) => part.trim());
   return [...new Set(parts)].join(', ');
 }
+function placeQuery(location) {
+  const name = placeDisplayName(location);
+  return name.length <= 120 ? name : location.name;
+}
 function newsMeta(article) {
   return `<div class="entry-meta"><span class="section-label news">News</span><span>${e(newsTopic(article))}</span>${time(article.published_at)}</div>`;
 }
 function newsPlaceLink(article) {
   const location = verifiedLocations(article)[0];
-  return location ? `<p class="story-place-label"><a href="${e(placeUrl(location.name))}">More from ${e(placeDisplayName(location))}</a></p>` : '';
+  return location ? `<p class="story-place-label"><a href="${e(placeUrl(placeQuery(location)))}">More from ${e(placeDisplayName(location))}</a></p>` : '';
 }
 function newsBrief(article) {
   return `<article class="news-brief reveal"><a class="news-brief-link" href="${href(article.slug)}">
@@ -456,7 +460,7 @@ function homeCoverageMap(articles) {
         <image href="/media/world-land.svg" width="800" height="360" />
         ${markers}</svg></div>
       <div class="home-map-copy">${locations.length ? `<p class="eyebrow">${locations.length} verified ${locations.length === 1 ? 'location' : 'locations'}</p><p>Showing up to 12 verified places from recent newsroom coverage. Select a pin or open its report.</p><ul>${locations.map((location) =>
-        `<li><a href="${e(placeUrl(location.name))}"><strong>${e(placeDisplayName(location))}</strong><span>Browse news from this place ↗</span></a>
+        `<li><a href="${e(placeUrl(placeQuery(location)))}"><strong>${e(placeDisplayName(location))}</strong><span>Browse news from this place ↗</span></a>
           ${location.context?.trim() && location.country?.trim()
             ? `<p class="map-place-context">${e(location.context)}</p>`
             : '<p class="map-place-context">Location context is incomplete. Check the linked source for details.</p>'}
@@ -809,7 +813,7 @@ function articlePlaceContext(article) {
   return `<section class="article-location-context" id="story-locations" aria-labelledby="story-locations-title">
     <div><p class="eyebrow">Verified story places</p><h2 id="story-locations-title">Where this happened</h2>
       <p>These places are supported by sources cited in this report. Browse more coverage or open the source used to verify each place.</p></div>
-    <ul>${places.map((place) => `<li><div><a href="${e(placeUrl(placeDisplayName(place).length <= 120 ? placeDisplayName(place) : place.name))}"><strong>${e(placeDisplayName(place))}</strong><span>More coverage from this place ↗</span></a>
+    <ul>${places.map((place) => `<li><div><a href="${e(placeUrl(placeQuery(place)))}"><strong>${e(placeDisplayName(place))}</strong><span>More coverage from this place ↗</span></a>
       ${placeDisplayName(place) !== place.name ? `<a class="place-specific-link" href="${e(placeUrl(place.name))}">Browse all places named ${e(place.name)}</a>` : ''}
       ${place.context ? `<p class="article-place-note">${e(place.context)}</p>` : ''}</div>
       <a href="${e(place.source_url)}" target="_blank" rel="noopener noreferrer">Verification source ↗</a></li>`).join('')}</ul>
