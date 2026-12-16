@@ -1268,6 +1268,19 @@ html { scroll-behavior: auto; }
 .article-chart meter::-webkit-meter-optimum-value { background: var(--accent); border-radius: 1rem; }
 .article-chart meter::-moz-meter-bar { background: var(--accent); border-radius: 1rem; }
 .article-chart td span { font-variant-numeric: tabular-nums; }
+.article-chart .chart-plot { display: block; width: min(100%, 30rem); height: auto; margin: .5rem auto 1rem; overflow: visible; }
+.article-chart .chart-pie { width: min(60%, 13rem); }
+.chart-axis { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.chart-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart-point { fill: var(--accent); }
+.chart-slice-0, .chart-type-pie tbody tr:nth-child(1) { --slice-color: var(--accent); }
+.chart-slice-1, .chart-type-pie tbody tr:nth-child(2) { --slice-color: var(--red); }
+.chart-slice-2, .chart-type-pie tbody tr:nth-child(3) { --slice-color: color-mix(in srgb, var(--accent) 55%, var(--ink)); }
+.chart-slice-3, .chart-type-pie tbody tr:nth-child(4) { --slice-color: color-mix(in srgb, var(--red) 55%, var(--surface)); }
+.chart-slice-4, .chart-type-pie tbody tr:nth-child(5) { --slice-color: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
+.chart-slice-5, .chart-type-pie tbody tr:nth-child(6) { --slice-color: color-mix(in srgb, var(--ink) 65%, var(--surface)); }
+.chart-slice { fill: var(--slice-color); stroke: var(--surface); stroke-width: 1.5; }
+.chart-type-pie tbody th::before { content: ''; display: inline-block; width: .75rem; height: .75rem; margin-inline-end: .5rem; background: var(--slice-color); border: 1px solid var(--line); border-radius: .15rem; }
 @media (prefers-reduced-motion: reduce) {
   .topic-directory-list a { transition: none; }
 }
