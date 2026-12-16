@@ -736,6 +736,25 @@ test('article validation and HTML rendering reject unsafe input', () => {
     cover_credit: { ...coverCredit(digest), license: 'CC BY 2.5', license_url: 'https://creativecommons.org/licenses/by/2.5' },
   }, 'https://blog.naborajs.me');
   assert.equal(verifiedCcBy25Cover.cover_credit.license, 'CC BY 2.5');
+  for (const changes of [
+    { license: 'CC BY 2.0', license_url: 'https://creativecommons.org/licenses/by/4.0' },
+    { license: 'CC0', license_url: 'https://creativecommons.org/publicdomain/mark/1.0' },
+    { license: 'Public domain', license_url: 'https://creativecommons.org/publicdomain/zero/1.0' },
+    { license_url: 'https://creativecommons.org:8443/licenses/by/4.0' },
+    { source_url: 'https://commons.wikimedia.org:8443/wiki/File:Photo.jpg' },
+  ]) {
+    assert.throws(() => agentCoverInput({
+      cover_url: `https://blog.naborajs.me/media/covers/commons-${digest}-cover.jpg`,
+      cover_alt: 'A technician tests a network switch in a lab.',
+      cover_credit: { ...coverCredit(digest), ...changes },
+    }, 'https://blog.naborajs.me'), /matching Wikimedia Commons file page and supported license link/);
+  }
+  const publicDomainCover = agentCoverInput({
+    cover_url: `https://blog.naborajs.me/media/covers/commons-${digest}-cover.jpg`,
+    cover_alt: 'A technician tests a network switch in a lab.',
+    cover_credit: { ...coverCredit(digest), license: 'Public domain', license_url: 'https://creativecommons.org/publicdomain/mark/1.0' },
+  }, 'https://blog.naborajs.me');
+  assert.equal(publicDomainCover.cover_credit.license, 'Public domain');
   assert.throws(() => agentCoverInput({
     cover_url: `https://blog.naborajs.me/media/covers/commons-${digest}-cover.jpg`,
     cover_alt: 'A technician tests a network switch in a lab.',
