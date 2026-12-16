@@ -842,6 +842,11 @@ test('article validation and HTML rendering reject unsafe input', () => {
   assert.deepEqual(linked.related_slugs, ['related-lesson']);
   const html = markdown('## First answer\n\n<script>alert(1)</script>\n\n[x](javascript:alert(1))\n\n## First answer');
   assert.deepEqual(html.headings.map(({ id }) => id), ['heading-first-answer', 'heading-first-answer-2']);
+  const international = markdown('## 東京のニュース\n\n本文。\n\n## 東京のニュース\n\n## भारत');
+  assert.deepEqual(international.headings.map(({ id }) => id), [
+    'heading-東京のニュース', 'heading-東京のニュース-2', 'heading-भारत',
+  ]);
+  assert.match(international.bodyHtml, /id="heading-東京のニュース"/);
   assert.doesNotMatch(html.bodyHtml, /script|javascript|alert/);
   const connected = markdown('## Parent\n\nSupabase and SupabaseX.\n\n### Child\n\nSupabase again. `TLS` and [TLS](https://example.com).\n\n#### Grandchild\n\nEscaped <em>summary</em>.', [
     { slug: 'supabase', title: 'What is Supabase?' },
