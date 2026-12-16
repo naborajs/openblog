@@ -78,8 +78,32 @@ export function articleQualitySignals(article) {
       else hasInlineEvidence = true;
     }
   });
+  // A single citation can hide long stretches of unsupported news prose.
+  // These paragraphs are review candidates, not claims of factual error.
+  let uncitedNewsParagraphs = 0;
+  const uncitedNewsExcerpts = [];
+  if (article?.section === 'news') {
+    for (const paragraph of tokens.filter((token) => token.type === 'paragraph')) {
+      if (paragraph.text.trim().length < 120) continue;
+      let cited = false;
+      marked.walkTokens([paragraph], (token) => {
+        if (token.type === 'link') {
+          try { if (sourceUrls.has(new URL(token.href).href)) cited = true; } catch { /* Ignore relative links. */ }
+        }
+        if (token.type !== 'text' || token.tokens) return;
+        for (const match of token.text.matchAll(/(?<![!\\])\[(\d{1,3})\](?!\()/g)) {
+          if (validSourceIndexes.has(Number(match[1]))) cited = true;
+        }
+      });
+      if (!cited) {
+        uncitedNewsParagraphs++;
+        if (uncitedNewsExcerpts.length < 5) uncitedNewsExcerpts.push(paragraph.text.slice(0, 160));
+      }
+    }
+  }
   const unresolvedCitations = [...unresolved].sort((a, b) => a - b).slice(0, 20);
   return { repeatedWords, repeated, repeatedHeadings, experienceClaims,
+    uncitedNewsParagraphs, uncitedNewsExcerpts,
     missingSources: sources.length === 0, missingSummary: !String(article?.summary ?? '').trim(),
     missingInlineEvidence: article?.section === 'news' && validSourceIndexes.size > 0 && !hasInlineEvidence,
     invalidSources, duplicateSources, unresolvedCitations };
@@ -149,7 +173,7 @@ export async function reviewArticleQuality({ origin = 'http://127.0.0.1:3100', c
       if (detail?.slug !== item.slug || typeof detail.body !== 'string') throw new Error('Invalid article detail.');
       scanned++;
       const signals = articleQualitySignals(detail);
-      if (signals.repeatedWords || signals.repeatedHeadings.length || signals.experienceClaims.length || signals.missingSources || signals.missingSummary || signals.missingInlineEvidence ||
+      if (signals.repeatedWords || signals.repeatedHeadings.length || signals.experienceClaims.length || signals.missingSources || signals.missingSummary || signals.missingInlineEvidence || signals.uncitedNewsParagraphs ||
           signals.invalidSources.length || signals.duplicateSources || signals.unresolvedCitations.length) {
         queue.push({ slug: item.slug, title: detail.title, articleUrl: origin + '/articles/' + item.slug, ...signals });
       }
