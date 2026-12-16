@@ -31,6 +31,43 @@ import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } fr
 import { distributeRings, isSoftwareRenderer } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto, tunnelDeckNeeds } from '../public/tunnel-photo-rights.js';
 
+test('agent edits return actionable validation errors for editorial constraints', async () => {
+  for (const constraint of ['agent_unique_prose', 'agent_unique_sources', 'agent_news_evidence']) {
+    const store = createStore(null, { query: async () => {
+      throw Object.assign(new Error('Constraint failed'), { code: '23514', constraint });
+    } });
+    await assert.rejects(store.updateAgentArticle('fixture-key', 'story', { body: 'New text' }),
+      (error) => error.status === 422 && /before updating/.test(error.message));
+  }
+});
+
+test('automated published edits retain evidence checks while human edits and unchanged bodies remain possible', async () => {
+  const db = new PGlite();
+  try {
+    await db.exec('create role anon; create role authenticated; create role openblog_runtime; create schema blog; ' +
+      'create table blog.posts (status text, section text, agent_key_id text, body text, sources jsonb);');
+    for (const file of ['202612160003_agent_unique_prose.sql', '202612160006_agent_news_multiple_citations.sql',
+      '202612160009_agent_published_prose.sql']) {
+      await db.exec(await readFile(new URL('../supabase/migrations/' + file, import.meta.url), 'utf8'));
+    }
+    const sources = [{ url: 'https://one.example/a' }, { url: 'https://two.example/b' }, { url: 'https://three.example/c' }];
+    await db.query('insert into blog.posts values ($1, $2, null, $3, $4::jsonb)',
+      ['published', 'news', 'Legacy body', JSON.stringify(sources)]);
+    const update = (body) => db.query('update blog.posts set body = $1', [body]);
+    await assert.rejects(update('No citations'), /two distinct listed sources/);
+    const paragraph = 'A substantial paragraph with enough words to require editorial review. '.repeat(3).trim();
+    await assert.rejects(update(paragraph + '\n\n' + paragraph), /repeated substantial paragraphs/);
+    await update('First claim [1]. Second claim [2].');
+    await update('First claim [1]. Second claim [2].');
+    await db.exec("begin; select set_config('openblog.user_id', 'editor', true);");
+    await update('Human editorial correction');
+    await db.exec('commit');
+    await assert.rejects(update('Another uncited automated edit'), /two distinct listed sources/);
+    await db.query('update blog.posts set sources = $1::jsonb', [JSON.stringify(sources.slice(0, 2))]);
+    await assert.rejects(update('Claims [1] and [2].'), /three distinct article sources/);
+  } finally { await db.close(); }
+});
+
 test('agent news publication requires two distinct listed prose citations', async () => {
   const db = new PGlite();
   try {
