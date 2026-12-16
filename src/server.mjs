@@ -19,6 +19,7 @@ import { themeInitHash } from './theme-init.mjs';
 import { minimumIndexedTopicArticles, readTopicPath, topicPath } from './topics.mjs';
 import { parseVital } from './web-vitals.mjs';
 import { buildAgentIndex } from './agent-index.mjs';
+import { sitemapIndex, sitemapPlan, sitemapShardSize, sitemapUrlSet } from './sitemaps.mjs';
 import { coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, newsIndex, notFoundPage, plainPage, registerPage, topicDirectory, verifiedLocations } from './views.mjs';
 
@@ -261,6 +262,19 @@ function information(path, contactEmail, feedbackSubmitted = false, feedbackEnab
 
 export function createApp({ store, auth, origin, coverOrigin = origin, contactEmail = '', mediaDirectory, webVitalsEnabled = false }) {
   const limits = new Map();
+  let inventoryRequest;
+  let inventoryExpires = 0;
+  function sitemapInventory() {
+    if (!inventoryRequest || Date.now() >= inventoryExpires) {
+      inventoryExpires = Date.now() + 60_000;
+      const pending = store.sitemapInventory().catch((error) => {
+        if (inventoryRequest === pending) inventoryRequest = null;
+        throw error;
+      });
+      inventoryRequest = pending;
+    }
+    return inventoryRequest;
+  }
   const readershipSalt = randomBytes(32);
   const maximumRateLimitBuckets = 10_000;
   function rateLimit(req, group, limit, identity = clientAddress(req)) {
@@ -823,7 +837,35 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
         return send(res, 200, 'application/xml; charset=utf-8', buildNewsSitemap(origin, recentNews));
       }
+      const shard = /^\/sitemap-(?:(articles|authors|topics)-([1-9]\d{0,5})|(pages))\.xml$/.exec(path);
+      if (shard) {
+        if (store.demo) throw new RequestError(404, 'Sitemap not found.');
+        const inventory = await sitemapInventory();
+        const plan = sitemapPlan(inventory, basePages.length - 1);
+        const kind = shard[1] || shard[3];
+        const page = Number(shard[2] || 1);
+        if (!plan || (kind !== 'pages' && (page - 1) * sitemapShardSize >= inventory[kind])) {
+          throw new RequestError(404, 'Sitemap not found.');
+        }
+        const pages = kind === 'pages'
+          ? [...basePages.filter((section) => section !== 'topics').map((section) => ({ path: '/' + section })),
+            ...(inventory.topics ? [{ path: '/topics' }] : [])]
+          : (await store.sitemapPage(kind, page)).map((row) => ({
+            path: kind === 'articles' ? '/articles/' + row.slug
+              : kind === 'authors' ? bylinePath(row.name) : topicPath(row.section, row.topic),
+            updated_at: row.updated_at,
+          }));
+        res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+        return send(res, 200, 'application/xml; charset=utf-8', sitemapUrlSet(origin, pages));
+      }
       if (path === '/sitemap.xml') {
+        if (!store.demo) {
+          const plan = sitemapPlan(await sitemapInventory(), basePages.length - 1);
+          if (plan) {
+            res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+            return send(res, 200, 'application/xml; charset=utf-8', sitemapIndex(origin, plan));
+          }
+        }
         const pages = store.demo ? [] : [...basePages.filter((section) => section !== 'topics').map((section) => ({ path: '/' + section })),
           ...(await store.sitemap()).map(({ slug, updated_at }) => ({ path: '/articles/' + slug, updated_at }))];
         if (!store.demo && pages.length < 50000) {
@@ -838,8 +880,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
             }
           }
         }
-        const entries = pages.slice(0, 50000).map((item) => `<url><loc>${xml(urlOf(origin, item.path))}</loc>${item.updated_at ? `<lastmod>${dateIso(item.updated_at)}</lastmod>` : ''}</url>`).join('');
-        return send(res, 200, 'application/xml; charset=utf-8', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`);
+        return send(res, 200, 'application/xml; charset=utf-8', sitemapUrlSet(origin, pages.slice(0, 50000)));
       }
       if (feeds.has(path)) {
         if (method !== 'GET' && method !== 'HEAD') throw new RequestError(405, 'Method not allowed.');
