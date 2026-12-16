@@ -49,7 +49,7 @@ export function articleChart(text, sources = []) {
       new Set(rows.map((row) => row.label.toLowerCase())).size !== rows.length) return null;
   if (chart.type === 'pie' && (rows.length > 6 || rows.some((row) => row.value <= 0))) return null;
   const max = Math.max(1, ...rows.map((row) => row.value));
-  return '<figure class="article-chart"><figcaption>' + escape(title) + ' · <a href="' + escape(source.href) +
+  return '<figure class="article-chart' + (chart.type === 'pie' ? ' chart-type-pie' : '') + '"><figcaption>' + escape(title) + ' · <a href="' + escape(source.href) +
     '">Source ' + chart.source + '</a></figcaption>' + chartPlot(chart.type, rows, max) +
     '<table><thead><tr><th scope="col">Category</th><th scope="col">' +
     escape(unit) + '</th></tr></thead><tbody>' + rows.map((row) =>
