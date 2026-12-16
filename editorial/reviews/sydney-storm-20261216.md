@@ -15,6 +15,11 @@ A [proposed correction](../proposals/sydney-storm-corrected.md) uses dated
 December utility updates and a contemporaneous NSW warning. It needs an
 editor to add the sources and approve the revision. No live article was changed.
 
+The read-only news-date checker was run on the live article. It found a
+15 December publication date on the Nine page and no supported publication
+metadata on the SES or Weatherzone pages. The February date above was verified
+manually. Missing metadata is not evidence of a current source.
+
 ## Evidence to use in a correction
 
 - [Endeavour Energy's dated incident updates](https://www.endeavourenergy.com.au/Live-Incident-December-2026)
