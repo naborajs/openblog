@@ -742,9 +742,11 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         }
         if (readMethod && path.startsWith('/api/v1/articles/')) {
           const slug = path.slice('/api/v1/articles/'.length);
-          const article = isSlug(slug) && await store.article(slug);
+          const preview = url.searchParams.get('view') === 'preview';
+          const article = isSlug(slug) && await (preview && store.articlePreview
+            ? store.articlePreview(slug) : store.article(slug));
           if (!article) throw new RequestError(404, 'Published article not found.');
-          if (url.searchParams.get('view') === 'preview') {
+          if (preview) {
             res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
             return json(res, 200, { slug: article.slug, title: String(article.title ?? '').slice(0, 150),
               summary: String(article.summary ?? '').slice(0, 320) });
