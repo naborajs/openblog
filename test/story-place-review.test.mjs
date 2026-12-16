@@ -2,10 +2,42 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { placeReviewReason, reviewStoryPlaces } from '../scripts/review-story-places.mjs';
 import { prepareStoryPlacePatch } from '../scripts/prepare-story-place.mjs';
+import { parseGeoNamesLine, suggestStoryPlaces } from '../scripts/suggest-story-places.mjs';
 
 const source = 'https://example.org/report';
 const location = { name: 'Paris', country: 'France', context: 'The event took place in Paris.',
   latitude: 48.86, longitude: 2.35, verified: true, source_url: source };
+
+function geonamesRow(id, name, country, lat = '48.86', lon = '2.35') {
+  return [id, name, name, '', lat, lon, 'P', 'PPL', country, '', '11', '', '', '', '100', '', '', 'Europe/Paris', '2026-01-01'].join('\t');
+}
+
+test('place suggestions require a listed source and preserve ambiguity for review', async () => {
+  const article = { slug: 'report', section: 'news', title: 'Paris hosts a summit', body: 'Delegates meet in Paris.', sources: [{ url: source }] };
+  const evidence = [{ url: source, text: 'Delegates arrived in Paris for the summit.' },
+    { url: 'https://example.org/unlisted', text: 'The summit moved to London.' }];
+  const result = await suggestStoryPlaces(article, evidence, [geonamesRow('1', 'Paris', 'FR'),
+    geonamesRow('2', 'Paris', 'US', '33.66', '-95.55'), geonamesRow('3', 'London', 'GB')]);
+  assert.equal(result.status, 'editorial-review-required');
+  assert.equal(result.matches.length, 1);
+  assert.equal(result.matches[0].ambiguous, true);
+  assert.equal(result.matches[0].candidateCount, 2);
+  assert.equal(result.matches[0].candidates[0].evidence[0].url, source);
+  assert.equal(result.matches[0].candidates[0].verified, undefined);
+  assert.deepEqual((await suggestStoryPlaces(article, [], [geonamesRow('1', 'Paris', 'FR')])).matches, []);
+  await assert.rejects(suggestStoryPlaces({ ...article, section: 'teaching' }, evidence, []));
+});
+
+test('gazetteer parser rejects invalid coordinates and caps ambiguous results', async () => {
+  assert.equal(parseGeoNamesLine(geonamesRow('1', 'Paris', 'FR', '91')), null);
+  assert.equal(parseGeoNamesLine('not a record'), null);
+  const article = { section: 'news', title: 'Paris report', sources: [{ url: source }] };
+  const result = await suggestStoryPlaces(article, [{ url: source, text: 'Paris report' }],
+    Array.from({ length: 12 }, (_, i) => geonamesRow(String(i + 1), 'Paris', 'FR')));
+  assert.equal(result.matches[0].candidateCount, 12);
+  assert.equal(result.matches[0].candidates.length, 10);
+  assert.equal(result.matches[0].truncated, true);
+});
 
 test('place patches preserve existing records and require article evidence', () => {
   const article = { slug: 'paris-report', section: 'news', sources: [{ url: source }], locations: [] };
