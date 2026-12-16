@@ -187,6 +187,11 @@ to process more new pages per invocation. Checkpoints contain public article
 slugs and source URLs with query strings removed. Use a fresh directory for
 a new audit after the archive changes.
 
+Run `node scripts/summarize-source-audit.mjs <private-directory>` to produce
+counts and a per-article review queue from those checkpoints. The `complete`
+field indicates whether the final page was reached. Review redirects, restricted
+responses and network errors manually before changing citations.
+
 The quality review also flags first-hand testing claims for an editor to
 verify against actual evidence. Proposed corrections are recorded under
 `editorial/reviews/` and require authorized publication.
