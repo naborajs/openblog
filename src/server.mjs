@@ -172,6 +172,16 @@ function dateIso(value) {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
 }
+function preserveEditorialMetadata(input, existing) {
+  if (!existing) return input;
+  if (existing.cover_credit && input.cover_url !== existing.cover_url) {
+    throw new RequestError(400, 'This cover has a rights record. Use the verified cover update workflow to replace it.');
+  }
+  const prior = new Map((Array.isArray(existing.sources) ? existing.sources : [])
+    .filter((source) => source?.url).map((source) => [source.url, source]));
+  input.sources = input.sources.map((source) => ({ ...source, title: prior.get(source.url)?.title || source.title }));
+  return input;
+}
 function urlOf(origin, path) { return new URL(path, origin).href; }
 
 function articleSchema(origin, article) {
@@ -440,7 +450,9 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
     if (edit && isSlug(edit[1])) {
       if (member.role !== 'editor') throw new RequestError(403, 'An editor is required to update a published article.');
       let input;
-      try { input = articleInput(fields); } catch (error) {
+      try {
+        input = preserveEditorialMetadata(articleInput(fields), await store.publishedForEditor(ctx.user, edit[1]));
+      } catch (error) {
         if (!(error instanceof RequestError)) throw error;
         return render('Edit published article', draftPage(fields, null, error.message, path, true), 400);
       }
@@ -454,7 +466,9 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       const publish = Boolean(draft[2]);
       if (publish && (!id || member.role !== 'editor')) throw new RequestError(403, 'An editor is required to publish.');
       let input;
-      try { input = articleInput(fields); } catch (error) {
+      try {
+        input = preserveEditorialMetadata(articleInput(fields), id ? await store.draft(ctx.user, id) : null);
+      } catch (error) {
         if (!(error instanceof RequestError)) throw error;
         const formAction = '/account/drafts/' + (id || 'new');
         return render('Article draft', draftPage({ ...fields, id }, member, error.message, formAction), 400);
