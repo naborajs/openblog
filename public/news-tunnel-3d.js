@@ -467,9 +467,9 @@ export function createTunnel3D(canvas, onContextLost) {
     atlasCanvas.height = 0;
   }
 
-  function beginIntro(photos) {
+  async function beginIntro(photos, isCurrent = () => true) {
     disposeBatches();
-    if (!photos.length || contextLost) return false;
+    if (!photos.length || contextLost || !isCurrent()) return false;
     const capped = photos;
     const ringSizes = distributeRings(capped.length);
     totalIntroRings = ringSizes.length;
@@ -511,6 +511,11 @@ export function createTunnel3D(canvas, onContextLost) {
         if (!batch) { disposeBatches(); return false; }
         batches.push(batch);
         offset += count;
+        // Give input, painting and the Skip control a turn between GPU uploads.
+        if (ring < ringSizes.length) {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          if (!isCurrent()) return false;
+        }
       }
       atlasCanvas.width = 0;
       atlasCanvas.height = 0;
@@ -531,6 +536,8 @@ export function createTunnel3D(canvas, onContextLost) {
       }
       batches.push(batch);
       offset += count;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (!isCurrent()) return false;
     }
     atlasCanvas.width = 0;
     atlasCanvas.height = 0;
