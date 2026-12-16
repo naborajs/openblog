@@ -49,6 +49,18 @@ test('ignores repeated code, quotations and list items when reviewing prose', ()
   assert.deepEqual(signals.repeatedHeadings, []);
 });
 
+test('reviews long uncited news paragraphs even when another paragraph cites a source', () => {
+  const prose = 'The local authority described the response and shared additional details about the timeline with residents. ';
+  const story = { section: 'news', summary: 'Summary', sources: [{ url: 'https://example.org/report' }],
+    body: prose + '[1].\n\n' + prose + 'Further details remain unconfirmed.\n\n```\n' + prose + '\n```' };
+  const signals = articleQualitySignals(story);
+  assert.equal(signals.missingInlineEvidence, false);
+  assert.equal(signals.uncitedNewsParagraphs, 1);
+  assert.equal(signals.uncitedNewsExcerpts.length, 1);
+  assert.equal(articleQualitySignals({ ...story, section: 'teaching' }).uncitedNewsParagraphs, 0);
+  assert.equal(articleQualitySignals({ ...story, body: `[Report](https://example.org/report) ${prose}` }).uncitedNewsParagraphs, 0);
+});
+
 test('queues first-hand testing claims for evidence review without declaring them false', () => {
   const signals = articleQualitySignals({
     title: 'Redis commands tested on this host',
