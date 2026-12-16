@@ -1070,7 +1070,8 @@ test('article previews omit full text and preserve the default article API', asy
   const store = createStore();
   const story = { slug: 'preview-story', title: 'A useful title', summary: 'A useful summary', body: 'Full article',
     sources: [{ url: 'https://example.org/report' }] };
-  const server = createApp({ store: { ...store, article: async (slug) => slug === story.slug ? story : null },
+  const server = createApp({ store: { ...store, article: async (slug) => slug === story.slug ? story : null,
+    articlePreview: async (slug) => slug === story.slug ? { slug, title: story.title, summary: story.summary } : null },
     auth: null, origin: 'https://blog.example' });
   const base = await listen(server);
   try {
