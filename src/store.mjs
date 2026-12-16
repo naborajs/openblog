@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import { demoArticles } from './demo.mjs';
 import { validByline } from './bylines.mjs';
 import { minimumIndexedTopicArticles, validTopic } from './topics.mjs';
-import { definitionTopic, topicMatches } from './connections.mjs';
+import { definitionTopic, foldTopic, topicMatches } from './connections.mjs';
 import { isSlug, RequestError } from './content.mjs';
 import { sitemapShardSize } from './sitemaps.mjs';
 
@@ -122,7 +122,7 @@ export function createStore(databaseUrl, existingPool) {
   let catalogVersion = 0;
   function withDefinition(item) {
     const definition = definitionTopic(item.title);
-    return { ...item, term: definition.toLowerCase(), termLength: definition.length };
+    return { ...item, term: foldTopic(definition), termLength: definition.length };
   }
   function invalidateCatalog() {
     catalogVersion++;
@@ -364,7 +364,7 @@ export function createStore(databaseUrl, existingPool) {
       }
       const body = article.body ?? '';
       // Unicode /iu also folds long s and Kelvin sign to ASCII letters.
-      const lowercaseBody = body.toLowerCase().replace(/\u017f/g, 's');
+      const lowercaseBody = foldTopic(body);
       return [...seen].filter(([term, candidate]) => candidate &&
         (!/^[\x00-\x7f]*$/.test(term) || lowercaseBody.includes(term)) && topicMatches(body, term))
         .map(([, candidate]) => candidate)
