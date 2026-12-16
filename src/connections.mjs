@@ -112,7 +112,8 @@ export function structureArticle(html, candidates, currentSlug) {
     while (ancestry.at(-1)?.level >= level) ancestry.pop();
     const parent = ancestry.at(-1);
     const label = plain(node).trim() || 'Section';
-    const base = 'heading-' + (label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'section');
+    const base = 'heading-' + (label.normalize('NFKC').toLowerCase()
+      .replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').replace(/^-|-$/g, '') || 'section');
     let id = base;
     for (let index = 2; ids.has(id); index++) id = base + '-' + index;
     ids.add(id);
