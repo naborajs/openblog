@@ -756,15 +756,18 @@ export function markdown(body, candidates = [], slug, sources = []) {
   } } }) : marked;
   const html = sanitizeHtml(parser.parse(body, { async: false }), {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'figure', 'figcaption', 'meter', 'svg', 'path', 'polyline', 'circle'],
-    allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title', 'loading'], code: ['class'],
+    allowedAttributes: { a: ['href', 'title'], img: ['src', 'alt', 'title', 'loading', 'decoding', 'referrerpolicy'], code: ['class'],
       figure: ['class'], meter: ['min', 'max', 'value', 'aria-label'], th: ['scope'],
       svg: ['class', 'viewbox', 'aria-hidden'], path: ['class', 'd'],
       polyline: ['class', 'points'], circle: ['class', 'cx', 'cy', 'r'] },
     allowedClasses: { figure: ['article-chart', 'chart-type-pie'], svg: ['chart-plot', 'chart-pie'], path: ['chart-axis', 'chart-slice', 'chart-slice-*'],
       polyline: ['chart-line'], circle: ['chart-point'] },
-    allowedSchemes: ['http', 'https', 'mailto'],
+    allowedSchemes: ['http', 'https', 'mailto'], allowedSchemesByTag: { img: ['https'] },
     allowProtocolRelative: false,
-    transformTags: { img: (name, attribs) => ({ tagName: name, attribs: { ...attribs, loading: 'lazy' } }) },
+    exclusiveFilter: (frame) => frame.tag === 'img' && !frame.attribs.src,
+    transformTags: { img: (name, attribs) => ({ tagName: name, attribs: {
+      ...attribs, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
+    } }) },
   });
   return structureArticle(linkSourceCitations(html, sources), candidates, slug);
 }
