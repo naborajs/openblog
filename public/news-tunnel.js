@@ -1,4 +1,4 @@
-import { createTunnel3D } from './news-tunnel-3d.js?v=local-clock-flight';
+import { createTunnel3D } from './news-tunnel-3d.js?v=bounded-atlases-20261216';
 
 const TAU = Math.PI * 2;
 const panelCount = 14;
