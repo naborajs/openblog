@@ -13,6 +13,7 @@ import { parseFragment } from 'parse5';
 import sharp from 'sharp';
 import { createAuth } from '../src/auth.mjs';
 import { articleMarkdown } from '../src/article-markdown.mjs';
+import { buildAgentIndex } from '../src/agent-index.mjs';
 import { bylineEntity, bylinePath, readBylinePath } from '../src/bylines.mjs';
 import { buildRssFeed } from '../src/feeds.mjs';
 import { definitionTopic, topicMatches } from '../src/connections.mjs';
@@ -36,6 +37,29 @@ test('public byline URLs round trip and reject unsafe names', () => {
   for (const name of ['..', 'A/B', 'A\\B', ' bad', '\ud800', 'A\nB']) assert.equal(bylinePath(name), null);
   assert.equal(readBylinePath('/authors/%E0%A4'), null);
   assert.equal(bylineEntity('OpenBlog Editorial', 'https://blog.example')['@type'], 'Organization');
+});
+
+test('agent index exposes bounded safe Markdown links and public discovery metadata', async (t) => {
+  const story = { slug: 'safe-story', section: 'news', title: 'A ](bad)\n# injected', summary: 'A report',
+    published_at: '2026-12-01T00:00:00Z' };
+  const index = buildAgentIndex('https://blog.example', { news: [
+    story, story, { ...story, slug: '../private' }, { ...story, section: 'teaching', slug: 'wrong-section' },
+    ...Array.from({ length: 12 }, (_, i) => ({ ...story, slug: 'story-' + i })),
+  ] });
+  assert.equal((index.match(/\/markdown\)/g) ?? []).length, 8);
+  assert.match(index, /https:\/\/blog\.example\/articles\/safe-story\/markdown/);
+  assert.doesNotMatch(index, /\.\.\/private|wrong-section|\n# injected/);
+  const store = { ...createStore(), demo: false, articles: async ({ section }) => section === 'news' ? [story] : [] };
+  const app = createApp({ store, auth: null, origin: 'https://blog.example' });
+  const base = await listen(app);
+  t.after(() => close(app));
+  const response = await fetch(base + '/llms.txt');
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/plain/);
+  assert.match(await response.text(), /## Recent news/);
+  assert.equal((await fetch(base + '/llms.txt', { method: 'HEAD' })).status, 200);
+  const home = await (await fetch(base + '/')).text();
+  assert.match(home, /rel="describedby"[^>]*href="\/llms\.txt"/);
 });
 
 test('topic archives separate sections and only index substantial coverage', async (t) => {
