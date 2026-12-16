@@ -438,4 +438,39 @@ try {
   assert.equal(await reducedDisclosure.locator('.browse-dropdown-panel').evaluate((element) => getComputedStyle(element).animationName), 'none');
   await context.close();
   console.log('Reduced-motion checks passed');
+
+  const flightContext = await browser.newContext({ reducedMotion: 'no-preference' });
+  const flightPage = await flightContext.newPage();
+  let activeImages = 0, peakImages = 0, requestedImages = 0;
+  await flightPage.route('**/test-tunnel-photo/**', async (route) => {
+    activeImages++;
+    requestedImages++;
+    peakImages = Math.max(peakImages, activeImages);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      await route.fulfill({ path: 'public/media/editorial-servers.webp', contentType: 'image/webp' });
+    } finally { activeImages--; }
+  });
+  await flightPage.goto(url + '/blogs#flight-test');
+  await flightPage.evaluate(async () => {
+    const { mountNewsTunnel } = await import('/news-tunnel.js?test=bounded-loads');
+    const dialog = document.createElement('dialog');
+    dialog.dataset.newsTunnel = '';
+    dialog.innerHTML = '<canvas></canvas><button data-tunnel-skip>Skip</button>';
+    const replay = document.createElement('button');
+    replay.dataset.tunnelReplay = '';
+    replay.textContent = 'Replay test flight';
+    document.body.append(dialog, replay);
+    const stories = () => Array.from({ length: 40 }, (_, i) => ({
+      slug: 'flight-' + i, title: 'Story ' + i, cover: '/test-tunnel-photo/' + i,
+    }));
+    mountNewsTunnel(stories, (value) => value);
+  });
+  await flightPage.getByRole('button', { name: 'Replay test flight' }).click();
+  await flightPage.locator('[data-news-tunnel][open]').waitFor({ timeout: 15000 });
+  assert(requestedImages >= 10, 'flight loads a meaningful image deck');
+  assert(peakImages <= 8, 'flight limits concurrent image requests');
+  await flightPage.locator('[data-tunnel-skip]').click();
+  await flightContext.close();
+  console.log('Bounded tunnel image loading checks passed');
 } finally { await browser.close(); }
