@@ -47,7 +47,7 @@ const connectionStopwords = new Set([
 const connectionSearchText = (article) => [...new Set(
   // Topic equality is handled separately. Its broad label should not match
   // every article in a desk through the text-search branch.
-  [article.title, article.summary].join(' ').match(/[a-z0-9+#.-]+/gi) ?? [],
+  [article.title, article.summary].join(' ').normalize('NFC').match(/[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}+#.-]*/gu) ?? [],
 )].map((term) => term.toLowerCase())
   .filter((term) => term.length >= 3 && !/^\d+$/.test(term) && !connectionStopwords.has(term))
   .slice(0, 32)
