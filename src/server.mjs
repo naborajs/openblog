@@ -167,7 +167,11 @@ async function serveAsset(request, response, path, mediaDirectory) {
   return true;
 }
 
-function dateIso(value) { return new Date(value).toISOString(); }
+function dateIso(value) {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+}
 function urlOf(origin, path) { return new URL(path, origin).href; }
 
 function articleSchema(origin, article) {
