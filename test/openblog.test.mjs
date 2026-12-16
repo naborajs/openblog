@@ -396,7 +396,7 @@ test('news card titles and place links remain separate in the parsed document', 
     assert.ok(descendants(link).some((node) => ['h2', 'h3'].includes(node.tagName)), story.slug + ' linked title');
     assert.ok(!descendants(link).some((node) => node !== link && node.tagName === 'a'));
   }
-  assert.equal(nodes.filter((node) => node.tagName === 'a' && attr(node, 'href') === '/news?place=London').length, stories.length);
+  assert.equal(nodes.filter((node) => node.tagName === 'a' && attr(node, 'href') === '/news?place=London%2C%20United%20Kingdom').length, stories.length);
 });
 
 test('filtered news preserves its canonical page and internal search stays out of the index', () => {
@@ -811,7 +811,7 @@ test('the coverage map groups reports at the same verified place', () => {
   assert.equal((map.match(/class="home-map-pin"/g) || []).length, 1);
   assert.equal((map.match(/class="map-report-link"/g) || []).length, 2);
   assert.match(map, /The report identifies London as the location\./);
-  assert.match(map, /href="\/news\?place=London"/);
+  assert.match(map, /href="\/news\?place=London%2C%20United%20Kingdom"/);
   assert.match(map, /href="\/articles\/second-report"/);
 });
 
@@ -2003,7 +2003,7 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const mappedHomepage = await (await fetch(base + '/')).text();
     assert.match(mappedHomepage, /class="home-map-pin" href="\/articles\/geographic-context-news-test"/);
     const mappedNewsPage = await (await fetch(base + '/news')).text();
-    assert.match(mappedNewsPage, /href="\/news\?place=London"/);
+    assert.match(mappedNewsPage, /href="\/news\?place=London%2C%20Greater%20London%2C%20United%20Kingdom"/);
     const mappedArticlePage = await (await fetch(base + '/articles/geographic-context-news-test')).text();
     assert.match(mappedArticlePage, /class="article-location-context"/);
     assert.match(mappedArticlePage, /The cited report identifies London as the location of the announced work\./);
