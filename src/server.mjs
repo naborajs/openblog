@@ -1004,8 +1004,10 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         if (!article) throw new RequestError(404, 'Published article not found.');
         if (post[2]) {
           res.setHeader('Link', '<' + urlOf(origin, '/articles/' + article.slug) + '>; rel="canonical"');
-          const candidates = await store.connectionCandidates(article);
-          const { connections } = markdown(article.body, candidates, article.slug, article.sources ?? []);
+          let candidates = [];
+          try { candidates = await store.connectionCandidates?.(article) ?? []; }
+          catch { /* Keep the article available when the connection catalog is unavailable. */ }
+          const connections = candidates.length ? markdown(article.body, candidates, article.slug, article.sources ?? []).connections : [];
           return send(res, 200, 'text/markdown; charset=utf-8',
             articleMarkdown(article, urlOf(origin, '/articles/' + article.slug), verifiedLocations(article), connections));
         }
