@@ -794,7 +794,8 @@ function articlePlaceContext(article) {
   return `<section class="article-location-context" id="story-locations" aria-labelledby="story-locations-title">
     <div><p class="eyebrow">Verified story places</p><h2 id="story-locations-title">Where this happened</h2>
       <p>These places are supported by sources cited in this report. Browse more coverage or open the source used to verify each place.</p></div>
-    <ul>${places.map((place) => `<li><div><a href="${e(placeUrl(place.name))}"><strong>${e(placeDisplayName(place))}</strong><span>More coverage from this place ↗</span></a>
+    <ul>${places.map((place) => `<li><div><a href="${e(placeUrl(placeDisplayName(place).length <= 120 ? placeDisplayName(place) : place.name))}"><strong>${e(placeDisplayName(place))}</strong><span>More coverage from this place ↗</span></a>
+      ${placeDisplayName(place) !== place.name ? `<a class="place-specific-link" href="${e(placeUrl(place.name))}">Browse all places named ${e(place.name)}</a>` : ''}
       ${place.context ? `<p class="article-place-note">${e(place.context)}</p>` : ''}</div>
       <a href="${e(place.source_url)}" target="_blank" rel="noopener noreferrer">Verification source ↗</a></li>`).join('')}</ul>
   </section>`;
