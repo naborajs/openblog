@@ -248,6 +248,17 @@ def repeated_prose_paragraph(body):
     return False
 
 
+def has_news_inline_evidence(body, sources):
+    """Check for a listed source in prose, excluding fenced and inline code."""
+    prose = re.sub(r"```[^\n]*\n.*?```|~~~[^\n]*\n.*?~~~", "", body, flags=re.S)
+    prose = re.sub(r"`[^`\n]*`", "", prose)
+    for match in re.finditer(r"(?<!!)\[(\d{1,3})\](?!\()", prose):
+        if 1 <= int(match.group(1)) <= len(sources):
+            return True
+    urls = {source.get("url") for source in sources if isinstance(source, dict)}
+    return any(match.group(1) in urls for match in re.finditer(r"\[[^\]\n]+\]\((https://[^\s()]+)\)", prose))
+
+
 def validate_publication(draft, credit_line):
     if draft.get("section") == "news" and "locations" not in draft:
         raise ValueError("news drafts must explicitly include a locations array; use [] when no place is safely verified")
@@ -284,6 +295,8 @@ def validate_publication(draft, credit_line):
             raise ValueError("every source needs a descriptive title")
     if len(hosts) < 2:
         raise ValueError("sources must come from at least two distinct hosts")
+    if draft.get("section") == "news" and not has_news_inline_evidence(body, sources):
+        raise ValueError("cite a listed source in the news body before publishing")
     if "locations" in draft:
         draft["locations"] = validate_story_locations(draft["locations"], sources)
     if draft.get("section") == "news":
