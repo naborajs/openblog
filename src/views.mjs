@@ -15,10 +15,17 @@ export const escape = (value = '') => String(value ?? '').replace(/[&<>"']/g, (c
 })[char]);
 const e = escape;
 const href = (slug) => '/articles/' + encodeURIComponent(slug);
-const date = (value) => value ? new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) : '';
-const articleDateTime = (value) => value ? new Intl.DateTimeFormat('en', {
+const dateFormatter = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
+const dateTimeFormatter = new Intl.DateTimeFormat('en', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
-}).format(new Date(value)) : '';
+});
+function formatDate(value, formatter) {
+  if (!value) return '';
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? formatter.format(parsed) : '';
+}
+const date = (value) => formatDate(value, dateFormatter);
+const articleDateTime = (value) => formatDate(value, dateTimeFormatter);
 const json = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
 const iconPaths = {
   search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>',
