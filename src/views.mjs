@@ -1021,7 +1021,8 @@ export function registerPage(message) {
 export function draftPage(article, member, message, action, published = false) {
   const input = (label, field, attrs = '') => `<label>${label}<input name="${field}" value="${e(article[field])}" ${attrs}></label>`;
   const textarea = (label, field, attrs = '') => `<label>${label}<textarea name="${field}" ${attrs}>${e(article[field])}</textarea></label>`;
-  const locations = Array.isArray(article.locations) ? article.locations : [];
+  const locations = typeof article.locations === 'string' ? article.locations
+    : JSON.stringify(Array.isArray(article.locations) ? article.locations : [], null, 2);
   return `<section class="page-heading entrance"><a href="/account">Your workspace</a><h1>${published ? 'Edit published article' : article.id ? 'Edit draft' : 'Write a draft'}</h1></section>${flash(message)}
   <form method="post" action="${action}" class="fields editor-form">
   ${input('Title', 'title', 'required maxlength="150"')}
@@ -1035,7 +1036,7 @@ export function draftPage(article, member, message, action, published = false) {
     ${textarea('Video transcript', 'transcript', 'maxlength="15000" rows="3"')}
     ${textarea('Source URLs, one per line', 'source_urls', 'rows="3" maxlength="12000"')}
     ${input('Related article slugs, comma separated', 'related', 'maxlength="800"')}
-    <label>Verified story locations (JSON)<textarea name="locations" rows="5" maxlength="12000">${e(JSON.stringify(locations, null, 2))}</textarea></label>
+    <label>Verified story locations (JSON)<textarea name="locations" rows="5" maxlength="12000">${e(locations)}</textarea></label>
     <p class="small-note">Use up to eight places. Each entry needs a name, numeric latitude and longitude, <code>verified: true</code>, and a <code>source_url</code> matching one of this article’s HTTPS sources.</p>
   </div></details><div class="form-actions"><button class="button primary">${published ? 'Save changes' : 'Save draft'}</button>
   ${!published && article.id && member.role === 'editor' ? `<button class="button" formaction="/account/drafts/${e(article.id)}/publish">Save and publish</button>` : ''}</div>
