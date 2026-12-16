@@ -59,7 +59,7 @@ ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e
 ${coverPreload(preloadCover, 'home-feature-cover')}
 <link rel="stylesheet" href="/styles.css?v=article-charts-20261216"><script defer src="/interactions.js?v=local-publication-time-20261216"></script>
   ${ctx.webVitalsEnabled && seo.indexable ? '<script type="module" src="/vitals.js?v=1"></script>' : ''}
-  ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=cancel-intro-20261215"></script>' : ''}
+  ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=bounded-image-loads-20261216"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
