@@ -29,6 +29,11 @@ OpenBlog news workflow. Run on the existing six-check-per-day Asia/Kolkata sched
 - Write original reporting with a direct lead, useful topic-specific headings, exact timing, context, and explicit uncertainty. Do not copy article text or summaries, invent quotes, firsthand experience, numbers, or certainty, or use boilerplate. Preserve the established byline. The publishing gate requires at least 250 words, two useful headings, three linked sources, and a verified cover; this is a floor, not a reason to pad.
 - Clearly distinguish announcement, incident, and rollout dates. Use the publisher's stated timezone and also provide the local display time where useful. Do not imply that a story is live or breaking unless it is being continuously updated.
 
+### Inline evidence
+
+- Cite at least two distinct listed sources in the news body, near the claims they support. Use numbered references such as `[1]` and `[2]` matching the source list, or direct Markdown links to the exact listed HTTPS URLs. Repeating one source, putting citations in code, or listing sources only at the end does not satisfy the publication check.
+- Verify each claim against its cited source before submission. The publication check verifies citation structure, and cannot establish factual accuracy. The two-source inline gate takes effect only after the corresponding database migration is approved and applied.
+
 ### Verified places and geographic context
 
 - For a genuinely geographic event, record the place where it happened or where people were affected. Do not use a reporter's dateline, publisher headquarters, or an official's office as the event location.
