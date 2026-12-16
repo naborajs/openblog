@@ -321,6 +321,14 @@ export function createTunnel3D(canvas, onContextLost) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' })
     || canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' });
   if (!gl) return null;
+  // Software WebGL can stall the main thread during large texture uploads.
+  // The canvas renderer remains available on these devices.
+  const rendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
+  const device = rendererInfo && String(gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL));
+  if (device && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(device)) {
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return null;
+  }
 
   const tileProg = createProgram(gl, TILE_VERT_SRC, TILE_FRAG_SRC);
   const shellProg = createProgram(gl, SHELL_VERT_SRC, SHELL_FRAG_SRC);
