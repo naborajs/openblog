@@ -1,0 +1,39 @@
+{
+  "slug": "russian-missile-strike-kills-seven-in-kyiv-amid-record-prisoner-of-war-swap-69cadecd6a",
+  "reviewed_at": "2026-12-16",
+  "review_notes": [
+    "The live body mixes injury counts of 10 and 20 without clear timestamps. The Kyiv Independent reports 12 late on December 15 and 20 on the morning of December 16.",
+    "The Ukrainian president confirmed 500 people returned in the first stage on December 15. Further stages were expected at the time of that address.",
+    "The map point represents Kyiv city, using the Austrian Academy of Sciences place record linked below. It does not identify an incident site.",
+    "Review the source list and proposed text through the authorized editor workflow. Preserve the original publication timestamp and record the correction. No production data was changed."
+  ],
+  "proposal": {
+    "summary": "Ukrainian officials reported at least seven people killed in Kyiv on December 15. The Kyiv Independent reported 20 injured by the following morning. The first stage of a prisoner exchange returned 500 Ukrainians, the president said.",
+    "body": "## What officials reported\n\nAt least seven people were killed in Kyiv during Russia's attack on December 15, according to The Kyiv Independent. The publication reported that the injury count reached 12 late that evening and that the Kyiv City Military Administration reported 20 injured on the morning of December 16. Four children were among those injured. Counts may change as officials update their reports [1].\n\n## The prisoner exchange\n\nUkraine's president said 500 people returned home in the first stage of the exchange on December 15. In his address that evening, he said Ukraine expected a second stage the next day. That statement described the plan at the time of the address [2].\n\n## Local impact\n\nThe Kyiv Independent reported damage to infrastructure and possible heating disruptions in the Obolonskyi and Podilskyi districts. The report also described a separate death in Dnipro, citing the regional governor. These figures concern separate locations and should not be combined with the Kyiv count [1].\n\nThe map identifies Kyiv as the city discussed. Its reference coordinates come from the Austrian Academy of Sciences place record [3].",
+    "sources": [
+      {
+        "title": "The Kyiv Independent: Kyiv attack report, updated December 16",
+        "url": "https://kyivindependent.com/russian-ballistic-missiles-slam-kyiv-in-massive-attack-as-prisoner-exchange-underway/"
+      },
+      {
+        "title": "President of Ukraine: December 15 address on the prisoner exchange",
+        "url": "https://www.president.gov.ua/en/news/zavtra-ochikuyemo-na-drugij-etap-obminu-zvernennya-prezident-107837"
+      },
+      {
+        "title": "Austrian Academy of Sciences: Kyiv place record",
+        "url": "https://amp.acdh.oeaw.ac.at/amp_place_id_353.html"
+      }
+    ],
+    "locations": [
+      {
+        "name": "Kyiv",
+        "country": "Ukraine",
+        "context": "The report concerns the Ukrainian capital. The marker identifies the city, not a precise incident location.",
+        "latitude": 50.45466,
+        "longitude": 30.5238,
+        "source_url": "https://kyivindependent.com/russian-ballistic-missiles-slam-kyiv-in-massive-attack-as-prisoner-exchange-underway/",
+        "verified": true
+      }
+    ]
+  }
+}
