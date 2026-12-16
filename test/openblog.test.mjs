@@ -611,6 +611,7 @@ test('static compression negotiates accepted encodings and identity', () => {
 });
 
 test('public link audit follows sitemap indexes and refuses redirects outside its origin', async () => {
+  let inventoryFailures = 0;
   let allowExternalRedirect = false;
   let invalidCanonical = false;
   let reuseSecondCover = false;
@@ -655,6 +656,10 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
         </urlset>`);
     }
     if (url.pathname === '/api/v1/articles') {
+      if (inventoryFailures !== 0) {
+        if (inventoryFailures > 0) inventoryFailures--;
+        return send('application/json', '{}', 503);
+      }
       const firstHash = 'a'.repeat(64);
       const secondHash = 'b'.repeat(64);
       const coverCredit = (sha256) => ({ provider: 'Wikimedia Commons', creator: 'OpenBlog test', license: 'CC BY 4.0',
@@ -716,6 +721,18 @@ test('public link audit follows sitemap indexes and refuses redirects outside it
     const report = JSON.parse(machine.stdout);
     assert.equal(report.sitemapPages, 2);
     assert.deepEqual(report.failures, []);
+    assert.equal(report.articleMedia.inventoryComplete, true);
+    inventoryFailures = 1;
+    const recovered = await runAudit(true);
+    assert.equal(recovered.code, 0, recovered.stderr + recovered.stdout);
+    assert.equal(JSON.parse(recovered.stdout).articleMedia.inventoryComplete, true);
+    inventoryFailures = -1;
+    const incomplete = await runAudit(true);
+    assert.equal(incomplete.code, 1);
+    const partialReport = JSON.parse(incomplete.stdout);
+    assert.equal(partialReport.partial, true);
+    assert.equal(partialReport.articleMedia.inventoryComplete, false);
+    inventoryFailures = 0;
     const valid = await runAudit();
     assert.equal(valid.code, 0, valid.stderr + valid.stdout);
     assert.match(valid.stdout, /"sitemapPages": 2/);
