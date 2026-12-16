@@ -1184,7 +1184,7 @@ test('demo serves pages, media, and the public API without writing data', async 
     assert.match(article, /class="mobile-toc"/);
     assert.match(article, /class="connection-card"/);
     assert.doesNotMatch(article, /<details class="mobile-toc"/);
-    assert.match(article, /Published [^<]+ IST/);
+    assert.match(article, /<time datetime="2026-11-24T10:00:00\.000Z" data-local-time>Published <span data-local-time-label>[^<]+ UTC<\/span><\/time>/);
     assert.match(article, /datetime="2026-11-24T10:00:00\.000Z"/);
     assert.match(article, /web-request.vtt/);
     const version = await fetch(base + '/articles/what-happens-when-you-open-a-website/markdown');
@@ -1233,6 +1233,7 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
   await db.exec(await readFile(new URL('../supabase/migrations/202612150001_article_search.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612150002_agent_citation_gate.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/202612160003_agent_unique_prose.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/202612160004_agent_unique_sources.sql', import.meta.url), 'utf8'));
   const repeatedParagraph = 'A substantial paragraph describing how the evidence was collected and which limitations apply to the reported result.';
   for (const [body, expected] of [
     [repeatedParagraph + '\n\n' + repeatedParagraph.toUpperCase(), true],
@@ -1425,6 +1426,15 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const autoPublishRequest = () => fetch(base + '/api/v1/drafts/' + validAuto.id + '/publish', {
       method: 'POST', headers: { Authorization: 'Bearer ' + approvedKey, 'Content-Type': 'application/json' }, body: '{}',
     });
+    await db.exec('reset role;');
+    await db.query("update blog.posts set sources = jsonb_set(sources, '{2,url}', to_jsonb((sources->0->>'url') || '#section')) where id = $1", [validAuto.id]);
+    await db.exec('set role openblog_runtime;');
+    const duplicateSources = await autoPublishRequest();
+    assert.equal(duplicateSources.status, 422, 'fragments do not make duplicate sources independent');
+    assert.match((await duplicateSources.json()).error, /distinct article sources/);
+    await db.exec('reset role;');
+    await db.query('update blog.posts set sources = $1::jsonb where id = $2', [JSON.stringify(strictSample.sources), validAuto.id]);
+    await db.exec('set role openblog_runtime;');
     await db.exec('reset role;');
     await db.query('update blog.posts set body = $1 where id = $2', [strictSample.body + '\n\nUnsupported claim [99].', validAuto.id]);
     await db.exec('set role openblog_runtime;');
