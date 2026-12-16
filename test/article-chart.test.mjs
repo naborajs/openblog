@@ -39,10 +39,13 @@ test('line and pie charts retain accessible data and restricted graphics', () =>
     assert.match(html, /<th scope="row">North<\/th>/);
     assert.match(html, /<span>6<\/span>/);
     assert.match(html, type === 'line' ? /<polyline class="chart-line"/ : /<path class="chart-slice chart-slice-0"/);
+    if (type === 'pie') assert.match(html, /<figure class="article-chart chart-type-pie">/);
   }
   assert.equal(articleChart(JSON.stringify({ ...chart, type: 'pie', data: [
     { label: 'A', value: 0 }, { label: 'B', value: 1 },
   ] }), sources), null);
   const unsafe = markdown('<svg onload="alert(1)"><path href="javascript:alert(1)" d="M0 0"/></svg>', [], 'example').bodyHtml;
   assert.doesNotMatch(unsafe, /onload|javascript:|href=/i);
+  const untrusted = markdown('<svg class="untrusted"><path class="untrusted" d="M0 0"/></svg>', [], 'example').bodyHtml;
+  assert.doesNotMatch(untrusted, /class="untrusted"/);
 });
