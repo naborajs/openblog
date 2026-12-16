@@ -2367,6 +2367,23 @@ test('connection candidates retain Unicode case folds and ignore ambiguous terms
   assert.deepEqual(await store.connectionCandidates({ slug: 'self', body: 'Nothing relevant.' }), []);
 });
 
+test('rendered contextual links resolve Unicode case folds and reject folded ambiguities', async () => {
+  const rows = [
+    { slug: 'system', title: 'What is System?' },
+    { slug: 'greek', title: 'What is Σίσυφος?' },
+    { slug: 'ambiguous-one', title: 'What is Cosmos?' },
+    { slug: 'ambiguous-two', title: 'What is Coſmos?' },
+  ];
+  const body = 'A ſystem and Σίσυφος connect to Coſmos.';
+  const store = createStore(null, { query: async () => ({ rows }) });
+  const candidates = await store.connectionCandidates({ slug: 'other', body });
+  assert.deepEqual(candidates.map(({ slug }) => slug).sort(), ['greek', 'system']);
+  const result = markdown(body, rows, 'other');
+  assert.match(result.bodyHtml, /href="\/articles\/system"[^>]*>ſystem<\/a>/);
+  assert.match(result.bodyHtml, /href="\/articles\/greek"[^>]*>Σίσυφος<\/a>/);
+  assert.doesNotMatch(result.bodyHtml, /\/articles\/ambiguous/);
+});
+
 test('cached connection definitions preserve ordering and exclude only the current article', async () => {
   const rows = [
     { slug: 'first', title: 'What is Supabase?' },
