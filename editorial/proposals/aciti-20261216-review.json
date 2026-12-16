@@ -1,0 +1,30 @@
+{
+  "slug": "india-australia-and-canada-agree-action-plan-for-ai-and-semiconductor-cooperation-at-c9b6e625fd",
+  "reviewed_at": "2026-12-16",
+  "review_notes": [
+    "The live article says the full action plan had not been released. Canada's December 15 backgrounder publishes a year-one activity list, with proposals still under discussion and implementation details to be coordinated.",
+    "The joint statement identifies Doral, Florida as the dateline. The city marker is a reference point, not a precise meeting venue. Coordinates are from the linked Doral reference.",
+    "Review the proposed correction through the authorized editorial workflow. Preserve the publication timestamp and record the correction. No production data was changed."
+  ],
+  "proposal": {
+    "summary": "The leaders of India, Australia and Canada outlined proposed activities for the first year of their technology partnership. A joint working group will coordinate implementation details.",
+    "body": "## What the leaders announced\n\nThe leaders of India, Australia and Canada reaffirmed their technology partnership on December 15. Their joint statement welcomed the formation of a working group and called for continued cooperation on trusted AI, semiconductor supply chains and research and student exchanges [1].\n\n## What is in the plan\n\nA Canadian government backgrounder lists six proposed activities for 2027–28. They include work on AI trust and adoption, student AI and semiconductor design hackathons, and a semiconductor supply-chain symposium. The backgrounder says the proposals remain under discussion and the working group will coordinate participating institutions and implementation details [2].\n\n## Where the statement came from\n\nThe joint statement is dated in Doral, Florida. The location marker identifies the city, and does not establish a specific meeting venue [1][3].",
+    "sources": [
+      { "title": "Prime Minister of Canada: Joint statement, December 15", "url": "https://www.pm.gc.ca/en/news/statements/2026/12/15/statement-prime-minister-carney-prime-minister-albanese-and-prime" },
+      { "title": "Prime Minister of Canada: ACITI year-one action plan", "url": "https://www.pm.gc.ca/en/news/backgrounders/2026/12/15/action-plan-australia-canada-india-technology-and-innovation" },
+      { "title": "Doral, Florida: city reference coordinates", "url": "https://en.wikipedia.org/wiki/Doral,_Florida" }
+    ],
+    "locations": [
+      {
+        "name": "Doral",
+        "country": "United States",
+        "region": "Florida",
+        "context": "The joint statement is datelined Doral, Florida. The marker represents the city, not a verified meeting venue.",
+        "latitude": 25.82389,
+        "longitude": -80.37167,
+        "source_url": "https://www.pm.gc.ca/en/news/statements/2026/12/15/statement-prime-minister-carney-prime-minister-albanese-and-prime",
+        "verified": true
+      }
+    ]
+  }
+}
