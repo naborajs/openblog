@@ -1066,6 +1066,22 @@ test('the opt-in tunnel projection preserves photo metadata and pagination', asy
   } finally { await new Promise((resolve) => server.close(resolve)); }
 });
 
+test('article previews omit full text and preserve the default article API', async () => {
+  const store = createStore();
+  const story = { slug: 'preview-story', title: 'A useful title', summary: 'A useful summary', body: 'Full article',
+    sources: [{ url: 'https://example.org/report' }] };
+  const server = createApp({ store: { ...store, article: async (slug) => slug === story.slug ? story : null },
+    auth: null, origin: 'https://blog.example' });
+  const base = await listen(server);
+  try {
+    const response = await fetch(base + '/api/v1/articles/preview-story?view=preview');
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { slug: story.slug, title: story.title, summary: story.summary });
+    assert.equal((await (await fetch(base + '/api/v1/articles/preview-story')).json()).body, story.body);
+    assert.equal((await fetch(base + '/api/v1/articles/missing?view=preview')).status, 404);
+  } finally { await new Promise((resolve) => server.close(resolve)); }
+});
+
 test('the compact tunnel deck includes only server-verified photos without credit payloads', async () => {
   const store = createStore();
   const story = editorialFixture('verified-story', '/media/example.jpg', 'news');
