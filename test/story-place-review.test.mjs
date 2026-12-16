@@ -1,10 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { placeReviewReason, reviewStoryPlaces } from '../scripts/review-story-places.mjs';
+import { prepareStoryPlacePatch } from '../scripts/prepare-story-place.mjs';
 
 const source = 'https://example.org/report';
 const location = { name: 'Paris', country: 'France', context: 'The event took place in Paris.',
   latitude: 48.86, longitude: 2.35, verified: true, source_url: source };
+
+test('place patches preserve existing records and require article evidence', () => {
+  const article = { slug: 'paris-report', section: 'news', sources: [{ url: source }], locations: [] };
+  assert.deepEqual(prepareStoryPlacePatch(article, [location]), {
+    slug: 'paris-report', patch: { locations: [location] },
+  });
+  const second = { ...location, name: 'Lyon', latitude: 45.76, longitude: 4.84 };
+  assert.deepEqual(prepareStoryPlacePatch({ ...article, locations: [location] }, [second]).patch.locations, [location, second]);
+  for (const candidate of [{ ...location, verified: false }, { ...location, source_url: 'https://example.org/other' }, location]) {
+    assert.throws(() => prepareStoryPlacePatch({ ...article, locations: [location] }, [candidate]));
+  }
+  assert.throws(() => prepareStoryPlacePatch({ ...article, section: 'teaching' }, [location]));
+  assert.throws(() => prepareStoryPlacePatch(article, []));
+});
 
 test('geography review requires a complete, cited, verified location', () => {
   const article = { locations: [location], sources: [{ url: source }] };
