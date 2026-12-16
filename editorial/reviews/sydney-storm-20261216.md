@@ -31,10 +31,14 @@ original NSW SES report for its date and geographic scope before using totals.
 Use the dated restoration update with its timestamp, and add inline citations
 next to each supported claim. Preserve the original publication date.
 
-For geographic context, use Western Sydney as a regional description supported
-by the utility report. Verify a representative coordinate and label it as a
-regional reference point before adding a map marker. Add the utility source
-to the article's source list through the authorized editor workflow first.
+The proposed [Sydney location record](../proposals/sydney-storm-locations.json)
+uses the article's existing Nine source. Its search excerpt describes flooding
+in Sydney's west and outages across the region. [GeoNames](https://www.geonames.org/2147714/sydney.html)
+lists the Sydney reference coordinates and administrative hierarchy. The point
+does not identify the storm's precise position. The proposal passed the local
+payload validator against the public article on 16 December. Full access to the
+Nine report was unavailable, so recheck the report before approving the record.
+Add any new evidence sources through the authorized editor workflow first.
 The agent PATCH route cannot change the source list.
 
 No production article was changed. This review is a proposed correction and
