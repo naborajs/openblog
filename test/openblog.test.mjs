@@ -26,7 +26,7 @@ import { staticEncoding } from '../src/static-compression.mjs';
 import { readTopicPath, topicPath } from '../src/topics.mjs';
 import { parseVital, percentileUpperBound } from '../src/web-vitals.mjs';
 import { listCoverNames, warmCoverVariants } from '../scripts/warm-cover-variants.mjs';
-import { coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs';
+import { coverShareImage, coverVariantImage, tunnelThumbnail } from '../src/tunnel-thumbnails.mjs';
 import { articleView, blogIndex, home, layout, listing, markdown, newsIndex } from '../src/views.mjs';
 import { distributeRings, isSoftwareRenderer } from '../public/news-tunnel-3d.js';
 import { hasVerifiedTunnelPhoto, tunnelDeckNeeds } from '../public/tunnel-photo-rights.js';
@@ -1384,7 +1384,7 @@ test('cover variants and tunnel thumbnails support nested Commons media', async 
   const source = join(nested, name);
   const cacheKey = createHash('sha256').update(source).digest('hex');
   t.after(async () => {
-    for (const suffix of ['', '-cover-360']) await unlink(join(tmpdir(), 'openblog-tunnel-v1', cacheKey + suffix + '.webp')).catch(() => {});
+    for (const suffix of ['', '-cover-360', '-share-16x9', '-share-4x3', '-share-1x1']) await unlink(join(tmpdir(), 'openblog-tunnel-v1', cacheKey + suffix + '.webp')).catch(() => {});
     await unlink(source).catch(() => {});
     await rmdir(nested).catch(() => {});
     await rmdir(directory);
@@ -1398,6 +1398,35 @@ test('cover variants and tunnel thumbnails support nested Commons media', async 
   assert(tile);
   assert((await sharp(tile).metadata()).width <= 420);
   assert.equal(await coverVariantImage('../' + name, 360, directory), null);
+  for (const [ratio, height] of [['16x9', 675], ['4x3', 900], ['1x1', 1200]]) {
+    const share = await coverShareImage(name, ratio, directory);
+    const metadata = await sharp(share).metadata();
+    assert.equal(metadata.width, 1200);
+    assert.equal(metadata.height, height);
+  }
+  assert.equal(await coverShareImage(name, '999x999', directory), null);
+  assert.equal(await coverShareImage('../' + name, '1x1', directory), null);
+});
+
+test('article schema exposes only supported first-party share crops', async (t) => {
+  const store = createStore();
+  const [original] = await store.articles({ limit: 1 });
+  const name = `commons-${'a'.repeat(64)}-cover.jpg`;
+  let article = { ...original, cover_url: '/media/covers/' + name };
+  const origin = 'https://blog.example';
+  const app = createApp({ store: { ...store, demo: false, article: async () => article }, auth: null, origin });
+  const base = await listen(app);
+  t.after(() => close(app));
+  const readSchema = async () => {
+    const html = await (await fetch(base + '/articles/' + article.slug)).text();
+    const graph = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1])['@graph'];
+    return graph.find((node) => ['NewsArticle', 'BlogPosting'].includes(node['@type']));
+  };
+  assert.deepEqual((await readSchema()).image, ['16x9', '4x3', '1x1'].map((ratio) => `${origin}/cover-share/${ratio}/${name}`));
+  article = { ...article, cover_url: 'https://images.example.org/photo.jpg' };
+  assert.deepEqual((await readSchema()).image, [article.cover_url]);
+  assert.equal((await fetch(base + '/cover-share/2x1/' + name)).status, 404);
+  assert.equal((await fetch(base + '/cover-share/1x1/unknown.jpg')).status, 404);
 });
 
 test('news sitemap orders, deduplicates, caps and sanitizes entries', () => {
