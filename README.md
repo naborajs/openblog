@@ -157,6 +157,11 @@ Use a prior, nonoverlapping period for comparisons. The default end date is thre
 Generative AI rows are grouped by page. Google does not provide query-level
 breakdowns or average position for this scope, so those fields are `null`.
 The ordinary search scope continues to report page/query rows and position.
+Use `--type discover` or `--type googleNews` for those reporting surfaces.
+Discover also supports `--scope generativeAi`. These reports use page-level
+metrics without query or position values. Baselines must match the surface
+and scope. For example, `npm run monitor:search -- --type discover --scope generativeAi`.
+The Google News surface excludes the News tab within regular Search.
 
 ### Sourced article charts
 
