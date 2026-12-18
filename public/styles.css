@@ -726,9 +726,8 @@ textarea { resize: vertical; }
 .explore-page .section-head { border-top: 2px solid var(--ink); padding-top: .7rem; }
 .explore-page .home-newsroom .section-head { border-top-color: var(--red); }
 .explore-page .home-latest-rail .image-credit { display: block; }
-.explore-shelf .story-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.explore-shelf .story-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); }
 .explore-shelf .story-card h3 { font: 700 clamp(1.15rem, 2vw, 1.55rem)/1.16 var(--serif); }
-.explore-shelf .story-card:only-child { max-width: 41rem; }
 .editorial-banner { margin-block: .85rem 1.15rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--surface); overflow: clip; }
 .editorial-banner-link { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(17rem, .9fr); align-items: stretch; color: var(--ink); text-decoration: none; }
 .editorial-banner-cover { width: 100%; min-width: 0; min-height: clamp(17rem, 28vw, 25rem); background: var(--subtle); }
