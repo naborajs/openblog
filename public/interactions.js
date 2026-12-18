@@ -198,10 +198,11 @@ darkPreference.addEventListener('change', describeTheme);
 describeTheme();
 
 const reader = document.querySelector('[data-reader]');
-if (reader && reader.showModal) {
+if (reader) {
   let previous;
   let lastSlug;
-  const launch = document.querySelector('[data-ask]');
+  reader.hidden = false;
+  let pending;
   const form = reader.querySelector('form');
   const log = reader.querySelector('.ask-log');
   const field = form.elements.question;
@@ -212,29 +213,13 @@ if (reader && reader.showModal) {
     parent.append(node);
     return node;
   };
-  for (const group of document.querySelectorAll('[data-prompt-story]')) {
-    group.hidden = false;
-    for (const button of group.querySelectorAll('[data-prompt]')) {
-      button.addEventListener('click', () => {
-        previous = undefined;
-        lastSlug = group.dataset.promptStory;
-        form.elements.mode.value = button.dataset.prompt;
-        field.value = button.dataset.prompt === 'map'
-          ? 'How did this story develop? Compare related coverage and explain what remains uncertain.'
-          : 'What is the key point of this article, and which evidence supports it?';
-        reader.showModal();
-        field.focus();
-      });
-    }
-  }
-  launch.hidden = false;
-  launch.addEventListener('click', () => { reader.showModal(); field.focus(); });
-  reader.addEventListener('close', () => {
+  reader.querySelector('[data-dismiss]').addEventListener('click', () => {
+    pending?.abort();
     previous = lastSlug = undefined;
     field.value = '';
     log.replaceChildren();
+    field.focus();
   });
-  reader.querySelector('[data-dismiss]').addEventListener('click', () => reader.close());
   field.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -250,21 +235,24 @@ if (reader && reader.showModal) {
     add(turn, 'strong', question);
     const status = add(turn, 'p', mode === 'map' ? 'Comparing published stories…' : 'Searching OpenBlog…');
     log.scrollTop = log.scrollHeight;
+    const controller = new AbortController();
+    pending = controller;
     submit.disabled = true;
     field.value = '';
     try {
       const response = await fetch('/api/v1/reader', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question, mode, previous, slug: reader.dataset.reader || lastSlug }),
-        signal: AbortSignal.timeout(40000),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(40000)]),
       });
       if (!response.ok) {
         status.textContent = response.status === 429 ? 'Too many requests. Try again shortly.' : 'Reader unavailable. Try search.';
         return;
       }
       const { answer, references } = await response.json();
-      if (reader.open) previous = question;
-      if (reader.open) lastSlug = references[0]?.slug;
+      if (controller.signal.aborted) return;
+      previous = question;
+      lastSlug = references[0]?.slug;
       status.textContent = answer || (references.length ? 'AI summary unavailable. Read the matching articles below.' : 'No matching coverage. Try a topic or name.');
       const entries = references.map((item, index) => ({ ...item, number: index + 1 }));
       if (mode === 'map') entries.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
@@ -284,10 +272,11 @@ if (reader && reader.showModal) {
         add(step, 'a', 'Read article ↗').href = '/articles/' + encodeURIComponent(item.slug);
       }
     } catch {
-      status.textContent = 'Could not reach the reader. Try again.';
+      if (!controller.signal.aborted) status.textContent = 'Could not reach the reader. Try again.';
     } finally {
       submit.disabled = false;
-      turn.scrollIntoView({ block: 'start' });
+      pending = undefined;
+      if (turn.isConnected) log.scrollTop = turn.offsetTop - log.offsetTop;
     }
   });
 }
