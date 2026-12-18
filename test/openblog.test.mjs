@@ -2626,3 +2626,24 @@ test('article exports expose sourced context, credits and discoverable alternate
   });
   assert.doesNotMatch(homeHtml, /title="Article Markdown"/);
 });
+
+test('discovery failures leave home and blog feeds available', async (t) => {
+  const store = createStore();
+  const news = editorialFixture('available-news', '/media/example.jpg', 'news');
+  const blog = editorialFixture('available-guide', '/media/example.jpg');
+  const fail = async () => { throw new Error('Discovery unavailable'); };
+  const app = createApp({
+    store: { ...store, articles: async ({ section, blogOnly } = {}) =>
+      section === 'news' ? [news] : section === 'teaching' || blogOnly ? [blog] : [],
+    popularArticles: fail, related: fail },
+    auth: null, origin: 'http://localhost:3100',
+  });
+  const base = await listen(app);
+  t.after(() => close(app));
+  const homeResponse = await fetch(base + '/');
+  assert.equal(homeResponse.status, 200);
+  assert.match(await homeResponse.text(), /available-news/);
+  const blogResponse = await fetch(base + '/blogs');
+  assert.equal(blogResponse.status, 200);
+  assert.match(await blogResponse.text(), /available-guide/);
+});
