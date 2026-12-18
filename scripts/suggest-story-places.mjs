@@ -47,11 +47,14 @@ function snippet(tokens, phrase) {
 
 export function parseGeoNamesLine(line) {
   const fields = line.split('\t');
-  if (fields.length < 19 || !/^\d+$/.test(fields[0]) || fields[6] !== 'P' || !/^[A-Z]{2}$/.test(fields[8])) return null;
+  const administrative = fields[6] === 'A' && ['PCLI', 'PCLD', 'PCLF', 'PCLS', 'ADM1', 'ADM2'].includes(fields[7]);
+  if (fields.length < 19 || !/^\d+$/.test(fields[0]) || (fields[6] !== 'P' && !administrative) ||
+      !/^[A-Z]{2}$/.test(fields[8])) return null;
   const latitude = Number(fields[4]), longitude = Number(fields[5]);
   if (!fields[4] || !fields[5] || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
       Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
-  return { id: fields[0], name: fields[1], asciiName: fields[2], latitude, longitude, countryCode: fields[8], adminCode: fields[10] };
+  return { id: fields[0], name: fields[1], asciiName: fields[2], latitude, longitude, countryCode: fields[8],
+    adminCode: fields[10], featureCode: fields[7] };
 }
 
 export async function suggestStoryPlaces(article, evidence, lines) {
@@ -73,7 +76,8 @@ export async function suggestStoryPlaces(article, evidence, lines) {
       if (!group.candidates.some((item) => item.geonamesId === place.id)) {
         group.candidateCount++;
         if (group.candidates.length < 10) group.candidates.push({ geonamesId: place.id, name: place.name, country: countries.of(place.countryCode) ?? place.countryCode,
-          countryCode: place.countryCode, adminCode: place.adminCode, latitude: place.latitude, longitude: place.longitude,
+          countryCode: place.countryCode, adminCode: place.adminCode, featureCode: place.featureCode,
+          latitude: place.latitude, longitude: place.longitude,
           gazetteerUrl: `https://www.geonames.org/${place.id}`, evidence: supporting });
       }
       matches.set(key, group);
