@@ -22,12 +22,24 @@ function linked(label, url) {
   return url ? '[' + inline(label) + '](<' + url + '>)' : inline(label);
 }
 
+function coverUrl(value, canonical) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  try {
+    const base = new URL(canonical);
+    const url = new URL(value, base);
+    return !url.username && !url.password && (url.protocol === 'https:' ||
+      (url.protocol === 'http:' && url.origin === base.origin)) ? url.href : null;
+  } catch { return null; }
+}
+
 export function articleMarkdown(article, canonical, locations = [], connections = []) {
   const published = timestamp(article.published_at);
   const updated = timestamp(article.updated_at);
   const byline = [article.author_name ? 'By ' + inline(article.author_name) : '', published].filter(Boolean).join(' · ');
   const sections = ['# ' + inline(article.title), article.summary, byline];
   if (updated && published && updated > published) sections.push('Updated: ' + updated);
+  const image = coverUrl(article.cover_url, canonical);
+  if (image) sections.push('![' + inline(article.cover_alt || article.title) + '](<' + image + '>)');
   sections.push(article.body);
   const connected = (Array.isArray(connections) ? connections : []).flatMap((connection) => {
     if (!isSlug(connection?.slug) || connection.slug === article.slug || !connection.label) return [];
