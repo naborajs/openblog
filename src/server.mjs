@@ -289,6 +289,13 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
   let inventoryExpires = 0;
   let homeRequest;
   let homeExpires = 0;
+  function optionalCollection(name, load) {
+    return Promise.resolve().then(load).catch((error) => {
+      // Optional discovery shelves must not prevent readers reaching the core feeds.
+      console.error('Optional collection unavailable:', name, error?.code ?? error?.name ?? 'unknown');
+      return [];
+    });
+  }
   function homepageData() {
     if (!homeRequest || Date.now() >= homeExpires) {
       // Share only public editorial data. Account and session state is rendered separately.
@@ -297,10 +304,11 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         store.articles({ section: 'teaching', limit: 12 }),
         store.articles({ section: 'find-out', limit: 12 }),
         store.articles({ section: 'news', limit: 100 }),
-        store.popularArticles('trending'),
+        optionalCollection('home trending', () => store.popularArticles('trending')),
       ]).then(async ([teaching, findOut, news, trending]) => ({
         blogs: [...teaching, ...findOut].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at)),
-        news, trending, connectedNews: news[0] ? await store.related(news[0], 'news') : [],
+        news, trending, connectedNews: news[0]
+          ? await optionalCollection('home connections', () => store.related(news[0], 'news')) : [],
       })).then((data) => {
         if (homeRequest === pending) homeExpires = Date.now() + 5000;
         return data;
@@ -1027,8 +1035,8 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const filters = isNews ? { section: 'news', ...(place ? { place } : {}) } : { blogOnly: true };
         const [rows, popular, liked] = await Promise.all([
           store.articles({ ...filters, limit: pageSize + 1, offset: (page - 1) * pageSize }),
-          !isNews && page === 1 ? store.popularArticles('popular') : [],
-          !isNews && page === 1 ? store.popularArticles('liked') : [],
+          !isNews && page === 1 ? optionalCollection('popular blogs', () => store.popularArticles('popular')) : [],
+          !isNews && page === 1 ? optionalCollection('liked blogs', () => store.popularArticles('liked')) : [],
         ]);
         if (page > 1 && !rows.length) throw new RequestError(404, 'This archive page could not be found.');
         const pagination = { page, more: rows.length > pageSize };
