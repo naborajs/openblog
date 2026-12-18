@@ -39,6 +39,19 @@ test('gazetteer parser rejects invalid coordinates and caps ambiguous results', 
   assert.equal(result.matches[0].truncated, true);
 });
 
+test('country and administrative region suggestions retain their feature codes', async () => {
+  const adminRow = (id, name, code) => {
+    const fields = geonamesRow(id, name, 'FR').split('\t');
+    fields[6] = 'A'; fields[7] = code;
+    return fields.join('\t');
+  };
+  const article = { section: 'news', title: 'France and Normandy report', sources: [{ url: source }] };
+  const result = await suggestStoryPlaces(article, [{ url: source, text: 'France and Normandy report' }],
+    [adminRow('1', 'France', 'PCLI'), adminRow('2', 'Normandy', 'ADM1'), adminRow('3', 'France', 'AREA')]);
+  assert.deepEqual(result.matches.map(({ candidates }) => candidates[0].featureCode), ['PCLI', 'ADM1']);
+  assert.equal(parseGeoNamesLine(adminRow('3', 'France', 'AREA')), null);
+});
+
 test('place patches preserve existing records and require article evidence', () => {
   const article = { slug: 'paris-report', section: 'news', sources: [{ url: source }], locations: [] };
   assert.deepEqual(prepareStoryPlacePatch(article, [location]), {
