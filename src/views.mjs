@@ -318,11 +318,8 @@ function sectionBanner(key, title, subtitle, meta = '') {
     <img class="section-banner-photo" src="/images/sections/${e(visual.bannerAsset)}-640.webp" srcset="/images/sections/${e(visual.bannerAsset)}-640.webp 640w, /images/sections/${e(visual.bannerAsset)}-1200.webp 1200w" sizes="(max-width: 45rem) 100vw, 68rem" alt="${e(visual.bannerAlt)}" width="1200" height="675" loading="eager" fetchpriority="high" decoding="async">
     <div class="section-banner-shade" aria-hidden="true"></div>
     <div class="section-banner-copy"><p class="eyebrow">${e(visual.eyebrow)}</p><h1 id="${e(titleId)}">${e(title)}</h1><p class="section-banner-description">${e(subtitle)}</p>
-      <span class="section-banner-tag">${e(visual.caption)}</span>${meta ? `<p class="section-banner-meta">${typeof meta === 'object' ? `Latest report · ${time(meta.published)}` : e(meta)}</p>` : ''}</div>
-    <figure class="section-banner-detail">
-      <img src="/images/sections/${e(visual.detailAsset)}-640.webp" srcset="/images/sections/${e(visual.detailAsset)}-640.webp 640w, /images/sections/${e(visual.detailAsset)}-1200.webp 1200w" sizes="(max-width: 45rem) 12rem, 18rem" alt="${e(visual.detailAlt)}" width="640" height="360" loading="lazy" decoding="async">
-      <figcaption>Illustrative category artwork · AI-generated, not story photography</figcaption>
-    </figure>
+      ${meta ? `<p class="section-banner-meta">${typeof meta === 'object' ? `Latest report · ${time(meta.published)}` : e(meta)}</p>` : ''}</div>
+    <small class="artwork-note">Illustrative category artwork · AI-generated</small>
   </section>`;
 }
 function sectionVisual(key, className, eager = false) {
@@ -618,7 +615,7 @@ export function blogIndex(articles, pagination, { popular = [], liked = [] } = {
   const recentArticles = featured ? articles.filter((article) => article.slug !== featured.slug) : articles;
   const popularArticles = featured ? popular.filter((article) => article.slug !== featured.slug && article.cover_url !== featured.cover_url) : popular;
   const likedArticles = featured ? liked.filter((article) => article.slug !== featured.slug && article.cover_url !== featured.cover_url) : liked;
-  return `<header class="blog-intro entrance">${sectionBanner('blogs', 'Blogs', 'In-depth articles for learning how things work and finding the next useful question.')}
+  return `<header class="blog-intro entrance">${sectionBanner('blogs', 'Blogs', 'Practical guides, explainers and essays from OpenBlog.')}
       <details class="browse-dropdown"><summary>Browse by section<span class="dropdown-chevron" aria-hidden="true"></span></summary><nav class="browse-dropdown-panel" aria-label="Blog sections">
         <a href="/teaching"><strong>Teaching</strong><span>Practical guides and explainers you can use.</span></a>
         <a href="/find-out"><strong>Find out</strong><span>Follow a question and see where it leads.</span></a>
@@ -685,7 +682,7 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
       <div class="news-card-grid">${supportingStories.map(newsCard).join('')}</div>
     </section>`;
   }).join('');
-  return `${sectionBanner('news', 'News', 'Reporting and context on what’s changing, with sources you can follow.',
+  return `${sectionBanner('news', 'News', 'Follow the latest reports and check the sources behind them.',
     lead ? { published: lead.published_at } : 'Source-linked reporting and context')}
     ${filterNotice}${liveNewsNotice(lead)}${readerPanel(lead)}
     ${unique.length ? `${topicNav}<section class="news-front entrance" id="latest-stories" aria-label="Latest stories">
@@ -885,8 +882,8 @@ export function articleView(article, related, canEdit = false, candidates = [], 
       ${signedIn ? '<button class="button" type="button" data-like-article>Like article</button>' : '<a class="button" href="/account">Sign in to like</a>'}
       <span role="status" data-readership-status></span>
     </div>` : ''}
-    ${article.cover_url ? `<div class="article-cover-block">${cover(article, 'article-cover', true)}${imageCredit(article.cover_credit)}</div>` : ''}
     ${readerPanel(article, true)}
+    ${article.cover_url ? `<div class="article-cover-block">${cover(article, 'article-cover', true)}${imageCredit(article.cover_credit)}</div>` : ''}
     ${articlePlaceContext(article)}
     ${article.sources?.length ? `<details class="evidence-shelf"><summary>Reporting sources (${article.sources.length})</summary>
       ${article.sources.map((source, i) => `<a href="#source-${i + 1}">${i + 1}. ${e(source.title || safeSourceUrl(source.url) || 'Reference')}</a>`).join('')}
