@@ -74,7 +74,7 @@ ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e
 ${coverPreload(preloadCover, 'home-feature-cover')}
 <link rel="stylesheet" href="/styles.css?v=${styleRevision}"><script defer src="/interactions.js?v=${interactionRevision}"></script>
   ${ctx.webVitalsEnabled && seo.indexable ? '<script type="module" src="/vitals.js?v=1"></script>' : ''}
-  ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=yield-atlases-20261216"></script>' : ''}
+  ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=camera-20261218"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -93,6 +93,17 @@ ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</scri
 </header>
 <div class="shell">
   <main id="main" class="main" tabindex="-1">${content}</main>
+  ${!privatePage && !path.startsWith('/account') ? `<button class="ask-launch" type="button" hidden aria-haspopup="dialog" data-ask>✦ Ask OpenBlog</button>
+  <dialog class="ask-reader" aria-labelledby="ask-title" data-reader="${seo.isArticle ? e(path.split('/').pop()) : ''}">
+    <header><h2 id="ask-title">Ask OpenBlog</h2><button type="button" aria-label="Close reader" data-dismiss>×</button></header>
+    <div class="ask-log" role="log" aria-label="Conversation"></div>
+    <form><label for="ask-question">${seo.isArticle ? 'Ask about this article and related coverage' : 'Search published news and blogs'}</label>
+      <textarea id="ask-question" name="question" rows="2" maxlength="500" required placeholder="What changed, and why does it matter?"></textarea>
+      <div><select aria-label="Answer mode" name="mode"><option value="ask">Ask</option><option value="map">Story map</option></select>
+      <button type="submit">Send ↑</button></div>
+      <small>AI answers can be wrong. Questions may go to NVIDIA. Avoid private details.</small>
+    </form>
+  </dialog>` : ''}
   <footer class="footer"><span>OpenBlog</span><div><a href="/topics">Topics</a><a href="/about">About</a><a href="/policy">Editorial policy</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/disclaimer">Disclaimer</a><a href="/contact">Contact</a><a href="/feed.xml">RSS</a><a href="https://naborajs.me/">Naboraj’s website</a></div></footer>
 </div>
 <dialog class="search-dialog" closedby="any" aria-labelledby="search-title">
@@ -840,7 +851,7 @@ function articlePlaceContext(article) {
 }
 
 export function articleView(article, related, canEdit = false, candidates = [], {
-  feedbackSubmitted = false, feedbackEnabled = true, readership, engagementEnabled = false, signedIn = false,
+  latest = [], feedbackSubmitted = false, feedbackEnabled = true, readership, engagementEnabled = false, signedIn = false,
 } = {}) {
   const { bodyHtml, headings } = markdown(article.body, candidates, article.slug, article.sources ?? []);
   const toc = headings.length ? `<nav class="article-nav" data-reading-outline aria-label="Article outline"><h2>On this page</h2>
@@ -850,6 +861,11 @@ export function articleView(article, related, canEdit = false, candidates = [], 
   const authorPath = bylinePath(article.author_name);
   const subjectPath = topicPath(article.section, article.topic);
   return `<div class="article-layout ${isNews ? 'news-reading' : 'blog-reading'}">
+  <nav class="desk-index" aria-label="Latest across OpenBlog">
+    <strong>Latest</strong><div><a href="/news">News</a> · <a href="/blogs">Blogs</a> · <a href="/topics">Topics</a></div>
+    ${latest.filter(item => item.slug !== article.slug).slice(0, 6).map(item =>
+      `<a class="desk-entry" href="${href(item.slug)}"><small>${item.section === 'news' ? 'News' : 'Blog'} · ${e(formatDate(item.published_at, dateFormatter))}</small>${e(item.title)}</a>`).join('')}
+  </nav>
   <article class="article entrance">
     <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Explore</a><span>/</span><a href="/${isNews ? 'news' : 'blogs'}">${isNews ? 'News' : 'Blogs'}</a></nav>
     <header class="article-header"><div class="entry-meta">${time(article.published_at, 'Published')}${article.topic ? `<span>${subjectPath ? `<a href="${e(subjectPath)}">${e(article.topic)}</a>` : e(article.topic)}</span>` : ''}</div>
@@ -876,7 +892,9 @@ export function articleView(article, related, canEdit = false, candidates = [], 
         : `${e(source?.title || 'Source')} (link unavailable)`}</li>`).join('')}</ol></section>` : ''}
     <div class="article-tools"><a href="${href(article.slug)}/markdown">Markdown version</a> <button type="button" class="button" data-copy-link>${icon('link')} Copy link</button>${canEdit ? ` <a class="button" href="/account${href(article.slug)}">Edit article</a>` : ''}</div>
     ${feedbackForm(article.slug, feedbackSubmitted, feedbackEnabled)}
-  </article><aside class="article-aside">${toc}</aside>
+  </article><aside class="article-aside">${toc}
+    ${article.sources?.length ? '<a class="desk-source" href="#article-sources-title">Check sources ↘</a>' : ''}
+  </aside>
   <div id="reading-preview" class="reading-preview" role="tooltip" hidden><strong></strong><p></p></div>
   </div>`;
 }
