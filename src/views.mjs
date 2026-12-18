@@ -1,4 +1,6 @@
 import { Marked, marked } from 'marked';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { defaultTreeAdapter as tree, parseFragment, serialize } from 'parse5';
 import sanitizeHtml from 'sanitize-html';
 import { sections } from './demo.mjs';
@@ -14,6 +16,11 @@ export const escape = (value = '') => String(value ?? '').replace(/[&<>"']/g, (c
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[char]);
 const e = escape;
+// Version public entry assets by their contents so deployments invalidate cached copies.
+const assetRevision = (name) => createHash('sha256')
+  .update(readFileSync(new URL('../public/' + name, import.meta.url))).digest('hex').slice(0, 16);
+const styleRevision = assetRevision('styles.css');
+const interactionRevision = assetRevision('interactions.js');
 const href = (slug) => '/articles/' + encodeURIComponent(slug);
 const dateFormatter = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
 const dateTimeFormatter = new Intl.DateTimeFormat('en', {
@@ -64,7 +71,7 @@ ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/favicon.ico?v=mesh-20261215" type="image/x-icon" sizes="16x16 32x32 48x48 64x64"><link rel="icon" href="/mark.svg?v=mesh-20261215" type="image/svg+xml"><script>${themeInitScript}</script>
 ${coverPreload(preloadCover, 'home-feature-cover')}
-<link rel="stylesheet" href="/styles.css?v=sparse-grid-20261218"><script defer src="/interactions.js?v=compact-previews-20261216"></script>
+<link rel="stylesheet" href="/styles.css?v=${styleRevision}"><script defer src="/interactions.js?v=${interactionRevision}"></script>
   ${ctx.webVitalsEnabled && seo.indexable ? '<script type="module" src="/vitals.js?v=1"></script>' : ''}
   ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=yield-atlases-20261216"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
