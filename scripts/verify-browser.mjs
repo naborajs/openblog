@@ -19,6 +19,14 @@ async function loadImage(image) {
   assert(await image.evaluate((element) => element.naturalWidth > 0), 'image should load');
 }
 
+async function assertBannerCopy(page) {
+  const descriptions = page.locator('.section-banner-description');
+  for (const description of await descriptions.all()) {
+    assert.equal(await description.evaluate((element) => getComputedStyle(element).color), 'rgb(255, 255, 255)',
+      'banner descriptions stay white over dark photographs in both themes');
+  }
+}
+
 try {
   for (const [name, width, height] of [['desktop', 1440, 1000], ['tablet', 820, 1180], ['mobile', 390, 844]]) {
       const context = await browser.newContext({
@@ -246,19 +254,23 @@ try {
       assert.equal(await sectionDisclosure.evaluate((details) => details.open), false, 'dropdown should close by touch');
     }
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await assertBannerCopy(page);
     await capture('blogs');
     assert.equal((await navigate(url + '/teaching')).status(), 200);
     assert.equal(await page.locator('h1').textContent(), 'Teaching');
     assert.equal(await page.locator('.editorial-banner').count(), 1);
+    await assertBannerCopy(page);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await capture('teaching');
     assert.equal((await navigate(url + '/find-out')).status(), 200);
     assert.equal(await page.locator('h1').textContent(), 'Find out');
     assert.equal(await page.locator('.editorial-banner').count(), 1);
+    await assertBannerCopy(page);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await capture('find-out');
     await page.locator('.top-links').getByRole('link', { name: 'News', exact: true }).click();
     await page.waitForURL('**/news');
+    await assertBannerCopy(page);
     await page.locator('.news-feature').waitFor();
     assert.equal(await page.locator('.news-headlines .news-brief').count(), 2);
     assert.equal(await page.locator('.news-topic-nav a').first().getAttribute('href'), '#latest-stories');
