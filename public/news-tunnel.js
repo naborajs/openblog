@@ -32,7 +32,6 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const clock = dialog.querySelector('[data-tunnel-clock]');
   let unmountClock;
-  let startClock;
   let renderer = null;
   let ctx = null;
   let webglDisabled = false;
@@ -334,8 +333,6 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     const finish = closing ? clamp((elapsed - closing) / revealTime) : 0;
     const zoom = ease(finish);
     const progress = clamp(elapsed / introTime);
-    // The clock is tiny at the start. Initialize its renderer as it comes into view.
-    if (progress >= .45) startClock?.();
     if (renderer && !fullFlight) {
       renderer.render({ progress, zoom });
     } else if (ctx) {
@@ -343,7 +340,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     }
     const approach = fullFlight ? zoom : ease(progress + finish * .35);
     if (clock) {
-      clock.style.scale = String(.055 + approach * .29);
+      clock.style.scale = String(.14 + approach * .28);
       clock.style.opacity = String(1 - ease((finish - .25) / .55));
     }
     dialog.style.opacity = String(1 - ease((finish - .68) / .32));
@@ -380,6 +377,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     if (auto && navigator.connection?.saveData) return;
     if (auto && (scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]'))) return;
     running = true;
+    const clockModule = import('./tunnel-clock.js?v=native-lens-recovery-20261215').catch(() => null);
     const version = ++flightVersion;
     storyKeys = new Set();
     coverKeys = new Set();
@@ -403,7 +401,6 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
       }
     }
     if (!activeStories.length) { running = false; return; }
-    const clockModule = import('./tunnel-clock.js?v=native-lens-recovery-20261215').catch(() => null);
     await prepareFlight(activeStories.slice(0, deckLimit), !fullArchive && !webglDisabled);
     await warmFrame(fullArchive ? 24 : introSoftTarget(deckLimit), deckLimit);
     // Freeze the intro deck before playback so a late decode cannot move or repeat a tile.
@@ -416,22 +413,20 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
       clearTextures();
       return;
     }
-    const playback = activeStories;
-    let clockRequested = false;
-    startClock = () => {
-      if (clockRequested) return;
-      clockRequested = true;
-      clockModule.then((module) => {
-        if (dialog.open && playback === activeStories) unmountClock = module?.mountClock(clock);
-      });
-    };
+    const clockRenderer = await clockModule;
+    if (version !== flightVersion || !running) return;
     introPhotos = fullArchive ? [] : decoded;
     if (clock) {
-      clock.style.scale = '.055';
+      clock.style.scale = '.14';
       clock.style.opacity = '1';
     }
     returnFocus = auto ? null : fullArchive ? archive : replay;
     dialog.style.opacity = '1';
+    // Mount before the first tunnel paint, including replays.
+    if (clock && clockRenderer) {
+      try { unmountClock = clockRenderer.mountClock(clock); }
+      catch { clock.replaceChildren(); }
+    }
     dialog.showModal();
     fit();
     last = elapsed = distance = closing = 0;
@@ -457,7 +452,6 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     running = false;
     unmountClock?.();
     unmountClock = undefined;
-    startClock = undefined;
     renderer?.dispose();
     clearTextures();
     introPhotos = [];
