@@ -2615,6 +2615,10 @@ test('article exports expose sourced context, credits and discoverable alternate
   assert.match(output, /Paris, France/);
   assert.match(output, /Location source/);
   assert.match(output, /Photographer/);
+  assert.ok(output.includes('![A city skyline](<https://blog.example/media/cover.jpg>)'));
+  for (const cover_url of ['javascript:alert(1)', 'https://user:pass@example.org/cover.jpg', 'http://example.org/cover.jpg']) {
+    assert.doesNotMatch(articleMarkdown({ ...article, cover_url }, canonical), /!\[/);
+  }
   assert.match(output, /https:\/\/blog.example\/api\/v1\/articles\/context-story\/connections/);
   const html = layout({ origin: 'https://blog.example' }, {
     title: 'A story', description: 'Summary', path: '/articles/context-story',
