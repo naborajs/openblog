@@ -317,7 +317,7 @@ function sectionBanner(key, title, subtitle, meta = '') {
   return `<section class="section-banner section-banner-${e(key)}" data-section-visual="${e(key)}" aria-labelledby="${e(titleId)}">
     <img class="section-banner-photo" src="/images/sections/${e(visual.bannerAsset)}-640.webp" srcset="/images/sections/${e(visual.bannerAsset)}-640.webp 640w, /images/sections/${e(visual.bannerAsset)}-1200.webp 1200w" sizes="(max-width: 45rem) 100vw, 68rem" alt="${e(visual.bannerAlt)}" width="1200" height="675" loading="eager" fetchpriority="high" decoding="async">
     <div class="section-banner-shade" aria-hidden="true"></div>
-    <div class="section-banner-copy"><p class="eyebrow">${e(visual.eyebrow)}</p><h1 id="${e(titleId)}">${e(title)}</h1><p class="section-banner-description">${e(subtitle)}</p>
+    <div class="section-banner-copy"><p class="eyebrow">${e(visual.caption)}</p><h1 id="${e(titleId)}">${e(title)}</h1><p class="section-banner-description">${e(subtitle)}</p>
       ${meta ? `<p class="section-banner-meta">${typeof meta === 'object' ? `Latest report · ${time(meta.published)}` : e(meta)}</p>` : ''}</div>
     <small class="artwork-note">Illustrative category artwork · AI-generated</small>
   </section>`;
