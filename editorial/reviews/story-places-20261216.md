@@ -7,26 +7,16 @@ article and source before applying a patch through the authorized workflow.
 
 Article: `severe-thunderstorm-brings-flash-flooding-and-power-outages-across-sydney-8331717c71`
 
-The [NSW SES report](https://www.ses.nsw.gov.au/news/nsw-ses-responds-flash-flooding-across-sydney)
-describes flooding across Sydney and identifies several affected suburbs.
-[GeoNames](https://www.geonames.org/2147714) identifies Sydney, New South Wales,
-Australia, at -33.86785, 151.20732. This is a city reference point, not the extent
-of the flooding. A different Sydney exists in Canada.
+Hold the [location proposal](../proposals/sydney-storm-locations.json).
+The [dated NSW SES republication](https://www.miragenews.com/nsw-ses-responds-to-flash-flooding-across-sydney-1627935/)
+is from 27 February 2026. It cannot establish flooding during the December
+storm. An earlier review incorrectly treated it as matching evidence.
 
-Proposed location record
-
-```json
-{
-  "name": "Sydney",
-  "region": "New South Wales",
-  "country": "Australia",
-  "context": "NSW SES reports flash flooding across parts of Sydney, including several southwestern suburbs. The marker identifies the city, not the full affected area.",
-  "latitude": -33.86785,
-  "longitude": 151.20732,
-  "source_url": "https://www.ses.nsw.gov.au/news/nsw-ses-responds-flash-flooding-across-sydney",
-  "verified": true
-}
-```
+The Nine report was only available as a search excerpt. The
+[Sydney reference point](https://www.geonames.org/2147714) identifies the city,
+not the storm footprint. Review the full report and the dated evidence in the
+[Sydney correction](sydney-storm-20261216.md) before approving a location.
+Add the relevant sources through the authorized editor workflow first.
 
 ## Kyiv reporting
 
