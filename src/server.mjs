@@ -582,7 +582,8 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const key = path.slice('/tunnel-cover/'.length);
         const data = await tunnelThumbnail(key, mediaDirectory, () => rateLimit(request, 'tunnel-cover-render', 160));
         if (!data) return send(res, 404, 'text/plain; charset=utf-8', 'Cover unavailable.');
-        res.setHeader('Cache-Control', 'public, max-age=86400');
+        const immutable = /^(?:commons-)?[a-f0-9]{64}-cover\.(?:jpe?g|png|webp)$/i.test(key);
+        res.setHeader('Cache-Control', immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=86400');
         res.setHeader('Content-Length', data.length);
         return send(res, 200, 'image/webp', method === 'HEAD' ? undefined : data);
       }
