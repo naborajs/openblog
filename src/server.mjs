@@ -22,6 +22,7 @@ import { buildAgentIndex } from './agent-index.mjs';
 import { sitemapIndex, sitemapPlan, sitemapShardSize, sitemapUrlSet } from './sitemaps.mjs';
 import { coverShareImage, coverVariantImage, tunnelThumbnail } from './tunnel-thumbnails.mjs';
 import { hasVerifiedTunnelPhoto } from '../public/tunnel-photo-rights.js';
+import { readerAnswer } from './reader.mjs';
 import { accountPage, agentGuide, articleView, blogIndex, draftPage, escape, feedbackForm, home, layout, listing, markdown, newsIndex, notFoundPage, plainPage, registerPage, topicDirectory, verifiedLocations } from './views.mjs';
 
 const publication = 'OpenBlog';
@@ -202,6 +203,8 @@ function articleSchema(origin, article) {
     ...(author ? { author } : {}),
     publisher: { '@type': 'Organization', name: publication, url: origin },
     articleSection: sections[article.section].title,
+    isAccessibleForFree: true,
+    ...(article.topic ? { about: { '@type': 'Thing', name: article.topic } } : {}),
     ...(article.cover_url ? { image: articleShareImages(origin, article.cover_url) } : {}),
     ...(citations.length ? { citation: citations } : {}),
     ...(locations.length ? { contentLocation: locations.map((location) => {
@@ -259,6 +262,7 @@ function information(path, contactEmail, feedbackSubmitted = false, feedbackEnab
       `<h2>Reading</h2><p>You can read public articles without an account. The website remembers your color theme on your device. Server access logs may record details such as IP addresses and request paths to operate and protect the service.</p>
       <h2>Views and likes</h2><p>We use an address-derived daily token to estimate unique views of articles. Raw IP addresses are not saved in the readership table. Likes are tied to signed-in account IDs so each reader counts once per article. We display totals and use aggregate activity to rank stories.</p>
       <h2>Page performance</h2><p>When performance measurement is enabled, public pages send loading, responsiveness, and layout stability measurements to OpenBlog. We store daily counts in ranges by page type and device size. The measurement table does not contain URLs, IP addresses, cookies, or visitor identifiers. We respect browser Global Privacy Control and Do Not Track signals.</p>
+      <h2>Ask OpenBlog</h2><p>When you submit a question, we search published coverage. When AI is enabled, NVIDIA receives your question and public article excerpts to generate an answer. Avoid including personal information. Check cited stories before relying on an answer.</p>
       <h2>Reader reports</h2><p>If you submit a correction or issue report, we store its category, message, and related article slug (if supplied) in OpenBlog’s editorial database so an editor can investigate. The form does not ask for your name or email, does not publish reports, and does not store your IP address in the report record. Avoid including private or sensitive information. Reports are kept for editorial review and removed when no longer needed.</p>
       <h2>Accounts and drafts</h2><p>Supabase Auth handles your sign-in email and credentials. OpenBlog stores a user ID, your public byline, your role, and the drafts and posts you create. Session cookies keep you signed in. Agent key secrets are shown once and stored as hashes.</p>
       <h2>Images and video</h2><p>OpenBlog cover photographs are fetched by the server from Wikimedia Commons and then served from OpenBlog. Opening a linked source page or externally hosted video sends an ordinary request to that provider.</p>
@@ -525,11 +529,39 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         res.setHeader('Allow', 'GET, HEAD, POST, PATCH');
         throw new RequestError(405, 'Method not allowed.');
       }
+      if (path === '/api/v1/reader') {
+        res.setHeader('Cache-Control', 'private, no-store');
+        if (method !== 'POST') throw new RequestError(405, 'Use POST.');
+        if (request.headers.origin !== origin) throw new RequestError(403, 'Ask from OpenBlog.');
+        rateLimit(request, 'reader', 6);
+        const input = await readBody(request, 'application/json', 4096);
+        if (typeof input?.question !== 'string' || !input.question.trim() || input.question.length > 500 ||
+            !['ask', 'map'].includes(input.mode) ||
+            (input.slug !== undefined && (typeof input.slug !== 'string' || !isSlug(input.slug)))) {
+          throw new RequestError(400, 'Invalid reader question.');
+        }
+        rateLimit(request, 'reader-global', 30, 'all');
+        return json(res, 200, await readerAnswer(store, input));
+      }
       if (ctx.webVitalsEnabled && (method === 'GET' || method === 'HEAD') && path === '/vendor/web-vitals.js') {
         const module = await readFile(new URL(import.meta.resolve('web-vitals')));
         res.setHeader('Cache-Control', 'public, max-age=86400');
         res.setHeader('Content-Length', module.length);
         return send(res, 200, 'text/javascript; charset=utf-8', method === 'HEAD' ? undefined : module);
+      }
+      if (path === '/api/v1/reader') {
+        res.setHeader('Cache-Control', 'private, no-store');
+        if (method !== 'POST') throw new RequestError(405, 'Use POST.');
+        if (request.headers.origin !== origin) throw new RequestError(403, 'Ask from OpenBlog.');
+        rateLimit(request, 'reader', 6);
+        const input = await readBody(request, 'application/json', 4096);
+        if (typeof input?.question !== 'string' || !input.question.trim() || input.question.length > 500 ||
+            !['ask', 'map'].includes(input.mode) ||
+            (input.slug !== undefined && (typeof input.slug !== 'string' || !isSlug(input.slug)))) {
+          throw new RequestError(400, 'Invalid reader question.');
+        }
+        rateLimit(request, 'reader-global', 30, 'all');
+        return json(res, 200, await readerAnswer(store, input));
       }
       if (ctx.webVitalsEnabled && method === 'POST' && path === '/vitals') {
         if (request.headers.origin !== origin) throw new RequestError(403, 'Send measurements from OpenBlog.');
@@ -1092,14 +1124,15 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         }
         const canEdit = ctx.user && (await store.membership(ctx.user).catch(() => null))?.role === 'editor';
         if (ctx.user || request.headers.cookie) res.setHeader('Cache-Control', 'private, no-store');
-        const [related, candidates, readership] = await Promise.all([
+        const [related, candidates, readership, latest] = await Promise.all([
           store.related(article).catch(() => []), store.connectionCandidates(article).catch(() => []),
           store.readership(article.slug).catch(() => null),
+          store.articles({ limit: 7 }).catch(() => []),
         ]);
         return html({
           title: article.title, description: article.summary, path: '/articles/' + article.slug, active: article.section === 'news' ? 'news' : 'blogs',
           image: article.cover_url, imageAlt: article.cover_alt, schema: articleSchema(origin, article), content: articleView(article, related, canEdit, candidates,
-            { feedbackSubmitted: url.searchParams.get('feedback') === 'sent', feedbackEnabled: !store.demo, readership,
+            { latest, feedbackSubmitted: url.searchParams.get('feedback') === 'sent', feedbackEnabled: !store.demo, readership,
               engagementEnabled: !store.demo, signedIn: Boolean(ctx.user) }),
         });
       }
