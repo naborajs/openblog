@@ -36,7 +36,9 @@ export function editorialSourceText(html) {
   return parts.join(' ').replace(/\s+/gu, ' ').trim();
 }
 
-export async function researchStoryPlaces(article, lines, { load = fetchSourceHtml } = {}) {
+export async function researchStoryPlaces(article, lines, {
+  load = (url) => fetchSourceHtml(url, { maxRedirects: 3 }),
+} = {}) {
   if (article?.section !== 'news' || !Array.isArray(article.sources) || article.sources.length > 12) {
     throw new Error('Provide a news article with at most 12 sources.');
   }
