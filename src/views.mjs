@@ -509,7 +509,8 @@ function exploreShelf(articles, section, description) {
   if (!sectionStories.length) return '';
   return `<section class="explore-shelf home-blog-library reveal" id="explore-${section}" aria-labelledby="explore-${section}-title">
     <div class="section-head"><div><h2 id="explore-${section}-title">${e(sections[section].title)}</h2><p>${e(description)}</p></div><a href="/${section}">View all <span aria-hidden="true">↗</span></a></div>
-    ${featured ? editorialBanner(featured, { kicker: `Featured in ${sections[section].title}`, action: 'Read this guide' }) : ''}
+    ${readerPrompts(featured || articles[0])}
+  ${featured ? editorialBanner(featured, { kicker: `Featured in ${sections[section].title}`, action: 'Read this guide' }) : ''}
     <div class="story-grid">${stories.map(card).join('')}</div>
   </section>`;
 }
@@ -543,6 +544,15 @@ function liveNewsNotice(latest) {
     <p role="status"><strong>New report</strong> <span data-live-headline></span></p>
     <a data-live-story>Read report</a><a href="/news">See latest news</a>
   </aside>`;
+}
+
+function readerPrompts(story) {
+  if (!story) return '';
+  return `<div class="reader-prompts" data-prompt-story="${e(story.slug)}" hidden>
+    <strong>Explore the lead</strong>
+    <button type="button" data-prompt="ask">What matters here?</button>
+    <button type="button" data-prompt="map">Trace the story ↗</button>
+  </div>`;
 }
 
 export function home(blogs, news, related = [], trending = []) {
@@ -582,7 +592,7 @@ export function home(blogs, news, related = [], trending = []) {
     <div class="explore-content">
     <section class="home-newsroom" id="newsroom" aria-labelledby="home-newsroom-title">
       <div class="section-head home-section-heading"><h1 id="home-newsroom-title">Latest news</h1><a href="/news">All news <span aria-hidden="true">↗</span></a></div>
-      ${liveNewsNotice(leadNews)}
+      ${liveNewsNotice(leadNews)}${readerPrompts(leadNews)}
       <div class="home-news-layout">
         ${leadNews ? homeFeatureCard(leadNews, 'Latest report', 'home-feature-news', 'Read the report') : '<article class="home-feature-empty"><h3>News stories are on the way</h3><p>Published reports will appear here with their sources and image credits.</p><a href="/news">Visit News</a></article>'}
         <aside class="home-latest-rail" aria-labelledby="home-latest-title"><div class="home-rail-heading"><div><h3 id="home-latest-title">Latest updates</h3>${leadNews ? time(leadNews.published_at, 'Updated') : ''}</div>
@@ -618,6 +628,7 @@ export function blogIndex(articles, pagination, { popular = [], liked = [] } = {
         <a href="/find-out"><strong>Find out</strong><span>Follow a question and see where it leads.</span></a>
         <a href="/news"><strong>News</strong><span>Read reporting with sources and context.</span></a>
       </nav></details></header>
+  ${readerPrompts(featured || articles[0])}
   ${featured ? editorialBanner(featured, { kicker: 'Featured reading', action: 'Read this article', eager: true }) : ''}
     ${articles.length && (popular.length || liked.length) ? `<nav class="blog-index-nav" aria-label="Browse blog collections">
       <a href="#recent-blogs">Recent</a>${popular.length ? '<a href="#popular-blogs">Popular</a>' : ''}${liked.length ? '<a href="#most-liked-blogs">Most liked</a>' : ''}
@@ -673,13 +684,14 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
     const supportingStories = featured ? stories.filter((article) => article.slug !== featured.slug) : stories;
     return `<section class="news-topic-shelf" id="${e(topicIds.get(topic))}" aria-labelledby="${e(topicIds.get(topic))}-title">
       <div class="section-head"><h2 id="${e(topicIds.get(topic))}-title">${e(topic)}</h2><span>${stories.length} ${stories.length === 1 ? 'story' : 'stories'}</span></div>
-      ${featured ? editorialBanner(featured, { kicker: `Featured report · ${topic}`, action: 'Read report', headingTag: 'h3' }) : ''}
+      ${readerPrompts(featured || articles[0])}
+  ${featured ? editorialBanner(featured, { kicker: `Featured report · ${topic}`, action: 'Read report', headingTag: 'h3' }) : ''}
       <div class="news-card-grid">${supportingStories.map(newsCard).join('')}</div>
     </section>`;
   }).join('');
   return `${sectionBanner('news', 'News', 'Reporting and context on what’s changing, with sources you can follow.',
     lead ? { published: lead.published_at } : 'Source-linked reporting and context')}
-    ${filterNotice}${liveNewsNotice(lead)}
+    ${filterNotice}${liveNewsNotice(lead)}${readerPrompts(lead)}
     ${unique.length ? `${topicNav}<section class="news-front entrance" id="latest-stories" aria-label="Latest stories">
       <article class="news-feature"><a class="news-feature-link" href="${href(lead.slug)}">
         ${cover(lead, 'news-cover', true)}
@@ -879,6 +891,9 @@ export function articleView(article, related, canEdit = false, candidates = [], 
     </div>` : ''}
     ${article.cover_url ? `<div class="article-cover-block">${cover(article, 'article-cover', true)}${imageCredit(article.cover_credit)}</div>` : ''}
     ${articlePlaceContext(article)}
+    ${article.sources?.length ? `<details class="evidence-shelf"><summary>Reporting sources (${article.sources.length})</summary>
+      ${article.sources.map((source, i) => `<a href="#source-${i + 1}">${i + 1}. ${e(source.title || safeSourceUrl(source.url) || 'Reference')}</a>`).join('')}
+    </details>` : ''}
     ${toc ? `<div class="mobile-toc">${toc}</div>` : ''}
     <div class="prose">${bodyHtml}</div>
     ${article.video_url ? `<section class="article-media"><h2>Watch the explanation</h2>
