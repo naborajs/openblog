@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compareSourceDates, fetchSourceHtml, publicationDates, reviewNewsDates } from '../scripts/review-news-dates.mjs';
 
+test('rejects impossible publication dates and orders evidence by instant', () => {
+  assert.deepEqual(publicationDates(
+    '<meta property="article:published_time" content="2026-02-30">' +
+    '<meta property="article:published_time" content="2026-12-15T24:00:00Z">' +
+    '<meta property="article:published_time" content="2024-02-29T12:00:00Z">'
+  ), ['2024-02-29T12:00:00.000Z']);
+  assert.equal(compareSourceDates('2026-12-16', ['2026-02-30']).state, 'unknown');
+  assert.equal(compareSourceDates('2026-12-16', ['2026-12-15', '2026-02-27']).state, 'ambiguous');
+  assert.equal(compareSourceDates('2026-12-16', ['2026-12-15T13:00:00+02:00', '2026-12-15T12:00:00Z']).ageDays, 0);
+});
+
 test('extracts publication metadata without confusing modifications or page timestamps', () => {
   const html = `<meta property="article:modified_time" content="2026-12-15T10:00:00Z">
     <meta property="article:published_time" content="2026-02-27T10:00:00Z">
