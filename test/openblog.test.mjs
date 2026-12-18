@@ -2647,3 +2647,14 @@ test('discovery failures leave home and blog feeds available', async (t) => {
   assert.equal(blogResponse.status, 200);
   assert.match(await blogResponse.text(), /available-guide/);
 });
+
+test('rendered asset revisions track the served file contents', async () => {
+  const html = layout({ origin: 'https://blog.example' }, {
+    title: 'Test', description: 'Test page', path: '/', content: '<p>Test</p>',
+  });
+  for (const asset of ['styles.css', 'interactions.js']) {
+    const bytes = await readFile(new URL('../public/' + asset, import.meta.url));
+    const revision = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+    assert(html.includes('/' + asset + '?v=' + revision));
+  }
+});
