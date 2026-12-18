@@ -863,6 +863,7 @@ test('the homepage lead image is eager and uses responsive first-party cover var
   });
   assert.match(page, /class="cover home-feature-cover"><img[^>]*loading="eager" fetchpriority="high"/);
   assert.match(page, /news-globe\.js\?v=verified-photo-rights-20261213/);
+  assert.match(page, /href="\/articles\/lead-news" data-slug="lead-news"/);
   assert.match(page, /openblog-earth-hero\.webp[^>]*loading="lazy" decoding="async"/);
   assert.doesNotMatch(page, /openblog-earth-hero\.webp[^>]*fetchpriority="high"/);
   assert.match(page, new RegExp(`srcset="\\/cover-variant\\/360\\/${hash}-cover\\.jpg 360w, \\/cover-variant\\/720\\/${hash}-cover\\.jpg 720w, \\/cover-variant\\/1200\\/${hash}-cover\\.jpg 1200w"`));
