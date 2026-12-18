@@ -199,6 +199,8 @@ describeTheme();
 
 const reader = document.querySelector('[data-reader]');
 if (reader && reader.showModal) {
+  let previous;
+  let lastSlug;
   const launch = document.querySelector('[data-ask]');
   const form = reader.querySelector('form');
   const log = reader.querySelector('.ask-log');
@@ -233,7 +235,7 @@ if (reader && reader.showModal) {
     try {
       const response = await fetch('/api/v1/reader', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, mode, slug: reader.dataset.reader || undefined }),
+        body: JSON.stringify({ question, mode, previous, slug: reader.dataset.reader || lastSlug }),
         signal: AbortSignal.timeout(40000),
       });
       if (!response.ok) {
@@ -241,6 +243,8 @@ if (reader && reader.showModal) {
         return;
       }
       const { answer, references } = await response.json();
+      previous = question;
+      lastSlug = references[0]?.slug;
       status.textContent = answer || (references.length ? 'AI summary unavailable. Read the matching articles below.' : 'No matching coverage. Try a topic or name.');
       const entries = references.map((item, index) => ({ ...item, number: index + 1 }));
       if (mode === 'map') entries.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
@@ -249,6 +253,13 @@ if (reader && reader.showModal) {
         step.open = mode === 'map';
         add(step, 'summary', '[' + item.number + '] ' + item.title);
         add(step, 'small', new Date(item.date).toLocaleDateString(undefined, { dateStyle: 'medium' }));
+        if (item.cover) {
+          const image = add(step, 'img');
+          image.alt = '';
+          image.loading = 'lazy';
+          image.width = 128;
+          image.src = item.cover;
+        }
         add(step, 'p', item.summary);
         add(step, 'a', 'Read article ↗').href = '/articles/' + encodeURIComponent(item.slug);
       }
