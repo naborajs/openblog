@@ -1366,3 +1366,14 @@ html { scroll-behavior: auto; }
 @media(prefers-color-scheme:dark) {
   :root:not([data-theme]) { --bg:#101716; --surface:#17211f; --subtle:#202e2b; --ink:#edf4ef; --muted:#acbfb8; --muted-strong:#c9dad3; --line:#31423e; --accent:#7edbc0; --accent-bg:#183b32; --accent-hover:#a5efd9; --accent-ink:#0a221b; --red:#ff9279 }
 }
+
+.agent-guide-summary { align-self:stretch; align-content:center }
+@media(max-width:45rem) {
+  .agent-guide-hero { grid-template-columns:minmax(0,1fr) }
+  .ask-reader form small { line-height:1.35 }
+}
+@media(max-width:23rem) {
+  .ask-reader label svg { display:none }
+  .ask-reader form { gap:.4rem; padding:.65rem }
+  .ask-reader .ask-actions select { width:5rem }
+}
