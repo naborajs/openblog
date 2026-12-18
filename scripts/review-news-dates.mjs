@@ -64,7 +64,8 @@ export function compareSourceDates(articleDate, dates, thresholdDays = 30) {
   return { state: ageDays > thresholdDays ? 'older-source-review' : ageDays < -1 ? 'later-source-review' : 'within-window', ageDays, dates };
 }
 
-export async function fetchSourceHtml(value, { resolveHost = lookup, send = request } = {}) {
+export async function fetchSourceHtml(value, { resolveHost = lookup, send = request, maxRedirects = 0 } = {}) {
+  if (!Number.isInteger(maxRedirects) || maxRedirects < 0 || maxRedirects > 3) throw new Error('Invalid redirect limit.');
   const url = sourceUrl(value);
   if (!url) throw new Error('Blocked source URL.');
   let timer;
@@ -79,7 +80,7 @@ export async function fetchSourceHtml(value, { resolveHost = lookup, send = requ
     throw new Error('Blocked source address.');
   }
   const address = addresses[0];
-  return new Promise((resolve, reject) => {
+  const result = await new Promise((resolve, reject) => {
     const req = send(url, { agent: false, signal: AbortSignal.timeout(10000), maxHeaderSize: 16384,
       headers: { Accept: 'text/html', 'User-Agent': 'OpenBlog-Editorial-Audit/1.0' },
       lookup(_host, options, callback) {
@@ -87,6 +88,10 @@ export async function fetchSourceHtml(value, { resolveHost = lookup, send = requ
         else callback(null, address.address, address.family);
       },
     }, (res) => {
+      if (maxRedirects && [301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+        const location = res.headers.location;
+        res.destroy(); resolve({ location }); return;
+      }
       if (res.statusCode !== 200 || !String(res.headers['content-type'] ?? '').toLowerCase().includes('text/html')) {
         res.destroy(); reject(new Error('Source unavailable or not HTML.')); return;
       }
@@ -103,6 +108,13 @@ export async function fetchSourceHtml(value, { resolveHost = lookup, send = requ
     req.on('error', reject);
     req.end();
   });
+  if (typeof result === 'string') return result;
+  let target;
+  try { target = sourceUrl(new URL(result.location, url).href); } catch { /* Block invalid redirects. */ }
+  const host = (name) => name.replace(/^www\./i, '').toLowerCase();
+  if (!target || host(target.hostname) !== host(url.hostname)) throw new Error('Blocked source redirect.');
+  // Resolve and validate the next destination independently before making a request.
+  return fetchSourceHtml(target.href, { resolveHost, send, maxRedirects: maxRedirects - 1 });
 }
 
 export async function reviewNewsDates(article, { load = fetchSourceHtml } = {}) {
