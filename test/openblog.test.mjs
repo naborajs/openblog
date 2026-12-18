@@ -2026,6 +2026,7 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const tile = await fetch(base + `/tunnel-cover/${imageDigest}-cover.webp`);
     assert.equal(tile.status, 200);
     assert.equal(tile.headers.get('content-type'), 'image/webp');
+    assert.equal(tile.headers.get('cache-control'), 'public, max-age=31536000, immutable');
     assert((await tile.arrayBuffer()).byteLength < imageBytes.length);
     for (const width of [360, 720, 1200]) {
       const variant = await fetch(base + `/cover-variant/${width}/${imageDigest}-cover.webp`);
