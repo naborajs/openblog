@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { placeReviewReason, reviewStoryPlaces } from '../scripts/review-story-places.mjs';
 import { prepareStoryPlacePatch } from '../scripts/prepare-story-place.mjs';
 import { parseGeoNamesLine, suggestStoryPlaces } from '../scripts/suggest-story-places.mjs';
+import { editorialSourceText, researchStoryPlaces } from '../scripts/research-story-places.mjs';
 
 const source = 'https://example.org/report';
 const location = { name: 'Paris', country: 'France', context: 'The event took place in Paris.',
@@ -50,6 +51,25 @@ test('country and administrative region suggestions retain their feature codes',
     [adminRow('1', 'France', 'PCLI'), adminRow('2', 'Normandy', 'ADM1'), adminRow('3', 'France', 'AREA')]);
   assert.deepEqual(result.matches.map(({ candidates }) => candidates[0].featureCode), ['PCLI', 'ADM1']);
   assert.equal(parseGeoNamesLine(adminRow('3', 'France', 'AREA')), null);
+});
+
+test('source research extracts editorial evidence and keeps failed sources for review', async () => {
+  const html = '<nav>London</nav><main><article><h1>Paris summit</h1><p>Delegates met in Paris.</p>' +
+    '<script>London</script><aside>London</aside></article></main><footer>London</footer>';
+  assert.match(editorialSourceText(html), /Delegates met in Paris/);
+  assert.doesNotMatch(editorialSourceText(html), /London/);
+  assert.equal(editorialSourceText('<div>No editorial landmark</div>'), '');
+  const calls = [];
+  const article = { slug: 'summit', section: 'news', title: 'Paris summit', sources: [
+    { url: source }, { url: 'https://example.org/unavailable' }, { url: 'http://127.0.0.1/' }, { url: source },
+  ] };
+  const result = await researchStoryPlaces(article, [geonamesRow('1', 'Paris', 'FR'), geonamesRow('2', 'London', 'GB')], {
+    load: async (url) => { calls.push(url); if (url !== source) throw new Error('Unavailable'); return html; },
+  });
+  assert.deepEqual(calls, [source, 'https://example.org/unavailable']);
+  assert.deepEqual(result.observations.map(({ state }) => state), ['read', 'unavailable', 'blocked', 'duplicate']);
+  assert.equal(result.matches[0].candidates[0].name, 'Paris');
+  assert.equal(result.matches[0].candidates[0].verified, undefined);
 });
 
 test('place patches preserve existing records and require article evidence', () => {
