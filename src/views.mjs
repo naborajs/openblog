@@ -21,6 +21,7 @@ const assetRevision = (name) => createHash('sha256')
   .update(readFileSync(new URL('../public/' + name, import.meta.url))).digest('hex').slice(0, 16);
 const styleRevision = assetRevision('styles.css');
 const interactionRevision = assetRevision('interactions.js');
+const markRevision = assetRevision('mark.svg');
 const href = (slug) => '/articles/' + encodeURIComponent(slug);
 const dateFormatter = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
 const dateTimeFormatter = new Intl.DateTimeFormat('en', {
@@ -42,7 +43,7 @@ const iconPaths = {
 function icon(name) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="icon">${iconPaths[name]}</svg>`;
 }
-const brand = '<a class="brand" href="/"><img class="brand-mark" src="/mark.svg?v=mesh-20261215" width="40" height="40" alt=""><span>OpenBlog</span></a>';
+const brand = `<a class="brand" href="/"><img class="brand-mark" src="/mark.svg?v=${markRevision}" width="40" height="40" alt=""><span>OpenBlog</span></a>`;
 
 function navigation(active) {
   return [['home', 'Explore', '/'], ['news', 'News', '/news'], ['blogs', 'Blog', '/blogs'], ['api', 'Connective AI agent', '/api']].map(([key, label, path]) =>
@@ -69,7 +70,7 @@ ${seo.isArticle ? `<link rel="alternate" type="text/markdown" title="Article Mar
 ${seo.displayImage ? `<meta property="og:image" content="${e(seo.displayImage)}">` : ''}
 ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e(seo.imageAlt)}">` : ''}
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
-<link rel="icon" href="/favicon.ico?v=mesh-20261215" type="image/x-icon" sizes="16x16 32x32 48x48 64x64"><link rel="icon" href="/mark.svg?v=mesh-20261215" type="image/svg+xml"><script>${themeInitScript}</script>
+<link rel="icon" href="/favicon.ico?v=${markRevision}" type="image/x-icon" sizes="16x16 32x32 48x48 64x64"><link rel="icon" href="/mark.svg?v=${markRevision}" type="image/svg+xml"><script>${themeInitScript}</script>
 ${coverPreload(preloadCover, 'home-feature-cover')}
 <link rel="stylesheet" href="/styles.css?v=${styleRevision}"><script defer src="/interactions.js?v=${interactionRevision}"></script>
   ${ctx.webVitalsEnabled && seo.indexable ? '<script type="module" src="/vitals.js?v=1"></script>' : ''}
