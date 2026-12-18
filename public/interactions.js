@@ -183,7 +183,9 @@ theme?.addEventListener('click', () => {
   if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const applyIfSkipped = () => { if (currentTheme() !== next) update(); };
     try {
+      root.dataset.themeSwap = '';
       const transition = document.startViewTransition(update);
+      transition.finished.then(() => delete root.dataset.themeSwap, () => delete root.dataset.themeSwap);
       transition.ready.catch(applyIfSkipped);
       transition.updateCallbackDone.catch(applyIfSkipped);
       transition.finished.catch(applyIfSkipped);
@@ -194,6 +196,70 @@ theme?.addEventListener('click', () => {
 });
 darkPreference.addEventListener('change', describeTheme);
 describeTheme();
+
+const reader = document.querySelector('[data-reader]');
+if (reader && reader.showModal) {
+  const launch = document.querySelector('[data-ask]');
+  const form = reader.querySelector('form');
+  const log = reader.querySelector('.ask-log');
+  const field = form.elements.question;
+  const submit = form.querySelector('button');
+  const add = (parent, tag, text = '') => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    parent.append(node);
+    return node;
+  };
+  launch.hidden = false;
+  launch.addEventListener('click', () => { reader.showModal(); field.focus(); });
+  reader.querySelector('[data-dismiss]').addEventListener('click', () => reader.close());
+  field.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const question = field.value.trim();
+    if (!question || submit.disabled) return;
+    const mode = form.elements.mode.value;
+    const turn = add(log, 'section');
+    add(turn, 'strong', question);
+    const status = add(turn, 'p', mode === 'map' ? 'Comparing published stories…' : 'Searching OpenBlog…');
+    log.scrollTop = log.scrollHeight;
+    submit.disabled = true;
+    field.value = '';
+    try {
+      const response = await fetch('/api/v1/reader', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, mode, slug: reader.dataset.reader || undefined }),
+        signal: AbortSignal.timeout(40000),
+      });
+      if (!response.ok) {
+        status.textContent = response.status === 429 ? 'Too many requests. Try again shortly.' : 'Reader unavailable. Try search.';
+        return;
+      }
+      const { answer, references } = await response.json();
+      status.textContent = answer || (references.length ? 'AI summary unavailable. Read the matching articles below.' : 'No matching coverage. Try a topic or name.');
+      const entries = references.map((item, index) => ({ ...item, number: index + 1 }));
+      if (mode === 'map') entries.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+      for (const item of entries) {
+        const step = add(turn, 'details');
+        step.open = mode === 'map';
+        add(step, 'summary', '[' + item.number + '] ' + item.title);
+        add(step, 'small', new Date(item.date).toLocaleDateString(undefined, { dateStyle: 'medium' }));
+        add(step, 'p', item.summary);
+        add(step, 'a', 'Read article ↗').href = '/articles/' + encodeURIComponent(item.slug);
+      }
+    } catch {
+      status.textContent = 'Could not reach the reader. Try again.';
+    } finally {
+      submit.disabled = false;
+      turn.scrollIntoView({ block: 'start' });
+    }
+  });
+}
 
 const liveClock = document.querySelector('[data-live-clock]');
 if (liveClock) {
