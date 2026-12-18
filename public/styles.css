@@ -1327,3 +1327,19 @@ html { scroll-behavior: auto; }
   html[data-theme-swap]::view-transition-old(root) { animation:none }
   @keyframes theme-sweep { from { clip-path:circle(0 at 90% 0) } to { clip-path:circle(150vmax at 90% 0) } }
 }
+
+.reader-prompts:not([hidden]) { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin:.75rem 0 1.15rem; font: .87rem var(--sans) }
+.reader-prompts strong { margin-right:.35rem; color:var(--muted) }
+.reader-prompts button { color:var(--accent); background:var(--accent-bg); padding:.55rem .9rem; border:0; border-radius:2rem; font:inherit; cursor:pointer }
+.reader-prompts button:hover { box-shadow:inset 0 0 0 1px currentColor }
+.evidence-shelf { border-block:1px solid var(--line); padding:.9rem 0; margin:1rem 0; font: .94rem/1.5 var(--sans) }
+.evidence-shelf summary { cursor:pointer; font-weight:600 }
+.evidence-shelf a { display:block; padding-top:.55rem; overflow-wrap:anywhere }
+.ask-log img { margin-top:.6rem; border-radius:.5rem }
+body:has(.ask-launch) .footer { padding-bottom:4.5rem }
+@media(max-width:40rem) {
+  .reader-prompts strong { width:100% }
+  .reader-prompts button { padding:.55rem .65rem }
+  .ask-reader form { padding:.8rem }
+  .ask-reader[open] { max-height:94dvh }
+}
