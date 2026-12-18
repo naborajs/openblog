@@ -590,12 +590,13 @@ export function createTunnel3D(canvas, onContextLost) {
     const remainingAhead = tunnelDepth + introEndZ;
     const keepAtReveal = Math.min(remainingAhead * 0.65, 2.6 * RING_STEP);
     const maxRevealTravel = Math.max(0.25, Math.min(1.55, remainingAhead - keepAtReveal));
-    const flight = Math.pow(progress, 1.04);
+    const flight = progress * progress * (3 - 2 * progress);
     const camZ = startZ + (introEndZ - startZ) * flight - zoom * maxRevealTravel;
 
-    const swayX = 0;
-    const swayY = 0;
-    const roll = 0;
+    const arc = Math.sin(Math.PI * flight);
+    const swayX = .085 * arc * Math.cos(Math.PI * flight);
+    const swayY = -.035 * arc;
+    const roll = .018 * arc;
     setLookAtRoll(viewMatrix, swayX, swayY, camZ, 0, 0, -tunnelDepth, roll);
 
     gl.clearColor(0.039, 0.047, 0.075, 1.0);
