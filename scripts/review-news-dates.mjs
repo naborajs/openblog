@@ -6,14 +6,29 @@ import { pathToFileURL } from 'node:url';
 import { parse } from 'parse5';
 import { publicAddress, sourceUrl } from './audit-source-links.mjs';
 
+// Date.parse normalizes some impossible dates, such as February 30.
+function publicationTime(value) {
+  if (typeof value !== 'string') return NaN;
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/.exec(value);
+  if (!match) return NaN;
+  const [, year, month, day, hour, minute, second] = match;
+  const calendar = new Date(0);
+  calendar.setUTCFullYear(Number(year), Number(month) - 1, Number(day));
+  calendar.setUTCHours(0, 0, 0, 0);
+  if (calendar.getUTCFullYear() !== Number(year) || calendar.getUTCMonth() !== Number(month) - 1 ||
+      calendar.getUTCDate() !== Number(day) || Number(hour ?? 0) > 23 ||
+      Number(minute ?? 0) > 59 || Number(second ?? 0) > 59) return NaN;
+  return Date.parse(value);
+}
+
 // Only explicit publication metadata is evidence. Modified dates and arbitrary
 // page timestamps can describe updates, comments, or unrelated stories.
 export function publicationDates(html) {
   if (typeof html !== 'string' || html.length > 524288) return [];
   const found = new Set();
   const add = (value) => {
-    if (typeof value === 'string' && /^\d{4}-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d))?$/.test(value)
-        && Number.isFinite(Date.parse(value))) found.add(new Date(value).toISOString());
+    const timestamp = publicationTime(value);
+    if (Number.isFinite(timestamp)) found.add(new Date(timestamp).toISOString());
   };
   function json(value, depth = 0) {
     if (!value || typeof value !== 'object' || depth > 8) return;
@@ -36,13 +51,16 @@ export function publicationDates(html) {
 }
 
 export function compareSourceDates(articleDate, dates, thresholdDays = 30) {
-  if (!Number.isFinite(Date.parse(articleDate)) || !Number.isFinite(thresholdDays) || thresholdDays < 1) {
+  const articleTime = publicationTime(articleDate);
+  if (!Number.isFinite(articleTime) || !Number.isFinite(thresholdDays) || thresholdDays < 1 ||
+      !Array.isArray(dates) || dates.some((date) => !Number.isFinite(publicationTime(date)))) {
     return { state: 'unknown' };
   }
   if (!dates.length) return { state: 'unknown' };
+  dates = [...new Set(dates)].sort((a, b) => publicationTime(a) - publicationTime(b));
   // Conflicting metadata may belong to a related article on the same page.
   if (dates.length > 1 && Date.parse(dates.at(-1)) - Date.parse(dates[0]) > 86400000) return { state: 'ambiguous', dates };
-  const ageDays = Math.floor((Date.parse(articleDate) - Date.parse(dates.at(-1))) / 86400000);
+  const ageDays = Math.floor((articleTime - publicationTime(dates.at(-1))) / 86400000);
   return { state: ageDays > thresholdDays ? 'older-source-review' : ageDays < -1 ? 'later-source-review' : 'within-window', ageDays, dates };
 }
 
