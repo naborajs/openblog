@@ -333,18 +333,30 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
   }
   const readershipSalt = randomBytes(32);
   const maximumRateLimitBuckets = 10_000;
+  let nextLimitSweep = 0;
+  let nextLimitExpiry = Infinity;
   function rateLimit(req, group, limit, identity = clientAddress(req)) {
     const now = Date.now();
-    if (limits.size > 1000) for (const [key, value] of limits) if (value.until < now) limits.delete(key);
+    if (limits.size > 1000 && now >= nextLimitSweep) {
+      nextLimitExpiry = Infinity;
+      for (const [key, value] of limits) {
+        if (value.until <= now) limits.delete(key);
+        else nextLimitExpiry = Math.min(nextLimitExpiry, value.until);
+      }
+      nextLimitSweep = now + 1000;
+    }
     const id = group + ':' + identity;
     let bucket = limits.get(id);
     if (!bucket && limits.size >= maximumRateLimitBuckets) {
-      const nextExpiry = Math.min(...[...limits.values()].map((value) => value.until));
       const error = new RequestError(429, 'Too many API clients are active. Try again shortly.');
-      error.retryAfter = Math.max(1, Math.ceil((nextExpiry - now) / 1000));
+      error.retryAfter = Math.max(1, Math.ceil((nextLimitExpiry - now) / 1000));
       throw error;
     }
-    if (!bucket || bucket.until < now) { bucket = { count: 0, until: now + 60000 }; limits.set(id, bucket); }
+    if (!bucket || bucket.until <= now) {
+      bucket = { count: 0, until: now + 60000 };
+      limits.set(id, bucket);
+      nextLimitExpiry = Math.min(nextLimitExpiry, bucket.until);
+    }
     if (++bucket.count > limit) {
       const error = new RequestError(429, 'Too many requests. Try again in a minute.');
       error.retryAfter = Math.max(1, Math.ceil((bucket.until - now) / 1000));
