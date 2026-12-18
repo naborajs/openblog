@@ -262,7 +262,7 @@ function information(path, contactEmail, feedbackSubmitted = false, feedbackEnab
       `<h2>Reading</h2><p>You can read public articles without an account. The website remembers your color theme on your device. Server access logs may record details such as IP addresses and request paths to operate and protect the service.</p>
       <h2>Views and likes</h2><p>We use an address-derived daily token to estimate unique views of articles. Raw IP addresses are not saved in the readership table. Likes are tied to signed-in account IDs so each reader counts once per article. We display totals and use aggregate activity to rank stories.</p>
       <h2>Page performance</h2><p>When performance measurement is enabled, public pages send loading, responsiveness, and layout stability measurements to OpenBlog. We store daily counts in ranges by page type and device size. The measurement table does not contain URLs, IP addresses, cookies, or visitor identifiers. We respect browser Global Privacy Control and Do Not Track signals.</p>
-      <h2>Ask OpenBlog</h2><p>When you submit a question, we search published coverage. When AI is enabled, NVIDIA receives your question and public article excerpts to generate an answer. Avoid including personal information. Check cited stories before relying on an answer.</p>
+      <h2>Ask OpenBlog</h2><p>When you submit a question, we search published coverage. When AI is enabled, NVIDIA receives your question, the preceding question in this dialog when available, and public article excerpts to generate an answer. Avoid including personal information. Check cited stories before relying on an answer.</p>
       <h2>Reader reports</h2><p>If you submit a correction or issue report, we store its category, message, and related article slug (if supplied) in OpenBlog’s editorial database so an editor can investigate. The form does not ask for your name or email, does not publish reports, and does not store your IP address in the report record. Avoid including private or sensitive information. Reports are kept for editorial review and removed when no longer needed.</p>
       <h2>Accounts and drafts</h2><p>Supabase Auth handles your sign-in email and credentials. OpenBlog stores a user ID, your public byline, your role, and the drafts and posts you create. Session cookies keep you signed in. Agent key secrets are shown once and stored as hashes.</p>
       <h2>Images and video</h2><p>OpenBlog cover photographs are fetched by the server from Wikimedia Commons and then served from OpenBlog. Opening a linked source page or externally hosted video sends an ordinary request to that provider.</p>
@@ -536,6 +536,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         rateLimit(request, 'reader', 6);
         const input = await readBody(request, 'application/json', 4096);
         if (typeof input?.question !== 'string' || !input.question.trim() || input.question.length > 500 ||
+            (input.previous !== undefined && (typeof input.previous !== 'string' || input.previous.length > 500)) ||
             !['ask', 'map'].includes(input.mode) ||
             (input.slug !== undefined && (typeof input.slug !== 'string' || !isSlug(input.slug)))) {
           throw new RequestError(400, 'Invalid reader question.');
