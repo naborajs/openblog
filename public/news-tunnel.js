@@ -1,4 +1,4 @@
-import { createTunnel3D } from './news-tunnel-3d.js?v=yield-atlases-20261216';
+import { createTunnel3D } from './news-tunnel-3d.js?v=camera-20261218';
 
 const TAU = Math.PI * 2;
 const panelCount = 14;
@@ -250,8 +250,8 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     // Project fixed depth planes from an advancing camera. Near bands pass
     // beyond the screen while the far bands still converge at the clock.
     const bandCount = Math.min(24, Math.max(1, Math.floor(photos.length / 10)));
-    const flight = fullFlight ? 1 - Math.exp(-distance) : progress ** 1.04;
-    const camera = flight * Math.min(16, bandCount * .72) + finish * (.87 + .73 * finish);
+    const flight = fullFlight ? 1 - Math.exp(-distance) : progress * progress * (3 - 2 * progress);
+    const camera = flight * Math.min(16, bandCount * .72) + zoom * 1.6;
     const farDepth = edgeRadius / centerRadius;
     const radiusAt = (index) => {
       const depth = farDepth ** (index / bandCount);
