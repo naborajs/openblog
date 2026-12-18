@@ -549,20 +549,6 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         res.setHeader('Content-Length', module.length);
         return send(res, 200, 'text/javascript; charset=utf-8', method === 'HEAD' ? undefined : module);
       }
-      if (path === '/api/v1/reader') {
-        res.setHeader('Cache-Control', 'private, no-store');
-        if (method !== 'POST') throw new RequestError(405, 'Use POST.');
-        if (request.headers.origin !== origin) throw new RequestError(403, 'Ask from OpenBlog.');
-        rateLimit(request, 'reader', 6);
-        const input = await readBody(request, 'application/json', 4096);
-        if (typeof input?.question !== 'string' || !input.question.trim() || input.question.length > 500 ||
-            !['ask', 'map'].includes(input.mode) ||
-            (input.slug !== undefined && (typeof input.slug !== 'string' || !isSlug(input.slug)))) {
-          throw new RequestError(400, 'Invalid reader question.');
-        }
-        rateLimit(request, 'reader-global', 30, 'all');
-        return json(res, 200, await readerAnswer(store, input));
-      }
       if (ctx.webVitalsEnabled && method === 'POST' && path === '/vitals') {
         if (request.headers.origin !== origin) throw new RequestError(403, 'Send measurements from OpenBlog.');
         rateLimit(request, 'web-vitals', 60);
