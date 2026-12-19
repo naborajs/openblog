@@ -67,10 +67,14 @@ try {
         assert(targetBox && targetBox.width >= 44 && targetBox.height >= 44, 'the tunnel Skip control keeps a touch-sized target');
         if (!measuredFlight) {
           const dial = page.locator('[data-tunnel-clock]');
-          for (const size of [0, 35, 180]) {
-            if (size) await page.waitForFunction(min => document.querySelector('[data-tunnel-clock]').getBoundingClientRect().width >= min, size, { timeout: 9000 });
+          const initial = await dial.boundingBox();
+          assert(initial.width > 0 && initial.width < 10);
+          for (const phase of ['start', 'middle', 'reveal']) {
+            if (phase === 'middle') await page.waitForTimeout(2500);
+            if (phase === 'reveal') await page.waitForFunction(() =>
+              Number(document.querySelector('[data-news-tunnel]').style.opacity) < .9);
             const box = await dial.boundingBox();
-            assert(size ? box.width >= size : box.width < 10);
+            assert.deepEqual(box, initial, 'the distant clock must stay fixed through ' + phase);
             assert(Math.abs(box.x + box.width / 2 - width / 2) < 1);
             assert(Math.abs(box.y + box.height / 2 - height / 2) < 1);
           }

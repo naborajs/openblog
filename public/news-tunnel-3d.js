@@ -1,7 +1,7 @@
 const TAU = Math.PI * 2;
-const CYLINDER_RADIUS = 1.16;
+const CYLINDER_RADIUS = 1.46;
 const ANGULAR_FILL = 0.992;
-const RING_STEP = 1.45;
+const RING_STEP = 1.18;
 const TILE_DEPTH = RING_STEP * 0.994;
 const ARC_SEGMENTS = 8;
 const FLOATS_PER_VERTEX = 7; // x, y, z, u, v, tileU, tileV
@@ -248,7 +248,7 @@ function buildShellGeometry() {
 // One smooth contraction, followed by a flare. Both renderers share this curve.
 export function aperture(t) {
   const throat = Math.sin(Math.PI * Math.max(0, Math.min(1, t)));
-  return 1.24 - .56 * throat * throat;
+  return 1.24 - .34 * throat * throat;
 }
 
 function wallRadius(boundary, ringCount) {
@@ -586,19 +586,17 @@ export function createTunnel3D(canvas, onContextLost) {
       tanHalfX = 0.80;
       tanHalfY = tanHalfX / aspect;
     }
-    const opening = aperture(progress);
+    // Fixed focal length. Only the tunnel walls narrow.
+    const opening = 1.08;
     setPerspective(projMatrix, tanHalfX / opening, tanHalfY / opening, 0.05, 32.0);
 
     const rings = Math.max(1, totalIntroRings);
     const tunnelDepth = (rings - 1) * RING_STEP + TILE_DEPTH;
     const startZ = -.08;
-    const minVisibleWall = Math.min(tunnelDepth * 0.68, 3.9 * RING_STEP);
+    const minVisibleWall = Math.min(tunnelDepth * 0.68, 6.5 * RING_STEP);
     const introEndZ = Math.min(startZ - 0.55, -tunnelDepth + minVisibleWall);
-    const remainingAhead = tunnelDepth + introEndZ;
-    const keepAtReveal = Math.min(remainingAhead * 0.65, 2.6 * RING_STEP);
-    const maxRevealTravel = Math.max(0.25, Math.min(1.55, remainingAhead - keepAtReveal));
-    const flight = progress * progress * (3 - 2 * progress);
-    const camZ = startZ + (introEndZ - startZ) * flight - zoom * maxRevealTravel;
+    const flight = progress * (.78 + .22 * progress);
+    const camZ = startZ + (introEndZ - startZ) * flight;
 
     setLookAtRoll(viewMatrix, 0, 0, camZ, 0, 0, -tunnelDepth, 0);
 

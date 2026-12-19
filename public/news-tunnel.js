@@ -1,4 +1,4 @@
-import { aperture, createTunnel3D } from './news-tunnel-3d.js?v=throat-20261219';
+import { aperture, createTunnel3D } from './news-tunnel-3d.js?v=orbit-20261220';
 
 const TAU = Math.PI * 2;
 const panelCount = 14;
@@ -44,11 +44,11 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     stars.clearRect(0, 0, x * 2, y * 2);
     stars.lineWidth = 1.2;
     stars.strokeStyle = '#d5edff';
-    for (let i = 0; i < 136; i++) {
+    for (let i = 0; i < 268; i++) {
       const a = i * 2.399963;
-      const depth = (i * .618034 + elapsed * .00024 + progress * .34 + zoom * .54) % 1;
+      const depth = (i * .618034 + elapsed * .00024 + progress * .34) % 1;
       const r = radius * (.014 + depth ** 3);
-      const tail = r * (.012 + progress * .038 + zoom * .18);
+      const tail = r * (.012 + progress * .038);
       const dx = Math.cos(a), dy = Math.sin(a);
       stars.globalAlpha = depth * .69 * (1 - zoom);
       stars.beginPath();
@@ -271,17 +271,16 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     return photos.length || front === 0 ? photos : ready(activeStories.slice((front - 1) * panelCount, front * panelCount));
   }
 
-  function render2D(front, ringTotal, progress, finish, zoom) {
+  function render2D(front, ringTotal, progress) {
     const edgeRadius = Math.hypot(width, height) * .51;
-    const opening = aperture(fullFlight ? distance / Math.max(1, ringTotal - 1.4) : progress);
-    const centerRadius = Math.min(width, height) * .061 * opening;
+    const centerRadius = Math.min(width, height) * .105;
     const rotation = .13 * (1 - Math.exp(-elapsed / 2400));
     const photos = fullFlight ? archivePhotos(front, ringTotal) : introPhotos;
     // Project fixed depth planes from an advancing camera. Near bands pass
     // beyond the screen while the far bands still converge at the clock.
-    const bandCount = Math.min(24, Math.max(1, Math.floor(photos.length / 10)));
-    const flight = fullFlight ? 1 - Math.exp(-distance) : progress * progress * (3 - 2 * progress);
-    const camera = flight * Math.min(16, bandCount * .72) + zoom * 1.6;
+    const bandCount = Math.min(24, Math.max(1, Math.floor(photos.length / 8)));
+    const flight = fullFlight ? 1 - Math.exp(-distance) : progress * (.78 + .22 * progress);
+    const camera = flight * Math.min(16, bandCount * .72, edgeRadius / centerRadius * .54);
     const farDepth = edgeRadius / centerRadius;
     const radiusAt = (index) => {
       const depth = farDepth ** (index / bandCount);
@@ -333,12 +332,12 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
       ctx.fill();
       ctx.restore();
     }
-    const radius = centerRadius + edgeRadius * zoom * 1.9;
+    const radius = centerRadius;
     const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
     glow.addColorStop(0, '#fffdf3');
     glow.addColorStop(.5, '#fff5d6');
     glow.addColorStop(1, '#fff5d600');
-    ctx.globalAlpha = .65 + .35 * zoom;
+    ctx.globalAlpha = .25;
     ctx.fillStyle = glow;
     ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
     ctx.restore();
@@ -367,22 +366,15 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
       preparedRing = front;
     }
     const finish = closing ? clamp((elapsed - closing) / revealTime) : 0;
-    const zoom = ease(finish);
-    const progress = clamp(elapsed / introTime);
+    // Reveal the page mid-flight, well before the vanishing point.
+    const progress = clamp(elapsed / (introTime + revealTime)) * .86;
     if (renderer && !fullFlight) {
-      renderer.render({ progress, zoom });
+      renderer.render({ progress, zoom: 0 });
     } else if (ctx) {
-      render2D(front, ringTotal, progress, finish, zoom);
+      render2D(front, ringTotal, progress);
     }
-    starlight(approach, zoom);
-    if (clock) {
-      // Only apparent size changes. The optical axis never moves.
-      const arrival = Math.min(1, Math.min(canvas.clientWidth, canvas.clientHeight) / 410);
-      const scale = .012 + (arrival - .012) * approach ** 2.7;
-      clock.style.scale = String(scale * (1 + 7 * zoom ** 2));
-      clock.style.opacity = String(1 - ease((finish - .32) / .46));
-    }
-    dialog.style.opacity = String(1 - ease((finish - .68) / .32));
+    starlight(progress, ease(finish));
+    dialog.style.opacity = String(1 - ease(finish));
     if (finish < 1) frame = requestAnimationFrame(scene);
     else dialog.close('finished');
   }
@@ -455,10 +447,6 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     const clockRenderer = await clockModule;
     if (version !== flightVersion || !running) return;
     introPhotos = fullArchive ? [] : decoded;
-    if (clock) {
-      clock.style.scale = '.012';
-      clock.style.opacity = '1';
-    }
     returnFocus = auto ? null : fullArchive ? archive : replay;
     dialog.style.opacity = '1';
     // Mount before the first tunnel paint, including replays.
@@ -501,7 +489,6 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     renderer?.dispose();
     clearTextures();
     introPhotos = [];
-    dialog.style.opacity = '1';
     returnFocus?.focus({ preventScroll: true });
   });
   window.addEventListener('resize', () => { if (running) fit(); });
