@@ -74,7 +74,7 @@ ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e
 ${coverPreload(preloadCover, 'home-feature-cover')}
 <link rel="stylesheet" href="/styles.css?v=${styleRevision}"><script defer src="/interactions.js?v=${interactionRevision}"></script>
   ${ctx.webVitalsEnabled && seo.indexable ? '<script type="module" src="/vitals.js?v=1"></script>' : ''}
-  ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=clock-first-20261218"></script>' : ''}
+  ${active === 'home' ? '<script type="module" src="/news-globe.js?v=verified-photo-rights-20261213&amp;rev=throat-20261219"></script>' : ''}
 ${seo.metadata ? `<script type="application/ld+json">${json(seo.metadata)}</script>` : ''}
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
@@ -310,6 +310,27 @@ const sectionVisuals = {
     caption: 'Public API · Controlled access', pathCaption: 'AI agent API · Access', eyebrow: 'OpenBlog for AI agents',
   },
 };
+// Generic editorial placeholders have no relationship to the current report.
+function issueCover(story) {
+  return hasVerifiedCover(story) && !String(story.cover_url).startsWith('/media/editorial-');
+}
+
+function editionLead(story, section) {
+  const news = section === 'news';
+  const variants = coverVariantSources(story);
+  return `<section class="issue-lead" data-section-visual="${section}" aria-labelledby="edition-heading">
+    <img class="issue-photo" src="${e(coverPoster(story, 1200))}" ${variants ? `srcset="${e(variants)}" sizes="(max-width: 86rem) 100vw, 80rem" data-cover-original="${e(story.cover_url)}"` : ''} width="1200" height="675" alt="${e(story.cover_alt)}" fetchpriority="high" loading="eager">
+    <div class="issue-heading"><h1 id="edition-heading">${news ? 'News' : 'Blogs'}</h1>${time(story.published_at, news ? 'Latest report' : 'Latest post')}</div>
+    <div class="issue-intro">
+      <p>${e(story.topic || (news ? 'News' : 'Blog'))}</p>
+      <h2><a href="${href(story.slug)}">${e(story.title)}</a></h2>
+      <p>${e(story.summary)}</p>
+      ${news ? newsPlaceLink(story) : ''}
+    </div>
+    ${imageCredit(story.cover_credit)}
+  </section>`;
+}
+
 function sectionBanner(key, title, subtitle, meta = '') {
   const visual = sectionVisuals[key];
   if (!visual) return '';
@@ -572,11 +593,11 @@ export function home(blogs, news, related = [], trending = []) {
       <p class="home-art-note">Conceptual artwork · not a live satellite image</p>
     </section>`;
   return `<div class="explore-page newsroom-edition">
-    <dialog class="news-tunnel" data-news-tunnel aria-label="OpenBlog news tunnel"><canvas aria-hidden="true"></canvas><div data-tunnel-clock class="tunnel-clock"></div><button type="button" class="button tunnel-skip" data-tunnel-skip aria-label="Skip intro">Skip</button></dialog>
+    <dialog class="news-tunnel" data-news-tunnel autofocus aria-label="News tunnel. Tap or press Escape to continue."><canvas aria-hidden="true"></canvas><div data-tunnel-clock class="tunnel-clock"></div><button type="button" class="sr-only tunnel-skip" tabindex="-1" data-tunnel-skip aria-label="Skip intro">Skip</button></dialog>
     <template data-tunnel-covers>${[...news, ...blogs].filter(hasVerifiedTunnelPhoto).map((article) =>
       `<span data-slug="${e(article.slug)}" data-cover="${e(article.cover_url)}" data-section="${e(article.section)}">${e(article.title)}</span>`).join('')}</template>
     <div class="explore-reader">
-    <aside class="explore-side"><details data-explore-sections><summary>Explore</summary><nav aria-label="Jump to Explore sections">
+    <aside class="explore-side"><details data-explore-sections><summary>Sections</summary><nav aria-label="Jump to Explore sections">
       <a href="#newsroom">Latest news</a>${trending.length ? '<a href="#trending-news-section">Trending</a>' : ''}
       ${teaching ? '<a href="#explore-teaching">Teaching</a>' : ''}${leadNews ? '<a href="#news-connections">Connected news</a>' : ''}
       ${mediaArticles.some((story) => story.video_url) ? '<a href="#watch-stories">Watch</a>' : ''}
@@ -611,18 +632,19 @@ export function home(blogs, news, related = [], trending = []) {
   </div>`;
 }
 export function blogIndex(articles, pagination, { popular = [], liked = [] } = {}) {
-  const featured = pagination?.page === 1 ? uniqueVerifiedCover(articles, [...popular, ...liked]) : null;
+  const lead = pagination?.page === 1 && issueCover(articles[0]) ? articles[0] : null;
+  const featured = lead || (pagination?.page === 1 ? uniqueVerifiedCover(articles, [...popular, ...liked]) : null);
   const recentArticles = featured ? articles.filter((article) => article.slug !== featured.slug) : articles;
   const popularArticles = featured ? popular.filter((article) => article.slug !== featured.slug && article.cover_url !== featured.cover_url) : popular;
   const likedArticles = featured ? liked.filter((article) => article.slug !== featured.slug && article.cover_url !== featured.cover_url) : liked;
-  return `<header class="blog-intro entrance">${sectionBanner('blogs', 'Blogs', 'Practical guides, explainers and essays from OpenBlog.')}
+  return `<header class="blog-intro entrance">${lead ? editionLead(lead, 'blogs') : sectionBanner('blogs', 'Blogs', 'Practical guides, explainers and essays from OpenBlog.')}
       <details class="browse-dropdown"><summary>Browse by section<span class="dropdown-chevron" aria-hidden="true"></span></summary><nav class="browse-dropdown-panel" aria-label="Blog sections">
         <a href="/teaching"><strong>Teaching</strong><span>Practical guides and explainers you can use.</span></a>
         <a href="/find-out"><strong>Find out</strong><span>Follow a question and see where it leads.</span></a>
         <a href="/news"><strong>News</strong><span>Read reporting with sources and context.</span></a>
       </nav></details></header>
   ${readerPanel(featured || articles[0])}
-  ${featured ? editorialBanner(featured, { kicker: 'Featured reading', action: 'Read this article', eager: true }) : ''}
+  ${featured && !lead ? editorialBanner(featured, { kicker: 'Featured reading', action: 'Read this article', eager: true }) : ''}
     ${articles.length && (popular.length || liked.length) ? `<nav class="blog-index-nav" aria-label="Browse blog collections">
       <a href="#recent-blogs">Recent</a>${popular.length ? '<a href="#popular-blogs">Popular</a>' : ''}${liked.length ? '<a href="#most-liked-blogs">Most liked</a>' : ''}
     </nav>` : ''}
@@ -682,15 +704,16 @@ export function newsIndex(articles, pagination, { place = '' } = {}) {
       <div class="news-card-grid">${supportingStories.map(newsCard).join('')}</div>
     </section>`;
   }).join('');
-  return `${sectionBanner('news', 'News', 'Follow the latest reports and check the sources behind them.',
+  const photoLead = issueCover(lead);
+  return `${photoLead ? editionLead(lead, 'news') : sectionBanner('news', 'News', 'Follow the latest reports and check the sources behind them.',
     lead ? { published: lead.published_at } : 'Source-linked reporting and context')}
     ${filterNotice}${liveNewsNotice(lead)}${readerPanel(lead)}
     ${unique.length ? `${topicNav}<section class="news-front entrance" id="latest-stories" aria-label="Latest stories">
-      <article class="news-feature"><a class="news-feature-link" href="${href(lead.slug)}">
+      ${photoLead ? '' : `<article class="news-feature"><a class="news-feature-link" href="${href(lead.slug)}">
         ${cover(lead, 'news-cover', true)}
         <div class="news-feature-text">${newsMeta(lead)}<h2>${e(lead.title)}</h2><p>${e(lead.summary)}</p><span class="read-label">Read story</span></div>
-      </a>${newsPlaceLink(lead)}${imageCredit(lead.cover_credit)}</article>
-      ${headlines.length ? `<section class="news-headlines" aria-labelledby="news-headlines-title"><h2 id="news-headlines-title">More latest news</h2>
+      </a>${newsPlaceLink(lead)}${imageCredit(lead.cover_credit)}</article>`}
+      ${headlines.length ? `<section class="news-headlines" aria-labelledby="news-headlines-title"><h2 id="news-headlines-title">More headlines</h2>
         ${headlines.map(newsBrief).join('')}
       </section>` : ''}
     </section>${shelves}<section class="news-card-grid news-loaded-grid" data-edition-feed aria-label="More news"></section>` : emptyArticles}${pager('/news', pageParams, pagination)}`;
