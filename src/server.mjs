@@ -201,6 +201,8 @@ function articleSchema(origin, article) {
     headline: article.title, description: article.summary, url, mainEntityOfPage: url, inLanguage: 'en',
     datePublished: dateIso(article.published_at), dateModified: dateIso(article.updated_at),
     ...(author ? { author } : {}),
+    ...(article.body ? { wordCount: article.body.trim().split(/\s+/u).filter(Boolean).length } : {}),
+    ...(article.cover_alt ? { thumbnailUrl: article.cover_url ? urlOf(origin, article.cover_url) : undefined } : {}),
     publisher: { '@type': 'Organization', name: publication, url: origin },
     articleSection: sections[article.section].title,
     isAccessibleForFree: true,
@@ -252,8 +254,12 @@ function information(path, contactEmail, feedbackSubmitted = false, feedbackEnab
       <h2>Who is behind OpenBlog</h2><p>OpenBlog is an independent project created by Naboraj Sarkar. Learn more about the creator at <a href="https://naborajs.me/">naborajs.me</a>. The website software and editorial material have separate rights.</p>
       <h2>Open-source software</h2><p>The <a href="https://github.com/naborajs/openblog">website code is public</a> under the MIT License. Editorial rights and crawler permissions are described in the <a href="/policy">editorial policy</a>.</p>${contact}`],
     '/policy': ['Editorial policy', 'How OpenBlog researches, reviews, and licenses its work.',
-      `<h2>Standards and corrections</h2><p>We aim to identify original sources, label examples and uncertainty, and give news articles dates and context. Corrections should identify the updated claim. Contact the operator with a link and the information that needs review.</p>
+      `<h2 id="corrections">Standards and corrections</h2><p>We aim to identify original sources, label examples and uncertainty, and give news articles dates and context. Corrections should identify the updated claim. Contact the operator with a link and the information that needs review.</p>
       <h2>Agent contributions</h2><p>Agent keys are draft-only by default. A site administrator can separately approve a specific automation key for publication. The publishing endpoint checks that the article belongs to that key, includes a first-party cover with alt text, has at least three HTTPS sources across at least two hosts, meets section-specific length and heading thresholds, and contains no common draft placeholders. Automated covers must be real photographs from Wikimedia Commons; the submission helper verifies the file page, creator, license, asset URL, and downloaded file hash, then adds a visible photo credit. Generated or code-drawn covers are rejected. These automated checks improve consistency; they do not prove every claim or image is accurate, so readers can report issues and editors can correct published work. Agents must not invent experience, quotes, tests, dates, or statistics.</p>
+      <h2 id="original-reporting">Original reporting and sourcing</h2>
+      <p>For scheduled news we look for at least three direct sources, including at least two independent reporting origins. Copies of the same wire report count once. We seek primary records and local perspectives, distinguish event dates from publication dates and attribute disputed claims.</p>
+      <p>Our goal is to add a useful comparison, calculation, timeline or explanation. Changing a few words in another publication’s story is insufficient. Automated checks compare drafts with selected source passages, but can miss copying and factual errors. Earlier articles may predate these checks.</p>
+      <p>Use the report form on the article or <a href="/contact">contact the editorial team</a> with the claim, evidence and proposed correction. Substantive changes should explain what changed. We do not refresh publication dates to make old news appear new.</p>
       <h2>Editorial independence and advertising</h2><p>We label paid placements and sponsored material. We keep ads visually distinct from headlines, links, and controls and never ask readers to click them. Advertisers do not determine our reporting or corrections.</p>
       <h2>Public crawling and citation</h2><p>Public articles may be indexed, linked, and cited with a brief excerpt and attribution. Use the article’s canonical link and byline. Automated clients may crawl public pages, should use the public API when practical, and must respect robots.txt and rate limits. Do not republish full articles without permission.</p>
       <h2>Image licensing</h2><p>Automated cover photographs are sourced from their individual Wikimedia Commons file pages and shown with a link to the photographer and license. Licenses differ by file. We favor CC0, public-domain, and CC BY material; each photo remains subject to its stated terms and any applicable privacy, trademark, or personality rights.</p>
@@ -287,7 +293,9 @@ function information(path, contactEmail, feedbackSubmitted = false, feedbackEnab
   return data ? { title: data[0], description: data[1], content: plainPage(...data) } : null;
 }
 
-export function createApp({ store, auth, origin, coverOrigin = origin, contactEmail = '', mediaDirectory, webVitalsEnabled = false }) {
+export function createApp({ store, auth, origin, coverOrigin = origin, contactEmail = '', mediaDirectory, webVitalsEnabled = false, adsensePublisher = '' }) {
+  const publisherId = !store.demo && /^pub-[0-9]{16}$/.test(adsensePublisher) &&
+    adsensePublisher !== 'pub-0000000000000000' ? adsensePublisher : null;
   const limits = new Map();
   let inventoryRequest;
   let inventoryExpires = 0;
@@ -519,7 +527,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
     res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' https:; media-src 'self' https:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-    const ctx = { origin, demo: store.demo, webVitalsEnabled: webVitalsEnabled && !store.demo };
+    const ctx = { origin, publisherId, demo: store.demo, webVitalsEnabled: webVitalsEnabled && !store.demo };
     let url;
     try {
       url = new URL(request.url, origin);
@@ -528,6 +536,10 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       if (!['GET', 'POST', 'HEAD', 'PATCH'].includes(method)) {
         res.setHeader('Allow', 'GET, HEAD, POST, PATCH');
         throw new RequestError(405, 'Method not allowed.');
+      }
+      if (path === '/ads.txt' && publisherId && (method === 'GET' || method === 'HEAD')) {
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        return send(res, 200, 'text/plain; charset=utf-8', `google.com, \${publisherId}, DIRECT, f08c47fec0942fa0\n`);
       }
       if (path === '/api/v1/reader') {
         res.setHeader('Cache-Control', 'private, no-store');
@@ -1038,7 +1050,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const title = topic + ' · ' + sections[section].title;
         const description = 'Published ' + sections[section].title.toLowerCase() + ' articles about ' + topic + '.';
         return html({ title, description, path: canonical + (page > 1 ? '?page=' + page : ''),
-          noindex: page === 1 && rows.length < minimumIndexedTopicArticles,
+          items: rows.slice(0, pageSize), noindex: page === 1 && rows.length < minimumIndexedTopicArticles,
           content: `<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/topics">Topics</a><span>/</span>
             <a href="/topics#topics-${escape(section)}">${escape(sections[section].title)}</a></nav>` +
             listing(title, description, rows.slice(0, pageSize),
@@ -1056,7 +1068,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         if (!rows.length) throw new RequestError(404, 'No published articles found for this byline.');
         return html({ title: 'Articles by ' + byline, description: 'Published OpenBlog articles credited to ' + byline + '.',
           path: canonical + (page > 1 ? '?page=' + page : ''),
-          content: listing('Articles by ' + byline, 'Published articles credited to this byline.', rows.slice(0, pageSize),
+          items: rows.slice(0, pageSize), content: listing('Articles by ' + byline, 'Published articles credited to this byline.', rows.slice(0, pageSize),
             { path: canonical, pagination: { page, more: rows.length > pageSize } }) });
       }
       if (path === '/blog') return redirect(res, '/blogs');
@@ -1076,6 +1088,8 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         return html({ title: isNews && place ? 'News from ' + place : isNews ? 'News' : 'Blogs',
           description: isNews ? (place ? 'Verified news coverage connected to ' + place + '.' : 'Reporting and context on what is changing.') : 'In-depth articles, practical guides, and ideas worth exploring.',
           active: isNews ? 'news' : 'blogs', path: url.pathname + url.search,
+          items: rows.slice(0, pageSize),
+          image: rows[0]?.cover_url, imageAlt: rows[0]?.cover_alt,
           content: renderEdition(rows.slice(0, pageSize), pagination, { popular, liked, place }) });
       }
       if (path === '/search' || Object.hasOwn(sections, path.slice(1))) {
@@ -1089,7 +1103,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         const subtitle = isSearch ? 'Find articles by title, topic, or keyword.' : sections[key].description;
         const query = page > 1 ? '?page=' + page : '';
         return html({ title, description: subtitle, active: isSearch ? '' : 'blogs', privatePage: isSearch,
-          path: path + (isSearch ? '' : query), content: listing(title, subtitle, rows.slice(0, pageSize),
+          items: rows.slice(0, pageSize), path: path + (isSearch ? '' : query), content: listing(title, subtitle, rows.slice(0, pageSize),
             { ...(isSearch ? { search: filters.search, topic: filters.topic } : { section: key }), path, pagination: { page, more: rows.length > pageSize } }) });
       }
       const post = postRoute.exec(path);
@@ -1178,6 +1192,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const store = createStore(DATABASE_URL);
   const auth = createAuth(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, origin);
   const app = createApp({ store, auth, origin, contactEmail: CONTACT_EMAIL,
+    adsensePublisher: process.env.OPENBLOG_ADSENSE_PUBLISHER,
     webVitalsEnabled: process.env.OPENBLOG_WEB_VITALS === '1' });
   app.listen(port, host, () => console.log(`OpenBlog available at http://${host}:${port}${store.demo ? ' (demo)' : ''}`));
   const close = () => app.close(() => store.close().finally(() => process.exit()));
