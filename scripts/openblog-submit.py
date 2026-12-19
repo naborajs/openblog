@@ -28,7 +28,7 @@ COVER_RE = re.compile(r"^[a-z0-9-]{3,112}-cover[.]jpg$")
 KEY_RE = re.compile(r"ob_[A-Za-z0-9_-]{43}")
 DRAFT_ID_RE = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$", re.I)
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-ALLOWED = {"section","title","topic","summary","body","cover_file","cover_alt","video_url","video_captions","transcript","sources","related_slugs","locations","geography_review"}
+ALLOWED = {"section","title","topic","summary","body","cover_file","cover_alt","video_url","video_captions","transcript","sources","related_slugs","locations","geography_review","source_review"}
 PLACEHOLDERS = re.compile(r"\b(?:lorem ipsum|todo:|citation needed|insert (?:source|citation|example)|to be added)\b", re.I)
 
 class NoRedirect(HTTPRedirectHandler):
@@ -259,6 +259,46 @@ def has_news_inline_evidence(body, sources):
     return any(match.group(1) in urls for match in re.finditer(r"\[[^\]\n]+\]\((https://[^\s()]+)\)", prose))
 
 
+def review_news_sources(draft):
+    """Private comparison notes only. No fetching arbitrary links or copying notes into posts."""
+    sources = draft["sources"]
+    review = draft.get("source_review")
+    if not isinstance(review, list) or len(review) != len(sources):
+        raise ValueError("source_review must contain one entry per source in citation order")
+
+    def words(value):
+        return re.findall(r"[^\W_]+", value.casefold())
+
+    def phrases(tokens):
+        return {tuple(tokens[i:i+12]) for i in range(len(tokens)-11)}
+
+    body = re.sub(r"~~~.*?~~~|" + chr(96)*3 + r".*?" + chr(96)*3, "", draft["body"], flags=re.S)
+    body = re.sub(chr(96) + "[^" + chr(96) + "\n]+" + chr(96), "", body)
+    article = phrases(words(body)) | phrases(words(draft.get("summary", "")))
+    citations = set(re.findall(r"(?<!!)\[(\d+)\](?!\()", body))
+    groups = set()
+    hosts = set()
+    excerpts = set()
+    for index, (source, item) in enumerate(zip(sources, review), 1):
+        if not isinstance(item, dict) or item.get("url") != source["url"]:
+            raise ValueError("source_review URL must match its source in order")
+        if not all(isinstance(item.get(k), str) and item[k].strip() for k in ("origin", "claim", "excerpt")):
+            raise ValueError("supply the originating publisher, supported claim and short source excerpt")
+        excerpt = words(item["excerpt"])
+        if not 20 <= len(excerpt) <= 80 or tuple(excerpt) in excerpts:
+            raise ValueError("supply a distinct 20 to 80 word source excerpt for each claim")
+        excerpts.add(tuple(excerpt))
+        if article & phrases(excerpt):
+            raise ValueError(f"source {index} overlaps the story by at least 12 consecutive words; review independently")
+        if words(source["title"]) == words(draft["title"]):
+            raise ValueError("write an original headline")
+        if str(index) in citations or "](" + source["url"] + ")" in body:
+            groups.add(tuple(words(item["origin"])))
+            hosts.add(urlsplit(source["url"]).hostname.casefold().removeprefix("www."))
+    if len(groups) < 2 or len(hosts) < 2:
+        raise ValueError("cite at least two independent originating publishers inline")
+
+
 def validate_publication(draft, credit_line):
     if draft.get("section") == "news" and "locations" not in draft:
         raise ValueError("news drafts must explicitly include a locations array; use [] when no place is safely verified")
@@ -300,6 +340,7 @@ def validate_publication(draft, credit_line):
     if "locations" in draft:
         draft["locations"] = validate_story_locations(draft["locations"], sources)
     if draft.get("section") == "news":
+        review_news_sources(draft)
         validate_geography_review(draft.get("geography_review"), sources, draft["locations"])
     elif "geography_review" in draft:
         raise ValueError("geography_review is only allowed on news drafts")
@@ -750,6 +791,7 @@ def main():
         payload.pop("cover_file")
         payload.pop("cover_alt", None)
         payload.pop("geography_review", None)
+        payload.pop("source_review", None)
         payload["cover_alt"] = None
         payload["cover_url"] = None
         if args.dry_run:
