@@ -889,14 +889,13 @@ export function mountNativeLensClock(element: HTMLElement): () => void {
   const ink = parseColor("#fbf7eb")
   const accent = parseColor("#f22a0c")
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
-  const t0 = performance.now()
   let raf = 0
   let disposed = false
   let fallbackPainted = false
   let fallbackCanvas: HTMLCanvasElement | null = null
   let parts: Parts | null = null
 
-  const frame = (now: number) => {
+  const frame = () => {
     raf = 0
     if (disposed || document.visibilityState === "hidden" || !hctx) return
     const ms = Date.now()
@@ -905,8 +904,7 @@ export function mountNativeLensClock(element: HTMLElement): () => void {
     const fraction = ((ms % 1000) + 1000) % 1000 / 1000
     const seconds = parts.s + (motion.matches ? 0 : fraction)
     const minutes = parts.m + (parts.s + fraction) / 60
-    const breath = motion.matches ? 0 : 0.5 - 0.5 * Math.cos(((now - t0) / 1000) * ((2 * Math.PI) / 5))
-    const a = (Math.PI / 2) * (1 - 0.03 * breath)
+    const a = Math.PI / 2
     if (gl) {
       const g = gl.gl
       g.viewport(0, 0, W, W)
