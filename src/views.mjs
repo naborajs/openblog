@@ -323,17 +323,17 @@ function issueCover(story) {
 function editionLead(story, section) {
   const news = section === 'news';
   const variants = coverVariantSources(story);
-  return `<section class="issue-lead" data-section-visual="${section}" aria-labelledby="edition-heading">
+  return `<section class="section-banner section-banner-${section}" data-section-visual="${section}" aria-labelledby="edition-heading"><article class="issue-lead">
     <img class="issue-photo" src="${e(coverPoster(story, 1200))}" ${variants ? `srcset="${e(variants)}" sizes="(max-width: 86rem) 100vw, 80rem" data-cover-original="${e(story.cover_url)}"` : ''} width="1200" height="675" alt="${e(story.cover_alt)}" fetchpriority="high" loading="eager">
     <div class="issue-heading"><h1 id="edition-heading">${news ? 'News' : 'Blogs'}</h1>${time(story.published_at, news ? 'Latest report' : 'Latest post')}</div>
     <div class="issue-intro">
-      <p>${e(story.topic || (news ? 'News' : 'Blog'))}</p>
-      <h2><a href="${href(story.slug)}">${e(story.title)}</a></h2>
+      <p><span>${e(news ? newsTopic(story) : story.topic || 'Blog')}</span></p>
+      <a class="editorial-banner-headline" href="${href(story.slug)}"><h2>${e(story.title)}</h2></a>
       <p>${e(story.summary)}</p>
       ${news ? newsPlaceLink(story) : ''}
     </div>
     ${imageCredit(story.cover_credit)}
-  </section>`;
+  </article></section>`;
 }
 
 function sectionBanner(key, title, subtitle, meta = '') {
