@@ -18,7 +18,8 @@ export function buildAgentIndex(origin, collections = {}) {
     ...[
       ['About OpenBlog', '/about'], ['Editorial policy', '/policy'], ['Privacy', '/privacy'],
       ['Public API guide', '/api'], ['News', '/news'], ['Blogs', '/blogs'],
-      ['Topics', '/topics'], ['RSS', '/feed.xml'], ['Sitemap', '/sitemap.xml'],
+      ['Corrections', '/policy#corrections'], ['News feed', '/news/rss.xml'], ['Blog feed', '/blogs/rss.xml'],
+      ['Recent news sitemap', '/news-sitemap.xml'], ['Topics', '/topics'], ['RSS', '/feed.xml'], ['Sitemap', '/sitemap.xml'],
     ].map(([name, path]) => `- [${name}](${url(path)})`),
   ];
   for (const [key, title] of [['news', 'Recent news'], ['teaching', 'Recent guides'], ['find-out', 'Recent explainers']]) {
@@ -29,8 +30,12 @@ export function buildAgentIndex(origin, collections = {}) {
       return true;
     }).slice(0, 8);
     if (!entries.length) continue;
-    lines.push('', '## ' + title, '', ...entries.map((article) =>
-      `- [${label(article.title, article.slug)}](${url('/articles/' + article.slug + '/markdown')})`));
+    lines.push('', '## ' + title, '', ...entries.map((article) => {
+      const published = Date.parse(article.published_at);
+      const date = Number.isFinite(published) ? ' · Published ' + new Date(published).toISOString() : '';
+      const canonical = url('/articles/' + article.slug);
+      return `- [${label(article.title, article.slug)}](${canonical}/markdown)${date} · [Cite article](${canonical})`;
+    }));
   }
   return lines.join('\n') + '\n';
 }
