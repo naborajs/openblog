@@ -57,6 +57,7 @@ try {
         + '<span data-slug="browser-fixture-guide" data-cover="/media/editorial-laptop.webp" data-section="teaching">Browser fixture guide</span>';
       return route.fulfill({ response, body: html.slice(0, deckEnd) + fixtureCovers + html.slice(deckEnd) });
     });
+    let measuredFlight = false;
     const navigate = async (target) => {
       const response = await page.goto(target, { waitUntil: 'domcontentloaded' });
       if (new URL(target).pathname === '/' && !new URL(target).hash) {
@@ -64,6 +65,17 @@ try {
         assert.equal((await intro.textContent()).trim(), 'Skip', 'the tunnel control uses a discreet visible label');
         const targetBox = await intro.boundingBox();
         assert(targetBox && targetBox.width >= 44 && targetBox.height >= 44, 'the tunnel Skip control keeps a touch-sized target');
+        if (!measuredFlight) {
+          const dial = page.locator('[data-tunnel-clock]');
+          for (const size of [0, 35, 180]) {
+            if (size) await page.waitForFunction(min => document.querySelector('[data-tunnel-clock]').getBoundingClientRect().width >= min, size, { timeout: 9000 });
+            const box = await dial.boundingBox();
+            assert(size ? box.width >= size : box.width < 10);
+            assert(Math.abs(box.x + box.width / 2 - width / 2) < 1);
+            assert(Math.abs(box.y + box.height / 2 - height / 2) < 1);
+          }
+          measuredFlight = true;
+        }
         await intro.click({ timeout: 6000 });
       }
       return response;

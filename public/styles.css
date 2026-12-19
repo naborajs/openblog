@@ -899,7 +899,7 @@ html { scroll-behavior: auto; }
 .article-location-context li > a:last-child { color: var(--accent); font-size: .82rem; text-align: right; text-underline-offset: .18em; }
 .news-tunnel { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #08090b; }
 .news-tunnel > canvas { display: block; width: 100%; height: 100%; }
-.tunnel-clock { position: absolute; top:50%; left:50%; margin:-130px 0 0 -130px; width:260px; height:260px; pointer-events:none; transform-origin:center; scale:.28; will-change:opacity; border-radius:50%; background:#090e13; box-shadow:0 0 0 4px #fff8,0 0 45px #000c; }
+.tunnel-clock { position: absolute; top:50%; left:50%; margin:-130px 0 0 -130px; width:260px; height:260px; pointer-events:none; transform-origin:center; scale:.012; will-change:scale,opacity; border-radius:50%; background:#090e13; box-shadow:0 0 0 4px #fff8,0 0 30px #c6ebff99,0 0 95px #6aaeff59,0 0 45px #000c; }
 .ranked-shelf { margin-block: clamp(1.5rem, 4vw, 3rem); }
 .ranked-shelf ol { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap: 1rem; margin: .8rem 0 0; padding: 0; list-style: none; }
 .ranked-shelf li { min-width: 0; border-top: 1px solid var(--line); padding-block: .65rem; }
@@ -1406,7 +1406,7 @@ html { scroll-behavior: auto; }
   .issue-intro > p:not(:first-child) { font-size:.96rem }
   .news-front:not(:has(.news-feature)) .news-headlines { grid-template-columns:minmax(0,1fr); gap:.85rem }
   .explore-page .explore-side { border-inline-end:0; padding-right:0 }
-  .tunnel-clock { scale:.19 }
+
 }
 @media(prefers-reduced-motion:no-preference) {
   .issue-photo { transition:transform .8s var(--spring) }

@@ -1880,8 +1880,18 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     await db.exec('reset role;');
     await db.query("update blog.posts set body = $1 where id = $2", [strictSample.body + '\n\nEvidence [1] and [2].', validAuto.id]);
     await db.exec('set role openblog_runtime;');
+    const checkEdition = async paths => {
+      for (const path of paths) {
+        const response = await fetch(base + path);
+        assert.equal(response.status, 200, path);
+        assert.match(response.headers.get('cache-control'), /max-age=0, must-revalidate/, path);
+        assert.ok((await response.text()).includes(validAuto.slug), 'new publication missing from ' + path);
+      }
+    };
+    await fetch(base + '/').then(r => r.text());
     const publishNews = await autoPublishRequest();
     assert.equal(publishNews.status, 200, 'two listed inline sources permit news publication');
+    await checkEdition(['/', '/news/rss.xml', '/news-sitemap.xml', '/sitemap.xml', '/llms.txt']);
     await db.exec('reset role;');
     await db.query("update blog.posts set status = 'draft', section = 'teaching', published_at = null where id = $1", [validAuto.id]);
     await db.exec('set role openblog_runtime;');
@@ -1904,6 +1914,7 @@ test('Supabase schema isolates drafts and agent keys through the HTTP publishing
     const publication = await autoPublished.json();
     assert.equal(publication.status, 'published');
     assert.equal(publication.slug, validAuto.slug);
+    await checkEdition(['/blogs/rss.xml', '/feed.xml', '/sitemap.xml', '/llms.txt']);
     assert.equal((await (await fetch(base + '/api/v1/articles/' + validAuto.slug)).json()).title, strictSample.title);
     const newDigest = 'b'.repeat(64);
     const coverUpdate = {

@@ -301,6 +301,11 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
   let inventoryExpires = 0;
   let homeRequest;
   let homeExpires = 0;
+  // Drop even pending reads. Their identity checks prevent stale results
+  // from extending the lifetime of a newer edition.
+  function refreshEdition() {
+    homeRequest = inventoryRequest = null;
+  }
   function optionalCollection(name, load) {
     return Promise.resolve().then(load).catch((error) => {
       // Optional discovery shelves must not prevent readers reaching the core feeds.
@@ -497,6 +502,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         return render('Edit published article', draftPage(fields, null, error.message, path, true), 400);
       }
       const post = await store.updatePublished(ctx.user, edit[1], input);
+      refreshEdition();
       if (!post) throw new RequestError(404, 'Article not found.');
       return redirect(res, '/articles/' + post.slug);
     }
@@ -514,6 +520,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         return render('Article draft', draftPage({ ...fields, id }, member, error.message, formAction), 400);
       }
       const result = await store.saveDraft(ctx.user, member, input, id, publish);
+      if (publish) refreshEdition();
       if (!result) throw new RequestError(404, 'Draft not found.');
       if (!publish) return redirect(res, '/account/drafts/' + result.id);
       return redirect(res, '/articles/' + result.slug);
@@ -790,6 +797,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
             if (targets.some((article) => !article)) throw new RequestError(400, 'Every related slug must identify a published article.');
           }
           const result = await store.updateAgentArticle(key, slug, patch);
+          refreshEdition();
           if (!result) throw new RequestError(400, 'The article update failed its database validation.');
           return json(res, 200, {
             success: true,
@@ -810,6 +818,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           if (!isSlug(coverMatch[1])) throw new RequestError(400, 'Provide a valid published article slug.');
           const update = agentCoverInput(await readBody(request, 'application/json'), coverOrigin);
           const result = await store.updateAgentCover(key, coverMatch[1], update);
+          refreshEdition();
           if (!result) throw new RequestError(403, 'This key is not approved to update published covers, or the article does not exist.');
           return json(res, 200, { status: 'updated', ...result });
         }
@@ -886,6 +895,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
             throw new RequestError(400, 'Send an empty JSON object to publish a checked draft.');
           }
           const result = await store.publishFromAgent(key, publishMatch[1]);
+          refreshEdition();
           if (!result) throw new RequestError(403, 'This key is not approved to publish, or the draft did not pass the publication checks.');
           return json(res, 200, {
             status: result.publication_status,
@@ -949,7 +959,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       if (path === '/llms.txt') {
         const keys = ['news', 'teaching', 'find-out'];
         const lists = await Promise.all(keys.map((section) => store.articles({ section, limit: 8 })));
-        res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=300');
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
         if (store.demo) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
         return send(res, 200, 'text/plain; charset=utf-8', buildAgentIndex(origin,
           Object.fromEntries(keys.map((key, index) => [key, lists[index]]))));
@@ -962,7 +972,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       }
       if (path === '/news-sitemap.xml') {
         const recentNews = store.demo ? [] : await store.newsSitemapArticles();
-        res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
         return send(res, 200, 'application/xml; charset=utf-8', buildNewsSitemap(origin, recentNews));
       }
       const shard = /^\/sitemap-(?:(articles|authors|topics)-([1-9]\d{0,5})|(pages))\.xml$/.exec(path);
@@ -983,14 +993,14 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
               : kind === 'authors' ? bylinePath(row.name) : topicPath(row.section, row.topic),
             updated_at: row.updated_at,
           }));
-        res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
         return send(res, 200, 'application/xml; charset=utf-8', sitemapUrlSet(origin, pages));
       }
       if (path === '/sitemap.xml') {
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
         if (!store.demo) {
           const plan = sitemapPlan(await sitemapInventory(), basePages.length - 1);
           if (plan) {
-            res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
             return send(res, 200, 'application/xml; charset=utf-8', sitemapIndex(origin, plan));
           }
         }
@@ -1014,7 +1024,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         if (method !== 'GET' && method !== 'HEAD') throw new RequestError(405, 'Method not allowed.');
         const { filters, ...options } = feeds.get(path);
         const articles = await store.articles({ ...filters, limit: 30 });
-        res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
         if (store.demo) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
         return send(res, 200, 'application/rss+xml; charset=utf-8', buildRssFeed(origin, articles, { ...options, path }));
       }

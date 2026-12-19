@@ -10,7 +10,7 @@ const textureWindow = 68;
 const archivePageSize = 30;
 const introTime = 5700;
 const introDataWait = 3800;
-const revealTime = 900;
+const revealTime = 1200;
 const clamp = (value) => Math.max(0, Math.min(value, 1));
 const ease = (value) => clamp(value) ** 2 * (3 - 2 * clamp(value));
 
@@ -31,6 +31,33 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
   if (!canvas || !dialog?.showModal || !replay) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const clock = dialog.querySelector('[data-tunnel-clock]');
+  // A sparse foreground layer shares the vanishing point with both renderers.
+  const dust = document.createElement('canvas');
+  dust.setAttribute('aria-hidden', 'true');
+  dust.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+  const stars = dust.getContext('2d');
+  if (stars) canvas.after(dust);
+  function starlight(progress, zoom) {
+    if (!stars) return;
+    const x = dust.width / 2, y = dust.height / 2;
+    const radius = Math.hypot(x, y);
+    stars.clearRect(0, 0, x * 2, y * 2);
+    stars.lineWidth = 1.2;
+    stars.strokeStyle = '#d5edff';
+    for (let i = 0; i < 136; i++) {
+      const a = i * 2.399963;
+      const depth = (i * .618034 + elapsed * .00024 + progress * .34 + zoom * .54) % 1;
+      const r = radius * (.014 + depth ** 3);
+      const tail = r * (.012 + progress * .038 + zoom * .18);
+      const dx = Math.cos(a), dy = Math.sin(a);
+      stars.globalAlpha = depth * .69 * (1 - zoom);
+      stars.beginPath();
+      stars.moveTo(x + dx * r, y + dy * r);
+      stars.lineTo(x + dx * (r + tail), y + dy * (r + tail));
+      stars.stroke();
+    }
+  }
+
   let unmountClock;
   let renderer = null;
   let ctx = null;
@@ -48,6 +75,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
   let preparedRing = -1;
   let archivePage = 0;
   let archiveMore = false;
+  let finalLegStart = 0;
   let archiveRequest;
   let storyKeys = new Set();
   let coverKeys = new Set();
@@ -203,6 +231,8 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     height = Math.max(1, Math.round(canvas.clientHeight * dpr));
     canvas.width = width;
     canvas.height = height;
+    dust.width = canvas.clientWidth;
+    dust.height = canvas.clientHeight;
     renderer?.resize(width, height);
   }
 
@@ -319,11 +349,15 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     last = now;
     elapsed += delta;
     const ringTotal = Math.ceil(activeStories.length / panelCount);
+    // The archive length is unknown until its last page arrives.
+    // Reserve a continuous final approach even on a slow connection.
+    if (fullFlight && archiveMore) finalLegStart = elapsed;
+    const approach = clamp((elapsed - finalLegStart) / introTime);
     if (!closing) {
       const end = Math.max(0, ringTotal - (archiveMore ? 1.15 : 1.4));
       distance = fullFlight ? Math.min(end, distance + Math.min(delta, 75) / 1320)
         : 0;
-      if (!archiveMore && !archiveRequest && elapsed >= (fullFlight ? 2200 : introTime) && (!fullFlight || distance >= end)) closing = elapsed;
+      if (!archiveMore && !archiveRequest && approach >= 1 && (!fullFlight || distance >= end)) closing = elapsed;
     }
     const front = Math.floor(distance);
     if (fullFlight && archiveMore && (front + depthWindow + 1) * panelCount >= activeStories.length) loadArchivePage();
@@ -340,8 +374,13 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     } else if (ctx) {
       render2D(front, ringTotal, progress, finish, zoom);
     }
+    starlight(approach, zoom);
     if (clock) {
-      clock.style.opacity = String(1 - ease((finish - .25) / .55));
+      // Only apparent size changes. The optical axis never moves.
+      const arrival = Math.min(1, Math.min(canvas.clientWidth, canvas.clientHeight) / 410);
+      const scale = .012 + (arrival - .012) * approach ** 2.7;
+      clock.style.scale = String(scale * (1 + 7 * zoom ** 2));
+      clock.style.opacity = String(1 - ease((finish - .32) / .46));
     }
     dialog.style.opacity = String(1 - ease((finish - .68) / .32));
     if (finish < 1) frame = requestAnimationFrame(scene);
@@ -417,6 +456,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     if (version !== flightVersion || !running) return;
     introPhotos = fullArchive ? [] : decoded;
     if (clock) {
+      clock.style.scale = '.012';
       clock.style.opacity = '1';
     }
     returnFocus = auto ? null : fullArchive ? archive : replay;
@@ -428,7 +468,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     }
     dialog.showModal();
     fit();
-    last = elapsed = distance = closing = 0;
+    last = elapsed = distance = closing = finalLegStart = 0;
     preparedRing = -1;
     archivePage = 0;
     archiveMore = fullArchive;
