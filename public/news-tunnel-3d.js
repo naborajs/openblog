@@ -245,11 +245,17 @@ function buildShellGeometry() {
   };
 }
 
+// One smooth contraction, followed by a flare. Both renderers share this curve.
+export function aperture(t) {
+  const throat = Math.sin(Math.PI * Math.max(0, Math.min(1, t)));
+  return 1.24 - .56 * throat * throat;
+}
+
 function wallRadius(boundary, ringCount) {
   // The far wall closes around the vanishing point instead of exposing a cap.
   const taper = Math.min(3, ringCount);
   const remaining = Math.max(0, Math.min(1, (ringCount - boundary) / taper));
-  return CYLINDER_RADIUS * Math.max(.008, remaining ** .8);
+  return CYLINDER_RADIUS * (aperture(boundary / ringCount) / 1.24) * Math.max(.008, remaining ** .8);
 }
 
 function buildRingMesh(ringIndex, count, slots, ringCount) {
@@ -580,7 +586,8 @@ export function createTunnel3D(canvas, onContextLost) {
       tanHalfX = 0.80;
       tanHalfY = tanHalfX / aspect;
     }
-    setPerspective(projMatrix, tanHalfX, tanHalfY, 0.05, 32.0);
+    const opening = aperture(progress);
+    setPerspective(projMatrix, tanHalfX / opening, tanHalfY / opening, 0.05, 32.0);
 
     const rings = Math.max(1, totalIntroRings);
     const tunnelDepth = (rings - 1) * RING_STEP + TILE_DEPTH;
@@ -593,11 +600,7 @@ export function createTunnel3D(canvas, onContextLost) {
     const flight = progress * progress * (3 - 2 * progress);
     const camZ = startZ + (introEndZ - startZ) * flight - zoom * maxRevealTravel;
 
-    const arc = Math.sin(Math.PI * flight);
-    const swayX = .085 * arc * Math.cos(Math.PI * flight);
-    const swayY = -.035 * arc;
-    const roll = .018 * arc;
-    setLookAtRoll(viewMatrix, swayX, swayY, camZ, 0, 0, -tunnelDepth, roll);
+    setLookAtRoll(viewMatrix, 0, 0, camZ, 0, 0, -tunnelDepth, 0);
 
     gl.clearColor(0.039, 0.047, 0.075, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
