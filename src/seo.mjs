@@ -44,7 +44,7 @@ function webUrl(value, origin) {
   }
 }
 
-export function buildPageSeo({ origin, path, title, description, image, imageAlt, schema, privatePage, demo, noindex = false }) {
+export function buildPageSeo({ origin, path, title, description, image, imageAlt, schema, items = [], privatePage, demo, noindex = false }) {
   const requested = new URL(path, origin);
   const canonical = new URL(origin);
   canonical.pathname = requested.pathname;
@@ -81,6 +81,10 @@ export function buildPageSeo({ origin, path, title, description, image, imageAlt
   const pageId = { '@id': absolute + '#webpage' };
   const graph = [
     { '@type': 'Organization', ...publisher, name: publication, url: siteRoot,
+      publishingPrinciples: new URL('/policy', origin).href,
+      correctionsPolicy: new URL('/policy#corrections', origin).href,
+      ethicsPolicy: new URL('/policy#original-reporting', origin).href,
+      contactPoint: { '@type': 'ContactPoint', contactType: 'Editorial corrections', url: new URL('/contact', origin).href },
       logo: { '@type': 'ImageObject', url: new URL('/openblog-logo.png', origin).href, width: 512, height: 512 } },
     { '@type': 'WebSite', ...website, name: publication, url: siteRoot, inLanguage: 'en', publisher,
       ...(schema?.['@type'] === 'WebSite' && schema.description ? { description: schema.description } : {}) },
@@ -89,8 +93,19 @@ export function buildPageSeo({ origin, path, title, description, image, imageAlt
     '@type': archive ? 'CollectionPage' : pageTypes.get(canonical.pathname) || 'WebPage',
     ...pageId, url: absolute, name: pageTitle, description, inLanguage: 'en', isPartOf: website,
   };
-  if (isArticle && articleImage) current.primaryImageOfPage = { '@type': 'ImageObject', url: articleImage };
+  if (articleImage) current.primaryImageOfPage = { '@type': 'ImageObject', url: articleImage };
   graph.push(current);
+  if (archive && items.length) {
+    const list = { '@id': absolute + '#stories' };
+    const entries = items.filter(({ slug, title }) => slug && title).map(({ slug, title }) => ({
+      '@type': 'ListItem', name: title, url: new URL('/articles/' + encodeURIComponent(slug), origin).href,
+    }));
+    if (entries.length) {
+      current.mainEntity = list;
+      graph.push({ '@type': 'ItemList', ...list, name: pageTitle, numberOfItems: entries.length,
+        itemListOrder: 'https://schema.org/ItemListUnordered', itemListElement: entries });
+    }
+  }
 
   if (isArticle) {
     const isNews = schema['@type'] === 'NewsArticle';
