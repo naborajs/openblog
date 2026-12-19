@@ -50,14 +50,17 @@ function navigation(active) {
     `<a href="${path}"${active === key ? ' aria-current="page"' : ''}>${label}</a>`).join('');
 }
 
-export function layout(ctx, { title, description, content, path, image, imageAlt, preloadCover, schema, privatePage = false, noindex = false, active = '' }) {
-  const seo = buildPageSeo({ origin: ctx.origin, path, title, description, image, imageAlt, schema, privatePage, noindex, demo: ctx.demo });
+export function layout(ctx, { title, description, content, path, image, imageAlt, preloadCover, schema, items, privatePage = false, noindex = false, active = '' }) {
+  const seo = buildPageSeo({ origin: ctx.origin, path, title, description, image, imageAlt, schema,
+    items: items?.filter(item => content.includes('href="' + href(item.slug) + '"')), privatePage, noindex, demo: ctx.demo });
   const articleTags = seo.isArticle ? [
     ['article:published_time', schema.datePublished], ['article:modified_time', schema.dateModified],
     ['article:section', schema.articleSection],
   ].filter(([, value]) => value).map(([key, value]) => `<meta property="${key}" content="${e(value)}">`).join('') : '';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+${ctx.publisherId && seo.indexable && path === '/' ? `<meta name="google-adsense-account" content="ca-${e(ctx.publisherId)}">` : ''}
+${seo.isArticle && schema.author?.name ? `<meta name="author" content="${e(schema.author.name)}">` : ''}
 <meta name="color-scheme" content="light dark"><title>${e(seo.label)}</title><meta name="description" content="${e(description)}">
 <meta name="robots" content="${seo.indexable ? 'index,follow,max-image-preview:large' : seo.followOnly ? 'noindex,follow' : 'noindex, nofollow'}">
 <link rel="canonical" href="${e(seo.absolute)}"><link rel="alternate" type="application/rss+xml" title="OpenBlog" href="/feed.xml">
@@ -69,6 +72,8 @@ ${seo.isArticle ? `<link rel="alternate" type="text/markdown" title="Article Mar
 <meta property="og:type" content="${seo.isArticle ? 'article' : 'website'}">
 ${seo.displayImage ? `<meta property="og:image" content="${e(seo.displayImage)}">` : ''}
 ${seo.displayImage && seo.imageAlt ? `<meta property="og:image:alt" content="${e(seo.imageAlt)}">` : ''}
+${seo.displayImage ? `<meta name="twitter:image" content="${e(seo.displayImage)}">` : ''}
+${seo.displayImage && seo.imageAlt ? `<meta name="twitter:image:alt" content="${e(seo.imageAlt)}">` : ''}
 <meta name="twitter:card" content="${seo.displayImage ? 'summary_large_image' : 'summary'}">${articleTags}
 <link rel="icon" href="/favicon.ico?v=${markRevision}" type="image/x-icon" sizes="16x16 32x32 48x48 64x64"><link rel="icon" href="/mark.svg?v=${markRevision}" type="image/svg+xml"><script>${themeInitScript}</script>
 ${coverPreload(preloadCover, 'home-feature-cover')}
@@ -556,7 +561,7 @@ function liveNewsNotice(latest) {
 
 function readerPanel(story, inArticle = false) {
   const label = inArticle ? 'Ask about this article' : story ? 'Ask about the lead story' : 'Ask about published coverage';
-  return `<section class="ask-reader" data-reader="${e(story?.slug || '')}" hidden aria-label="Ask OpenBlog">
+  return `<section class="ask-reader" data-nosnippet data-reader="${e(story?.slug || '')}" hidden aria-label="Ask OpenBlog">
     <div class="ask-log" role="log" aria-label="Conversation" tabindex="0"></div>
     <form>
       <label for="ask-question"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 4h16v13H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>Ask OpenBlog</label>
