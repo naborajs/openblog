@@ -1,4 +1,4 @@
-import { createTunnel3D } from './news-tunnel-3d.js?v=camera-20261218';
+import { aperture, createTunnel3D } from './news-tunnel-3d.js?v=throat-20261219';
 
 const TAU = Math.PI * 2;
 const panelCount = 14;
@@ -243,7 +243,8 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
 
   function render2D(front, ringTotal, progress, finish, zoom) {
     const edgeRadius = Math.hypot(width, height) * .51;
-    const centerRadius = Math.min(width, height) * .024;
+    const opening = aperture(fullFlight ? distance / Math.max(1, ringTotal - 1.4) : progress);
+    const centerRadius = Math.min(width, height) * .061 * opening;
     const rotation = .13 * (1 - Math.exp(-elapsed / 2400));
     const photos = fullFlight ? archivePhotos(front, ringTotal) : introPhotos;
     // Project fixed depth planes from an advancing camera. Near bands pass
@@ -254,7 +255,8 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     const farDepth = edgeRadius / centerRadius;
     const radiusAt = (index) => {
       const depth = farDepth ** (index / bandCount);
-      return edgeRadius / Math.max(.45, depth - camera);
+      const wall = aperture(index / bandCount) / 1.24;
+      return edgeRadius * wall / Math.max(.45, depth - camera);
     };
     ctx.fillStyle = '#0a0b10';
     ctx.fillRect(0, 0, width, height);
@@ -338,9 +340,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     } else if (ctx) {
       render2D(front, ringTotal, progress, finish, zoom);
     }
-    const approach = fullFlight ? zoom : ease(progress + finish * .35);
     if (clock) {
-      clock.style.scale = String(.14 + approach * .28);
       clock.style.opacity = String(1 - ease((finish - .25) / .55));
     }
     dialog.style.opacity = String(1 - ease((finish - .68) / .32));
@@ -377,7 +377,7 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     if (auto && navigator.connection?.saveData) return;
     if (auto && (scrollY > 40 || document.activeElement !== document.body || document.querySelector('dialog[open]'))) return;
     running = true;
-    const clockModule = import('./tunnel-clock.js?v=native-lens-recovery-20261215').catch(() => null);
+    const clockModule = import('./tunnel-clock.js?v=steady-dial-20261219').catch(() => null);
     const version = ++flightVersion;
     storyKeys = new Set();
     coverKeys = new Set();
@@ -417,7 +417,6 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     if (version !== flightVersion || !running) return;
     introPhotos = fullArchive ? [] : decoded;
     if (clock) {
-      clock.style.scale = '.14';
       clock.style.opacity = '1';
     }
     returnFocus = auto ? null : fullArchive ? archive : replay;
@@ -443,7 +442,14 @@ export function mountNewsTunnel(readStories, coverUrl, readIntro = readStories, 
     frame = requestAnimationFrame(scene);
   }
 
-  dialog.querySelector('[data-tunnel-skip]')?.addEventListener('click', () => dialog.close('skipped'));
+  // The entire flight is dismissible, even when WebGL swaps the canvas.
+  dialog.addEventListener('click', () => dialog.close('dismissed'));
+  dialog.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      dialog.close('dismissed');
+    }
+  });
   dialog.addEventListener('close', () => {
     flightVersion++;
     cancelAnimationFrame(frame);
