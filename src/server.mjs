@@ -202,7 +202,7 @@ function articleSchema(origin, article) {
     datePublished: dateIso(article.published_at), dateModified: dateIso(article.updated_at),
     ...(author ? { author } : {}),
     ...(article.body ? { wordCount: article.body.trim().split(/\s+/u).filter(Boolean).length } : {}),
-    ...(article.cover_alt ? { thumbnailUrl: article.cover_url ? urlOf(origin, article.cover_url) : undefined } : {}),
+    ...(article.cover_url ? { thumbnailUrl: urlOf(origin, article.cover_url) } : {}),
     publisher: { '@type': 'Organization', name: publication, url: origin },
     articleSection: sections[article.section].title,
     isAccessibleForFree: true,
@@ -539,7 +539,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       }
       if (path === '/ads.txt' && publisherId && (method === 'GET' || method === 'HEAD')) {
         res.setHeader('Cache-Control', 'public, max-age=3600');
-        return send(res, 200, 'text/plain; charset=utf-8', `google.com, \${publisherId}, DIRECT, f08c47fec0942fa0\n`);
+        return send(res, 200, 'text/plain; charset=utf-8', `google.com, ${publisherId}, DIRECT, f08c47fec0942fa0\n`);
       }
       if (path === '/api/v1/reader') {
         res.setHeader('Cache-Control', 'private, no-store');
