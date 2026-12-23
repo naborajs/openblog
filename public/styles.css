@@ -1412,3 +1412,30 @@ html { scroll-behavior: auto; }
   .issue-photo { transition:transform .8s var(--spring) }
   .issue-lead:has(.editorial-banner-headline:hover) .issue-photo { transform:scale(1.025) }
 }
+
+/* Frost only the controls. Keep article text on a solid surface. */
+.topbar .brand { font: 700 clamp(1.18rem,2vw,1.55rem)/1 var(--serif); letter-spacing:-.045em }
+.brand-mark { border-radius:26%; box-shadow:0 2px 6px #052f3020 }
+.topbar .top-links a { border-radius:999px; border-color:transparent }
+.topbar .top-links a:is(:hover,[aria-current]) { background:var(--accent-bg); border-color:transparent }
+.topbar :is(.icon-button,.search-trigger,.account-button) { border-radius:999px }
+.search-dialog, .ask-reader form { border-radius:1.3rem; border:1px solid var(--line); box-shadow:0 8px 30px #001e2510 }
+.quick-results:not(:empty) { display:grid; margin-top:1rem; max-height:42dvh; overflow:auto; color:var(--muted-strong) }
+.quick-results a { padding:.8rem; color:var(--ink); text-decoration:none; border-radius:.8rem; line-height:1.4 }
+.quick-results a:is(:hover,:focus-visible) { background:var(--accent-bg); color:var(--accent) }
+.ask-log section > p { white-space:pre-line }
+.issue-lead .image-credit { color:#f5ffff; text-shadow:0 1px 4px #000 }
+.article .prose { font-size:clamp(1.14rem,1.45vw,1.32rem); text-wrap:pretty }
+.article .prose :is(h2,h3),.issue-lead .editorial-banner-headline { text-wrap:balance }
+@supports (backdrop-filter:blur(1px)) {
+  @media (prefers-reduced-transparency:no-preference) and (forced-colors:none) {
+    .ask-reader form,.search-dialog, .topbar .search-trigger {
+      background:color-mix(in srgb,var(--surface) 87%,transparent);
+      backdrop-filter:saturate(145%) blur(18px);
+      box-shadow:inset 0 1px #ffffff24,0 5px 24px #001d2510;
+    }
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .quick-results a,.topbar .top-links a { transition:background-color .18s ease,color .18s ease }
+}

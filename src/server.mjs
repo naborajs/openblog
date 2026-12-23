@@ -831,6 +831,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
           const tunnelView = view === 'tunnel';
           const deckView = view === 'tunnel-deck';
           const articles = rows.slice(0, limit).map((item) => {
+            if (view === 'suggest') return { title: item.title, slug: item.slug, section: item.section };
             if (deckView) {
               if (!hasVerifiedTunnelPhoto(item)) return null;
               return { slug: item.slug, title: item.title, section: item.section,
@@ -1037,7 +1038,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
       if (path === '/') {
         const { blogs, news, trending, connectedNews } = await homepageData();
         return html({
-          title: publication, description, active: 'home', content: home(blogs, news, connectedNews, trending), image: '/media/openblog-earth-hero.webp', preloadCover: news[0],
+          title: publication, description, active: 'home', content: home(blogs, news, connectedNews, trending), image: '/openblog-app.jpg', imageAlt: 'OpenBlog news and guides on a tablet, illustrated product preview', items: [...news.slice(0, 8), ...blogs.slice(0, 6)], preloadCover: news[0],
           schema: { '@context': 'https://schema.org', '@type': 'WebSite', name: publication, url: origin, description },
         });
       }
@@ -1173,7 +1174,7 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
 function readFilters(url) {
   const section = url.searchParams.get('section') || '';
   if (section && !Object.hasOwn(sections, section)) throw new RequestError(400, 'Choose News, Teaching, or Find out.');
-  return { section, topic: text(url.searchParams.get('topic'), 60, 'a topic'), search: text(url.searchParams.get('q'), 100, 'search text'), place: text(url.searchParams.get('place'), 120, 'place') };
+  return { section, topic: text(url.searchParams.get('topic'), 60, 'a topic'), search: text(url.searchParams.get('q'), 100, 'search text').normalize('NFKC').replace(/\s+/gu, ' '), place: text(url.searchParams.get('place'), 120, 'place') };
 }
 function numberParam(url, name, fallback, min, max) {
   const raw = url.searchParams.get(name);

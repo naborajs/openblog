@@ -2545,6 +2545,7 @@ test('ranked search prefers title matches, filters drafts, and uses the publishe
     assert.deepEqual((await store.articles({ search: 'database migration', section: 'news' })).map(({ slug }) => slug), ['body']);
     assert.deepEqual((await store.articles({ search: 'migratio' })).map(({ slug }) => slug), ['title']);
     assert.deepEqual(await store.articles({ search: 'database migration', limit: 1, offset: 2 }), []);
+    assert.deepEqual((await store.articles({ search: 'migrat datab' })).map(({ slug }) => slug), ['title']);
     assert.deepEqual(await store.articles({ search: '-database' }), [], 'negative-only queries do not return unrelated articles');
     const source = 'https://example.org/london';
     const location = { name: 'London', latitude: 51.5, longitude: -0.12, verified: true, source_url: source };

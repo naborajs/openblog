@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh OpenBlog world leads twice an hour
+
+[Timer]
+OnCalendar=*-*-* *:07,37:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -57,7 +57,7 @@ export function buildPageSeo({ origin, path, title, description, image, imageAlt
   const absolute = canonical.href;
   const isArticle = articleTypes.has(schema?.['@type']);
   const siteRoot = new URL('/', origin).href;
-  const defaultImage = absolute === siteRoot ? '/media/openblog-earth-hero.webp' : '/media/connected.webp';
+  const defaultImage = absolute === siteRoot ? '/openblog-app.jpg' : '/media/connected.webp';
   const articleImage = webUrl(image, origin);
   // Share images for articles must represent the article rather than the publication.
   const displayImage = articleImage || (!isArticle ? webUrl(defaultImage, origin) : null);
@@ -94,8 +94,12 @@ export function buildPageSeo({ origin, path, title, description, image, imageAlt
     ...pageId, url: absolute, name: pageTitle, description, inLanguage: 'en', isPartOf: website,
   };
   if (articleImage) current.primaryImageOfPage = { '@type': 'ImageObject', url: articleImage };
+  if (isArticle && schema.datePublished) {
+    current.datePublished = schema.datePublished;
+    current.dateModified = schema.dateModified || schema.datePublished;
+  }
   graph.push(current);
-  if (archive && items.length) {
+  if ((archive || absolute === siteRoot) && items.length) {
     const list = { '@id': absolute + '#stories' };
     const entries = items.filter(({ slug, title }) => slug && title).map(({ slug, title }) => ({
       '@type': 'ListItem', name: title, url: new URL('/articles/' + encodeURIComponent(slug), origin).href,

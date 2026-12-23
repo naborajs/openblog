@@ -249,11 +249,11 @@ if (reader) {
         status.textContent = response.status === 429 ? 'Too many requests. Try again shortly.' : 'Reader unavailable. Try search.';
         return;
       }
-      const { answer, references } = await response.json();
+      const { answer, references, digest } = await response.json();
       if (controller.signal.aborted) return;
       previous = question;
       lastSlug = references[0]?.slug;
-      status.textContent = answer || (references.length ? 'AI summary unavailable. Read the matching articles below.' : 'No matching coverage. Try a topic or name.');
+      status.textContent = answer || (digest ? 'From the archive · Published summaries\n\n' + digest : references.length ? 'AI summary unavailable. Read the matching articles below.' : 'No matching coverage. Try a topic or name.');
       const entries = references.map((item, index) => ({ ...item, number: index + 1 }));
       if (mode === 'map') entries.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
       for (const item of entries) {
@@ -268,7 +268,7 @@ if (reader) {
           image.width = 128;
           image.src = item.cover;
         }
-        add(step, 'p', item.summary);
+        if (answer || !digest || item.number > 3) add(step, 'p', item.summary);
         add(step, 'a', 'Read article ↗').href = '/articles/' + encodeURIComponent(item.slug);
       }
     } catch {
@@ -387,6 +387,36 @@ if (readHeadlines && stopHeadlines && audioStatus) {
 
 const search = document.querySelector('.search-dialog');
 const searchBox = document.querySelector('#global-search');
+const suggestions = search?.querySelector('.quick-results');
+let lookup, debounce;
+function clearResults() {
+  clearTimeout(debounce);
+  lookup?.abort();
+  suggestions?.replaceChildren();
+}
+search?.addEventListener('close', clearResults);
+searchBox?.addEventListener('input', () => {
+  clearResults();
+  const q = searchBox.value.trim();
+  if (q.length < 2 || !suggestions) return;
+  debounce = setTimeout(async () => {
+    lookup = new AbortController();
+    const { signal } = lookup;
+    try {
+      const response = await fetch('/api/v1/articles?' + new URLSearchParams({ q, view: 'suggest', limit: 5 }), { signal });
+      if (!response.ok) return;
+      const { articles } = await response.json();
+      if (signal.aborted) return;
+      for (const item of articles) {
+        const link = document.createElement('a');
+        link.href = '/articles/' + encodeURIComponent(item.slug);
+        link.textContent = item.title;
+        suggestions.append(link);
+      }
+      if (!articles.length) suggestions.textContent = 'No matches yet. Try a shorter phrase or a topic.';
+    } catch { /* The ordinary search form still works without suggestions. */ }
+  }, 320);
+});
 function openSearch() {
   if (!search?.open) {
     search?.showModal();

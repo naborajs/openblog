@@ -6,16 +6,20 @@ export async function readerAnswer(store, { question, slug, mode, previous }, {
   const deep = mode === 'map';
   const limit = deep ? 6 : 3;
   const selected = slug && await store.article(slug);
-  const terms = question.match(/[\p{L}\p{N}]{3,}/gu)?.filter(term =>
-    !/^(the|for|what|which|who|where|why|how|when|does|are|from|this|that|about|and|has|have|was|can|you|explain|would|with|latest|news|compare|report|related|coverage|identify|remains|uncertain|did|story|develop|article|key|point|evidence|supports|main|here|matters)$/i.test(term)) ?? [];
+  const terms = question.match(/[\p{L}\p{N}]+/gu)?.filter(term =>
+    (term.length >= 2 || /[\p{Script=Han}\p{Script=Hiragana}]/u.test(term)) &&
+    !/^(to|at|by|on|of|it|is|do|in|an|me|my|be|we|as|or|if|the|for|what|which|who|where|why|how|when|does|are|from|this|that|about|and|has|have|was|can|you|explain|would|with|latest|news|compare|report|related|coverage|identify|remains|uncertain|did|story|develop|article|key|point|evidence|supports|main|here|matters)$/i.test(term)) ?? [];
   const keywords = [...new Set(terms)].slice(0, 8);
   const search = keywords.join(store.demo ? ' ' : ' OR ');
-  const matches = selected && !search ? [] : await store.articles({ search, limit });
+  const matches = selected && !search ? [] : await store.articles({ search, limit }).catch(error => {
+    if (!selected) throw error;
+    return [];
+  });
   const related = selected && deep ? await store.related(selected).catch(() => []) : [];
   const rows = [selected, ...matches, ...related].filter((row, i, all) =>
     row && all.findIndex(item => item?.slug === row.slug) === i).slice(0, limit);
   const evidence = await Promise.all(rows.map(async row => {
-    const article = row.body ? row : await store.article(row.slug);
+    const article = row.body ? row : await store.article(row.slug).catch(() => row);
     if (!article) return null;
     return {
       title: article.title, slug: article.slug, date: article.published_at,
@@ -27,10 +31,13 @@ export async function readerAnswer(store, { question, slug, mode, previous }, {
   }));
   const items = evidence.filter(Boolean);
   const references = items.map(({ body, sources, ...entry }) => entry);
-  if (!items.length || !key) return { references, answer: null };
+  // Keep the generated-answer field null on failure. Only quote actual published summaries.
+  const fallback = () => ({ references, answer: null, digest: references.slice(0, 3)
+    .map(({ summary, title }, i) => '[' + (i + 1) + '] ' + (summary || title)).join('\n\n') });
+  if (!items.length || !key) return fallback();
   try {
     const response = await request('https://integrate.api.nvidia.com/v1/chat/completions', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, temperature: 0.15, max_tokens: deep ? 1800 : 900,
         ...(model.startsWith('nvidia/nemotron-3') ? { chat_template_kwargs: { enable_thinking: false } } : {}),
@@ -49,5 +56,5 @@ export async function readerAnswer(store, { question, slug, mode, previous }, {
       }
     }
   } catch { /* Keep the matching articles available if synthesis times out. */ }
-  return { references, answer: null };
+  return fallback();
 }

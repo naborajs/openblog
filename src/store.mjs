@@ -218,7 +218,11 @@ export function createStore(databaseUrl, existingPool) {
              union all
              select ${fields}, 0::real as score from eligible
               where not exists (select 1 from matches)
-                and strpos(lower(concat_ws(' ', title, summary, topic)), lower($3)) > 0
+                and (strpos(lower(concat_ws(' ', title, summary, topic)), lower($3)) > 0
+                  or ($3 ~ '^[[:alnum:] ]{3,100}$' and not exists (
+                    select 1 from unnest(string_to_array(lower($3), ' ')) as word
+                    where strpos(lower(concat_ws(' ', title, topic, summary)), word) = 0
+                  )))
            )
            select slug, title, summary, section, topic, cover_url, cover_alt, cover_credit, video_url,
              sources, locations, author_name, published_at, updated_at

@@ -32,6 +32,7 @@ test('Invalid citations, timeouts and absent credentials leave working source ca
   ]) {
     const result = await readerAnswer(store, question, options);
     assert.equal(result.answer, null);
+    assert.equal(result.digest, "[1] Overview\n\n[2] Overview");
     assert.equal(result.references.length, 2);
   }
 });

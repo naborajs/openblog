@@ -1,0 +1,9 @@
+[Unit]
+Description=OpenBlog private international story discovery
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/apps/openblog/scripts/world-brief.py
+TimeoutStartSec=45
+UMask=0077
+NoNewPrivileges=yes
