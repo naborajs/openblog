@@ -47,7 +47,7 @@ def collect(name):
     url, *domains = FEEDS[name]
     try:
         with urlopen(Request(url, headers={"User-Agent": "OpenBlog/1.0 (+https://blog.naborajs.me/policy)"}), timeout=10) as response:
-            if not allowed(response.url, domains):
+            if response.url != url:  # Feed hosts can differ from their article domains.
                 return []
             return parse(response.read(2000001), domains, datetime.now(timezone.utc))
     except (OSError, ValueError, ET.ParseError):
