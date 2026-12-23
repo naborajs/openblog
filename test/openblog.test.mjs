@@ -2676,3 +2676,9 @@ test('rendered asset revisions track the served file contents', async () => {
     assert(html.includes('/' + asset + '?v=' + revision));
   }
 });
+
+test('legacy article links gain canonical paths without touching external links', () => {
+  const { bodyHtml: html } = markdown('[A](/setup-123456789a#install) [B](https://example.org/setup-123456789a)');
+  assert.ok(html.includes('href="/articles/setup-123456789a#install"'));
+  assert.ok(html.includes('href="https://example.org/setup-123456789a"'));
+});

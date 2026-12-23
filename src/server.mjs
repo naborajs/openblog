@@ -1154,6 +1154,11 @@ export function createApp({ store, auth, origin, coverOrigin = origin, contactEm
         path, content: agentGuide(),
       } : information(path, contactEmail, url.searchParams.get('feedback') === 'sent', !store.demo);
       if (info) return html({ ...info, active: path === '/api' ? 'api' : '' });
+      const legacySlug = path.slice(1);
+      if ((method === 'GET' || method === 'HEAD') && isSlug(legacySlug) && /-[a-f0-9]{10}$/.test(legacySlug) && await store.article(legacySlug)) {
+        res.writeHead(308, { Location: '/articles/' + legacySlug + url.search });
+        return res.end();
+      }
       throw new RequestError(404, 'This page could not be found.');
     } catch (error) {
       if (res.headersSent) { res.destroy(); return; }

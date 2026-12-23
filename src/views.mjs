@@ -817,7 +817,14 @@ export function markdown(body, candidates = [], slug, sources = []) {
     allowedSchemes: ['http', 'https', 'mailto'], allowedSchemesByTag: { img: ['https'] },
     allowProtocolRelative: false,
     exclusiveFilter: (frame) => frame.tag === 'img' && !frame.attribs.src,
-    transformTags: { img: (name, attribs) => ({ tagName: name, attribs: {
+    transformTags: {
+      a(name, attribs) {
+        // Older guides sometimes linked to the slug without the article path.
+        if (attribs.href) attribs.href = attribs.href.replace(
+          /^(?:https:\/\/blog\.naborajs\.me)?\/([a-z0-9-]+-[a-f0-9]{10})(?=[?#]|$)/, '/articles/$1');
+        return { tagName: name, attribs };
+      },
+      img: (name, attribs) => ({ tagName: name, attribs: {
       ...attribs, loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
     } }) },
   });
